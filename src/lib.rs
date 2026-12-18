@@ -2,6 +2,8 @@
 //! Only the local chain store supplies a parent. RPC data never supplies a checkpoint.
 
 mod actions;
+#[cfg(not(feature = "native-vectors"))]
+mod checkpoint;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
@@ -254,6 +256,11 @@ pub fn dispatch(metadata: &[u8], body: &[u8]) -> Result<Value> {
                 .map_err(|_| "Invalid header fields")?;
             let now = request["now"].as_u64().ok_or("Invalid time")?;
             verify(&parent, &candidate, now).map(|tip| json!(tip))
+        }
+        #[cfg(not(feature = "native-vectors"))]
+        Some("checkpoint") => {
+            checkpoint::verify(body, request["now"].as_u64().ok_or("Invalid time")?)
+                .map(|tip| json!(tip))
         }
         Some("inclusion") => actions::check(&request, body),
         _ => Err("Unknown verification request".into()),

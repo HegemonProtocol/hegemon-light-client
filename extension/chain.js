@@ -46,13 +46,23 @@ async function hashAt(batch, height) {
 
 // A dishonest answer can waste a request but cannot establish a checkpoint.
 // Every replacement must connect to a locally verified ancestor.
+export function atHeight(chain, height) {
+  return chain[height - chain[0].height];
+}
+
 async function ancestor(source, chain, latest) {
-  let low = 0,
-    high = Math.min(chain.length - 1, latest.height);
-  if (high === 0 || chain[high].hash === (await source.hashAt(high))) return high;
+  let low = chain[0].height,
+    high = Math.min(chain.at(-1).height, latest.height);
+  if (high < low) throw new Error("Source is behind the verified STARK checkpoint.");
+  if (high === 0 || atHeight(chain, high).hash === (await source.hashAt(high))) return high;
+  if (low && (high === low || chain[0].hash !== (await source.hashAt(low)))) {
+    throw new Error(
+      "Source disagrees with the STARK checkpoint. Kept the verified chain. Check another source or resync from genesis.",
+    );
+  }
   while (high - low > 1) {
     const mid = low + Math.floor((high - low) / 2);
-    if (chain[mid].hash === (await source.hashAt(mid))) low = mid;
+    if (atHeight(chain, mid).hash === (await source.hashAt(mid))) low = mid;
     else high = mid;
   }
   return low;
@@ -145,20 +155,68 @@ async function readCandidate(source, parent, latest, verifier) {
   );
 }
 
-export function replay(verifier, inputs) {
-  const chain = [verifier.network.tip];
+export function replay(verifier, inputs, anchor = verifier.network.tip) {
+  const chain = [anchor];
   for (const input of inputs) chain.push(verifier.step(chain.at(-1), input));
   return chain;
 }
 
+// IndexedDB key zero, when present, contains the original proof bytes.
+// Never restore a serialized Tip, even if all subsequent inputs are valid.
+export async function restore(verifier, inputs, verifyProof, signal) {
+  if (!inputs.length || !Object.hasOwn(inputs[0], "proof")) return replay(verifier, inputs);
+  const anchor = await verifyProof(inputs[0].proof, signal);
+  return replay(verifier, inputs.slice(1), anchor);
+}
+
+async function checkProof({ checkpoint, source, chain, signal }, latest) {
+  const proof = await checkpoint.download(signal);
+  signal.throwIfAborted();
+  const tip = await checkpoint.verify(proof, signal);
+  signal.throwIfAborted();
+  if (tip.height > latest.height) throw new Error("The explorer is behind the proof");
+  if (tip.height < chain[0].height) return null;
+  const known = atHeight(chain, tip.height);
+  if (known && known.hash !== tip.hash) throw new Error("Proof disagrees with saved history");
+  if (
+    (tip.height === latest.height &&
+      (tip.hash !== latest.hash || tip.timestampMs !== latest.timestamp)) ||
+    (await source.hashAt(tip.height)) !== tip.hash
+  )
+    throw new Error("Proof disagrees with the explorer");
+  if (known) return { matched: known };
+  if (tip.work <= chain.at(-1).work) throw new Error("Proof has insufficient work");
+  const local = chain.at(-1);
+  if (local.height && (await source.hashAt(local.height)) !== local.hash)
+    throw new Error("Explorer changed branches. Checking the fork header by header");
+  return { proof, tip };
+}
+
 // Save only verified, better branches. A cancelled sync leaves the last
 // successful page intact, including its MMR history. A cached input is never
-// a trusted checkpoint. Replay starts at the compiled genesis on every open.
-export async function sync({ source, verifier, chain, save, signal, progress }) {
+// a trusted checkpoint. All paths start at the compiled genesis.
+export async function sync({ source, verifier, chain, save, signal, progress, checkpoint }) {
   const latest = await source.identify(verifier.network);
-  const common = await ancestor(source, chain, latest);
-  const oldChild = chain[common + 1];
-  let parent = chain[common],
+  let accepted;
+  if (checkpoint && latest.height > chain[0].height) {
+    try {
+      accepted = await checkProof({ checkpoint, source, chain, signal }, latest);
+    } catch (error) {
+      signal.throwIfAborted();
+      checkpoint.skipped(error);
+    }
+  }
+  signal.throwIfAborted();
+  if (accepted?.tip) {
+    // Delete a prior suffix and install the higher-work anchor atomically.
+    // Storage failure must not be handled as a mirror outage.
+    await save(0, [{ proof: accepted.proof }]);
+    chain.length = 0;
+    chain.push(accepted.tip);
+  }
+  const common = accepted?.tip?.height ?? (await ancestor(source, chain, latest));
+  const oldChild = atHeight(chain, common + 1);
+  let parent = atHeight(chain, common),
     replacement = [];
   // Bound one user gesture, even if a server advertises an enormous tip.
   const end = Math.min(latest.height, common + 2048);
@@ -179,7 +237,7 @@ export async function sync({ source, verifier, chain, save, signal, progress }) 
         from,
         replacement.map((r) => r.input),
       );
-      chain.length = from;
+      chain.length = from - chain[0].height;
       for (const item of replacement) chain.push(item.tip);
       replacement = [];
     }
@@ -191,6 +249,7 @@ export async function sync({ source, verifier, chain, save, signal, progress }) 
     height: latest.height,
     partial: end < latest.height,
     selected: parent.hash === chain.at(-1).hash,
-    replaced: Boolean(oldChild && chain[common + 1]?.hash !== oldChild.hash),
+    matched: accepted?.matched,
+    replaced: Boolean(oldChild && atHeight(chain, common + 1)?.hash !== oldChild.hash),
   };
 }

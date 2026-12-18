@@ -1,0 +1,17 @@
+{
+  "block_id": "00000000000000002f728d98e53dbb9b700764127c6929c9b3b5b4f9e4218450",
+  "height": 502,
+  "images": {
+    "fold": "3c78af00902aa8799315a8c0ffa481aa22bc2071b2ada9ba0af2ed6730f5d9e2",
+    "leaf": "059cebe109b1aed99527e1fa0034ab7adf5db6787d79bf12d23afb790d8cfeda"
+  },
+  "kind": "fold",
+  "network": "6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+  "sha256": {
+    "fold.journal": "a22478ffb3569a0ec6b2a1b986c206a2ae023eebdf6b4cc22385fa4305a25bc7",
+    "fold.receipt": "66e7f861099044d57907140c5fbb3e2a0b830e25d1f04eeff64250fc3aa46f69",
+    "fold.state": "90be0596403ae2d128476f4f4ffa490a7095db55c848653dbabaff980eba5f16"
+  },
+  "state_digest": "0d6e4516e843e67cfe7562405e0a326d351b8defd8d2bda859e910277b2e2ac9",
+  "version": 1
+}

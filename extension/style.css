@@ -424,6 +424,38 @@ tbody tr:hover {
 }
 .public-source p {
   margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.proof-option {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+}
+#fast {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  accent-color: var(--cyan);
+}
+#reset-history {
+  margin-top: 14px;
+}
+#proof-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  color: #9bf3ff;
+  gap: 8px;
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+#inspect-proof {
+  color: var(--cyan);
+  border: none;
+  padding: 0 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 28px;
 }
 #need-rpc {
   margin-top: 32px;

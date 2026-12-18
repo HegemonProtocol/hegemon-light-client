@@ -17,6 +17,26 @@ The node side is unchanged. The Rust verifier uses [consensus-light-client](http
 
 The source schedule preserves the historical rules hash for the genesis header. The mainnet ASERT and time-rolling rules begin at height one. Genesis has zero work and a special hash. It is pinned, never mined or reinterpreted as an ordinary block in this client.
 
+## Optional recursive STARK
+
+The explorer preset can also request the [latest checkpoint](https://hegemon-proofs.effortlesshornbill4.chatgpt.site/v1/latest.bin). A separate [manifest](https://hegemon-proofs.effortlesshornbill4.chatgpt.site/v1/latest.json) gives file hashes for downloads. The extension ignores manifest claims. The HTTPS request omits cookies, referrers and credentials, rejects redirects and limits the streamed response to 526,560 bytes. No public prover or node RPC is needed.
+
+| Ordered field | Wire encoding |
+| --- | --- |
+| Version | Eight ASCII bytes `HGCP0001` |
+| Receipt size | Little-endian u32, at most 524,288 |
+| Receipt | That many bytes of bincode 1 fixed-width RISC Zero `Receipt` |
+| Restart state | All remaining bytes before the header, at most 1,536 bytes, SCALE |
+| Endpoint header | 724-byte SCALE `PowHeaderV2` |
+
+The verifier uses RISC Zero 3.1.0 with developer mode disabled. It accepts only succinct STARK receipts for fold image `3c78af00902aa8799315a8c0ffa481aa22bc2071b2ada9ba0af2ed6730f5d9e2`. It checks the authenticated 308-byte journal against `HGFOLD01 || image || start || end || SCALE(TrustedCheckpointV2)`. Both image positions are independently pinned, including the program passed to receipt verification. The start digest derived from the release genesis is `0168ccfcc0838c6ffb90495d36dab2b4e06e4e8d435b363f67d7cdebbf4b1acb`.
+
+State digests use BLAKE3 over the ASCII domain `hegemon.asert-nipopows.restart-state.v1` followed by the SCALE state. This binds the head, history peaks through that block, absent legacy anchor and ten time slots. The client checks the decoded state against the journal and recomputes the endpoint header's native hash and checkpoint. This authenticates the action root, action count and gross supply field needed for later verification. The browser runs proof verification in an isolated worker with a 15-second deadline. Wasm linear memory is capped at 256 MiB per instance.
+
+These checks depend on the pinned guest implementing the correct rules and the soundness of the RISC Zero verifier. They cover the guest's PoW header transitions. The extension checks local clock skew at the checkpoint and for each subsequent header. The proof does not establish wall-clock arrival times, freshness, fork uniqueness, transaction validity, balances or data availability. A second provider of proof bytes is not an independent view of the live chain.
+
+An incoming checkpoint must agree with the explorer at its height. A jump requires greater height and strictly more cumulative work, plus an explorer match at the old tip if present. The latter is a consistency check, not an inclusion proof for that old tip. A jump replaces cached history atomically. A proof matching a header already on disk only corroborates it and leaves the stored history intact. A failed proof download or verification falls back to normal header checks. A disagreement below an installed checkpoint stops that branch. Use an independent source or explicitly rebuild from genesis. Earlier headers cannot be queried individually from a recursive proof alone.
+
 ## Optional public explorer
 
 **Use public explorer** selects `https://hegemonprotocol.com/mainnet-api/v1/`. Saving requests access to that hostname. Sync sends credential-free GET requests for [status](https://hegemonprotocol.com/mainnet-api/v1/status) and [individual headers](https://hegemonprotocol.com/mainnet-api/v1/block/1?limit=1) at most four times per second per sync. The client checks the published genesis hash, manifest digest, network, version, chain ID and observation age before using that tip. It checks the selected tip hash again before saving. A fresh observation can still omit a competing chain.
@@ -42,7 +62,7 @@ The v0.12.0 shielded lane maintains its seven-word note state separately. The hi
 
 Supply accumulates the two gross note amounts in checked integer arithmetic. No second fee is added. The header view also omits action count. The verifier tries counts zero through 32 against the claimed block hash. If none match, it requests the bounded first body chunk for a count hint. All reconstructed fields must survive full PoW verification. Reward data and the count hint cannot override that check.
 
-Starting at the compiled genesis, each step performs the following checks.
+Starting at the compiled genesis or verified checkpoint, each header step performs the following checks.
 
 1. Require the next height, exact parent, chain and height-specific native rules. Enforce a strictly increasing whole-second timestamp and a local future limit of 90 seconds. Keep the device clock accurate.
 2. Reconstruct the Merkle mountain range over all previous block hashes from local peaks. Check its length and root, then append the new hash only after verification.
@@ -52,7 +72,7 @@ Starting at the compiled genesis, each step performs the following checks.
 
 The client searches for a common ancestor of each offered branch. It accepts a replacement only when fully verified up through the replacement point and preferred by the native ordering. Compare 48-byte work first, then greater height, then lexicographically lower hash. A first source cannot demote a previously stronger cached branch merely by reporting a lower height.
 
-One sync checks up to 2,048 new headers per source. Extensions are saved in eight-header pages and a final partial page. A differing suffix is staged until it wins. Its installation is one IndexedDB transaction after checking the branch hash again. A deeper fork that cannot win within the comparison window is reported and the existing chain stays intact. An aborted request may leave earlier verified pages saved. A Web Lock serializes writers. Opening the page or starting another sync replays saved inputs from the compiled checkpoint. A corrupt cache can be discarded and fetched again.
+One sync checks up to 2,048 new headers per source after any proof jump. Extensions are saved in eight-header pages and a final partial page. A differing suffix is staged until it wins. Its installation is one IndexedDB transaction after checking the branch hash again. A deeper fork that cannot win within the comparison window is reported and the existing chain stays intact. An aborted request may leave earlier verified pages saved. A Web Lock serializes writers. Opening the page or starting another sync rechecks the original checkpoint bytes at key zero if present, then replays all saved header inputs. A corrupt cache can be discarded and fetched again.
 
 This design prioritizes explicit checks for an initial release. Local replay and disk usage grow with history. Catch-up may require multiple syncs and RPC rate limits can slow progress. Two sources reduce dependence on any one endpoint only if they actually see independent peers. Work comparison cannot reveal a chain nobody served. There is no peer discovery, finality oracle or data-availability guarantee.
 

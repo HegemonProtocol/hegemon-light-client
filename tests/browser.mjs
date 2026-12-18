@@ -1,9 +1,10 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { json, serve, explorerReply } from "./node.mjs";
 import { EXPLORER } from "../extension/explorer.js";
+import { CHECKPOINT_URL } from "../extension/proofs.js";
 
 const output = "test-results";
 await mkdir(output, { recursive: true });
@@ -190,13 +191,21 @@ async function exercise(vectors) {
       await page.getByText(/Host access was declined/).waitFor();
       assert.deepEqual(await page.evaluate(() => window.requestedHosts), [
         "https://hegemonprotocol.com/*",
+        new URL(CHECKPOINT_URL).origin + "/*",
       ]);
       assert.equal(paths.length, 0);
       await page.evaluate(() => {
-        chrome.permissions.request = async () => true;
+        chrome.permissions.request = async ({ origins }) => {
+          window.requestedHosts = origins;
+          return true;
+        };
       });
+      await page.uncheck("#fast");
       await page.click("#configure button.primary");
       await page.getByText(/Nodes saved/).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.requestedHosts), [
+        "https://hegemonprotocol.com/*",
+      ]);
       assert.equal(paths.length, 0);
       await page.click("#sync");
       await status("Headers checked");
@@ -209,6 +218,79 @@ async function exercise(vectors) {
       assert.equal(await page.getAttribute("#hash", "title"), json("explorer").blocks.at(-1).hash);
       assert.equal(await page.isVisible("#need-rpc"), true);
       assert.equal(paths.length, 4);
+      const bundle = await readFile("tests/fixtures/smzl/502.bin");
+      const checkpoint = json("smzl/502").block;
+      const child = json("smzl/503").block;
+      const when = Math.max(Date.now(), child.timestamp_ms);
+      await page.clock.setFixedTime(new Date(when));
+      await page.unroute(EXPLORER + "**");
+      const requests = [];
+      const headers = { "Access-Control-Allow-Origin": "*" };
+      await page.route(CHECKPOINT_URL, (route) => {
+        requests.push("proof");
+        return route.fulfill({ body: bundle, headers, contentType: "application/octet-stream" });
+      });
+      await page.route(EXPLORER + "**", (route) => {
+        const path = route.request().url().slice(EXPLORER.length);
+        requests.push(path);
+        const json =
+          path === "status"
+            ? {
+                ...explorerReply(path, when),
+                height: child.height,
+                hash: child.hash,
+                block_timestamp_ms: child.timestamp_ms,
+              }
+            : path === "block/2?limit=1"
+              ? explorerReply(path, when)
+              : { block: path === "block/502?limit=1" ? checkpoint : child };
+        return route.fulfill({ json, headers });
+      });
+      await page.evaluate(() => {
+        chrome.permissions.request = async () => true;
+      });
+      await page.click("#settings");
+      assert.equal(await page.isChecked("#fast"), false);
+      await page.check("#fast");
+      await page.click("#configure button.primary");
+      await page.click("#sync");
+      await status("Headers checked");
+      assert.deepEqual(requests, [
+        "status",
+        "proof",
+        "block/502?limit=1",
+        "block/2?limit=1",
+        "block/503?limit=1",
+        "block/503?limit=1",
+      ]);
+      assert.equal(await page.getAttribute("#hash", "title"), child.hash);
+      assert.match(await page.textContent("#proof-status"), /STARK verified through block 502/);
+      assert.equal(await page.locator("#rows tr").count(), 2);
+      await page.click("#inspect-proof");
+      assert.equal(await page.textContent("#details-title"), "Block 502");
+      await page.keyboard.press("Escape");
+      await page.reload();
+      await status("Restored from device");
+      assert.equal(requests.length, 6);
+      assert.equal(await page.getAttribute("#hash", "title"), child.hash);
+      assert.equal(await page.isVisible("#proof-summary"), true);
+      await page.screenshot({ path: output + "/checkpoint.png", fullPage: true });
+      await page.evaluate(async () => {
+        const { openStore } = await import("./store.js");
+        const { openVerifier } = await import("./verifier.js");
+        const v = await openVerifier(await (await fetch("verifier.wasm")).arrayBuffer());
+        const store = await openStore(v.network.tip.hash);
+        const saved = await store.load();
+        saved[0].proof[4782] ^= 4;
+        await store.save(0, saved);
+      });
+      await page.reload();
+      await status("Cache verification failed");
+      assert.equal(await page.isDisabled("#sync"), true);
+      await page.getByText("Discard cached headers").click();
+      await status("Ready to sync");
+      assert.equal(await page.textContent("#height"), "0");
+      assert.equal(requests.length, 6);
     }
     for (const width of [320, 390, 768, 815, 1024, 1320]) {
       await page.setViewportSize({ width, height: 880 });

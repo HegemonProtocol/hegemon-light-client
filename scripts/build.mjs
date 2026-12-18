@@ -39,9 +39,11 @@ const env = {
     "--remap-path-prefix=" + cargoHome + "=/cargo",
     "--remap-path-prefix=" + sysroot + "=/rust",
     "--remap-path-prefix=" + rustSource + "=/rustc/" + revision,
+    "-C",
+    "link-arg=--max-memory=268435456",
   ].join("\x1f"),
 };
-const cargo = (args, opts) => execFileSync("cargo", args, { env, ...opts });
+const cargo = (args, opts) => execFileSync("cargo", args, { env, maxBuffer: 16 * 1024 * 1024, ...opts });
 cargo(["build", "--target", target, "--release", "--locked", "--no-default-features", ...features], {
   stdio: "inherit",
 });
@@ -105,6 +107,8 @@ for (const name of [
   "app.js",
   "rpc.js",
   "explorer.js",
+  "proofs.js",
+  "proof-worker.js",
   "verifier.js",
   "chain.js",
   "store.js",

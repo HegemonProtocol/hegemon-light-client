@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Hegemon mainnet proof mirror every five minutes
+
+[Timer]
+OnBootSec=60s
+OnUnitInactiveSec=5min
+RandomizedDelaySec=20s
+
+[Install]
+WantedBy=timers.target

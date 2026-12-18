@@ -22,6 +22,7 @@ export async function openVerifier(bytes) {
   }
   return {
     network: call({ op: "genesis" }),
+    checkpoint: (body, now = Date.now()) => call({ op: "checkpoint", now }, body),
     step: (parent, input, now = Date.now()) => call({ op: "step", parent, input, now }),
     inclusion: (tip, id, digest, body) =>
       call(

@@ -1,6 +1,7 @@
 import { openVerifier } from "./verifier.js";
 import { endpoint, rpcClient, inclusion } from "./rpc.js";
-import { sync, replay, rpcSource } from "./chain.js";
+import { sync, restore, atHeight, rpcSource } from "./chain.js";
+import { CHECKPOINT_URL, downloadProof, verifyProof } from "./proofs.js";
 import { EXPLORER, explorerSource, explorerURL } from "./explorer.js";
 import { openStore } from "./store.js";
 
@@ -28,6 +29,10 @@ const bits = (tip) => "0x" + tip.powBits.toString(16).padStart(8, "0");
 const hint = "The ID stays on your device. Nodes see which block you request.";
 const pageSize = 5;
 let nodes = (JSON.parse(localStorage.getItem("nodes") || "null") || [defaultNode]).map(explorerURL);
+// Upgrading an explorer-only installation cannot authorize a new network request.
+let useProofs = nodes.includes(EXPLORER) && localStorage.getItem("proofs") === "true";
+let corroborated;
+text("proof-host", new URL(CHECKPOINT_URL).host);
 const rpcNodes = () => nodes.filter((url) => url !== EXPLORER);
 let verifier,
   store,
@@ -85,7 +90,7 @@ function details(tip) {
 
 function history() {
   $("rows").replaceChildren();
-  $("empty").hidden = chain.length > 1;
+  $("empty").hidden = chain.at(-1).height > 0;
   $("newer").disabled = offset === 0;
   $("older").disabled = offset + pageSize >= chain.length;
   const end = chain.length - offset;
@@ -96,7 +101,7 @@ function history() {
     const hash = el("td", "");
     hash.append(open);
     const state = el("td", "");
-    const label = el("span", tip.height ? "Verified" : "Pinned");
+    const label = el("span", !tip.height ? "Pinned" : tip === chain[0] ? "STARK" : "Verified");
     label.className = "status";
     label.prepend(icon(tip.height ? "check" : "pin"));
     state.append(label);
@@ -110,6 +115,23 @@ function history() {
 
 function render() {
   const tip = chain.at(-1);
+  const proved = chain[0].height
+    ? chain[0]
+    : corroborated && atHeight(chain, corroborated.height)?.hash === corroborated.hash
+      ? corroborated
+      : null;
+  $("proof-summary").hidden = !proved;
+  if (proved) {
+    text(
+      "proof-status",
+      "STARK verified through block " +
+        proved.height +
+        (tip.height > proved.height
+          ? " · " + (tip.height - proved.height).toLocaleString("en-US") + " more checked locally"
+          : ""),
+    );
+    $("inspect-proof").onclick = () => details(proved);
+  }
   $("use-public").hidden = nodes.includes(EXPLORER);
   $("lookup").hidden = !rpcNodes().length;
   $("need-rpc").hidden = !$("lookup").hidden;
@@ -117,7 +139,7 @@ function render() {
   $("badge").hidden = false;
   $("badge").replaceChildren(
     icon(tip.height ? "check" : "pin"),
-    tip.height ? "PoW verified" : "Pinned genesis",
+    tip === proved ? "STARK verified" : tip.height ? "PoW verified" : "Pinned genesis",
   );
   text("hash", clip(tip.hash, 14, 10));
   $("hash").title = tip.hash;
@@ -153,12 +175,15 @@ for (const button of document.querySelectorAll(".dismiss")) {
   button.onclick = () => button.closest("dialog").close();
 }
 $("settings").onclick = () => {
+  $("fast").checked = useProofs;
+  $("reset-history").hidden = !chain[0].height;
   $("primary").value = nodes[0];
   $("secondary").value = nodes[1] || "";
   $("problem").hidden = true;
   $("sources").showModal();
 };
 $("public").onclick = () => {
+  $("fast").checked = true;
   if ($("secondary").value === EXPLORER) $("secondary").value = "";
   $("primary").value = EXPLORER;
   $("problem").hidden = true;
@@ -171,7 +196,8 @@ $("add-rpc").onclick = () => {
   $("settings").click();
   $("secondary").focus();
 };
-function permissions(urls) {
+function permissions(urls, proofs) {
+  if (proofs) urls = [...urls, CHECKPOINT_URL];
   return [...new Set(urls.map((url) => endpoint(url).permission))].filter(
     (p) => p !== "http://127.0.0.1/*",
   );
@@ -183,19 +209,46 @@ $("configure").onsubmit = async (event) => {
       .filter(Boolean)
       .map((s) => explorerURL(endpoint(s).url));
     if (new Set(next).size !== next.length) throw new Error("Choose two different URLs.");
-    const origins = permissions(next);
+    const fast = next.includes(EXPLORER) && $("fast").checked;
+    const origins = permissions(next, fast);
     if (origins.length && !(await chrome.permissions.request({ origins }))) {
       throw new Error("Host access was declined. Your previous settings are unchanged.");
     }
-    const unused = permissions(nodes).filter((origin) => !origins.includes(origin));
+    const unused = permissions(nodes, useProofs).filter((origin) => !origins.includes(origin));
     if (unused.length) await chrome.permissions.remove({ origins: unused });
     localStorage.setItem("nodes", JSON.stringify(next));
+    localStorage.setItem("proofs", String(fast));
+    useProofs = fast;
     nodes = next;
     $("sources").close();
     render();
     status("Ready to sync");
     showResult();
     notice("Nodes saved. Sync headers to check the selected sources.");
+  } catch (error) {
+    text("problem", error.message);
+    $("problem").hidden = false;
+  }
+};
+
+$("reset-history").onclick = async () => {
+  if (
+    !confirm(
+      "Discard the cached checkpoint and headers, turn off STARK downloads and restart at genesis?",
+    )
+  )
+    return;
+  try {
+    await navigator.locks.request("sync", { ifAvailable: true }, async (lock) => {
+      if (!lock) throw new Error("A sync is running in another tab.");
+      localStorage.setItem("proofs", "false");
+      const unused = permissions(nodes, useProofs).filter(
+        (origin) => !permissions(nodes, false).includes(origin),
+      );
+      if (unused.length) await chrome.permissions.remove({ origins: unused });
+      await store.save(0, []);
+    });
+    location.reload();
   } catch (error) {
     text("problem", error.message);
     $("problem").hidden = false;
@@ -231,12 +284,36 @@ async function synchronize(signal) {
     try {
       const report = await sync({
         source: url === EXPLORER ? explorerSource(signal) : rpcSource(rpcClient(url, signal), signal),
+        checkpoint:
+          url === EXPLORER && useProofs
+            ? {
+                download(signal) {
+                  status("Downloading STARK checkpoint");
+                  return downloadProof(signal);
+                },
+                verify(proof, signal) {
+                  status("Verifying STARK proof");
+                  return verifyProof(proof, signal);
+                },
+                skipped(error) {
+                  warning = true;
+                  const reason =
+                    error.message === "Failed to fetch"
+                      ? "Could not reach the proof archive"
+                      : error.message;
+                  reports.push(
+                    "STARK checkpoint skipped. " + reason + ". Continuing with local header checks.",
+                  );
+                  notice(reports.join("\n"), true);
+                },
+              }
+            : undefined,
         verifier,
         chain,
         save: store.save,
         signal,
         progress(height, total) {
-          if (height % 8 === 1) render();
+          if (height % 8 === 1 || height === chain[0].height + 1) render();
           status("Checking block " + height + " of " + total);
           $("progress").hidden = false;
           $("progress").max = total;
@@ -244,6 +321,7 @@ async function synchronize(signal) {
         },
       });
       successes++;
+      if (report.matched) corroborated = report.matched;
       partial ||= report.partial;
       warning ||= !report.selected || report.replaced;
       if (report.replaced) {
@@ -272,7 +350,7 @@ async function synchronize(signal) {
   if (!successes) status("Sync failed", "warn");
   else if (warning) status("Check node reports", "warn");
   else if (partial) status("Partial sync");
-  else status(chain.length === 1 ? "Genesis matched" : "Headers checked", "on");
+  else status(chain.at(-1).height === 0 ? "Genesis matched" : "Headers checked", "on");
   if (!warning && !partial && nodes.length === 1) {
     notice("Only one node was checked. It can withhold newer headers. Add another source in RPC nodes.");
   } else notice(reports.join("\n"), warning);
@@ -286,7 +364,8 @@ $("sync").onclick = async () => {
   try {
     await navigator.locks.request("sync", { ifAvailable: true }, async (lock) => {
       if (!lock) throw new Error("A sync is running in another tab.");
-      chain = replay(verifier, await store.load());
+      corroborated = undefined;
+      chain = await restore(verifier, await store.load(), verifyProof, signal);
       render();
       await synchronize(signal);
     });
@@ -304,7 +383,12 @@ $("lookup").onsubmit = async (event) => {
   event.preventDefault();
   if (operation) return;
   const height = Number($("block").value);
-  const tip = chain[height];
+  if (height < chain[0].height)
+    return showResult(
+      "This height predates the checkpoint. Use Resync from genesis in RPC nodes to check older blocks.",
+      "error",
+    );
+  const tip = atHeight(chain, height);
   const id = $("action").value.trim().toLowerCase();
   if (!tip?.height) return showResult("Sync that block before checking its actions.", "error");
   if (!/^0x[0-9a-f]{96}$/.test(id))
@@ -383,20 +467,21 @@ async function start() {
     return;
   }
   try {
-    chain = replay(verifier, inputs);
+    if (inputs[0]?.proof) status("Rechecking saved STARK");
+    chain = await restore(verifier, inputs, verifyProof);
   } catch (error) {
     status("Cache verification failed", "warn");
     notice("Could not verify the saved headers. " + error.message, true);
     const clear = el("button", "Discard cached headers");
     clear.onclick = async () => {
-      await navigator.locks.request("sync", () => store.save(1, []));
+      await navigator.locks.request("sync", () => store.save(0, []));
       location.reload();
     };
     $("notice").append(" ", clear);
     return;
   }
   render();
-  status(chain.length > 1 ? "Restored from device" : "Ready to sync");
+  status(chain.at(-1).height ? "Restored from device" : "Ready to sync");
   busy(false);
 }
 

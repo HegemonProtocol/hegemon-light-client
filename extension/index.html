@@ -70,6 +70,10 @@
         </button>
       </div>
       <div id="notice" role="status" hidden></div>
+      <div id="proof-summary" hidden>
+        <svg><use href="#shield" /></svg><span id="proof-status"></span>
+        <button id="inspect-proof">View checkpoint</button>
+      </div>
       <progress id="progress" max="1" value="0" hidden aria-label="Sync progress"></progress>
       <section class="hero panel" aria-label="Selected chain">
         <div class="head">
@@ -128,8 +132,8 @@
           </table>
           <div class="empty" id="empty" hidden>
             <svg><use href="#nodes" /></svg>
-            <h3>Start from genesis</h3>
-            <p>Verify the next headers on this device.</p>
+            <h3>Start syncing</h3>
+            <p>Verify a STARK checkpoint or check each header from genesis.</p>
             <button id="use-public">Use public explorer</button>
           </div>
         </section>
@@ -185,11 +189,16 @@
         </div>
         <div class="public-source">
           <h3>Connect without a local node</h3>
-          <p>
-            Sync headers from hegemonprotocol.com. The explorer sees your IP and requested heights.
-            Initial sync can take several minutes.
-          </p>
+          <p>Sync headers from hegemonprotocol.com. The explorer sees your IP and requested heights.</p>
           <button type="button" id="public">Use public explorer</button>
+          <label class="proof-option"
+            ><input id="fast" type="checkbox" aria-describedby="proof-help" /> Use STARK checkpoints with
+            the explorer</label
+          >
+          <p id="proof-help">
+            Verify a proof locally and skip older headers. A newer checkpoint replaces earlier cached
+            history. The archive at <span id="proof-host"></span> sees your IP.
+          </p>
         </div>
         <label for="primary">Primary node</label>
         <input type="url" id="primary" required autocomplete="off" spellcheck="false" maxlength="512" />
@@ -206,6 +215,7 @@
           Use local HTTP or HTTPS without tokens. Add an independent RPC node for inclusion checks and to
           compare chains.
         </p>
+        <button type="button" id="reset-history" hidden>Resync from genesis</button>
         <p id="problem" class="error" role="alert" hidden></p>
         <div class="end">
           <button class="dismiss" type="button">Cancel</button

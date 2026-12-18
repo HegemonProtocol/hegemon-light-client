@@ -1,0 +1,23 @@
+[Unit]
+Description=Verify and publish the current Hegemon mainnet STARK checkpoint
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=hegemon-publisher
+WorkingDirectory=/opt/hegemon-light-client
+LoadCredential=publisher.pem:/etc/hegemon-proof-publisher/publisher.pem
+ExecStart=/usr/bin/env node scripts/publish.mjs publish /srv/hegemon-mirror/store /srv/hegemon-mirror/headers.db
+TimeoutStartSec=60s
+Nice=15
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+MemoryMax=256M
