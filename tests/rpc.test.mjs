@@ -1,0 +1,55 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { rpcClient } from "../extension/rpc.js";
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { unzipSync } from "fflate";
+
+test("distribution contains the checked release Wasm and no test or page integration", () => {
+  const bytes = readFileSync("dist/hegemon-light-client.zip");
+  assert.equal(
+    createHash("sha256").update(bytes).digest("hex"),
+    readFileSync("dist/hegemon-light-client.zip.sha256", "utf8").split(" ")[0],
+  );
+  const files = unzipSync(bytes);
+  assert.ok(Buffer.from(files["verifier.wasm"]).equals(readFileSync("dist/chromium/verifier.wasm")));
+  assert.ok(
+    !Object.keys(files).some(
+      (name) => name.startsWith("/") || name.includes("..") || /test|fixture|native.json/.test(name),
+    ),
+  );
+  const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
+  assert.equal(manifest.manifest_version, 3);
+  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*"]);
+  for (const key of [
+    "permissions",
+    "content_scripts",
+    "web_accessible_resources",
+    "externally_connectable",
+  ]) {
+    assert.equal(manifest[key], undefined);
+  }
+  assert.ok(!manifest.content_security_policy.extension_pages.includes("'unsafe-eval'"));
+  assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(files["verifier.wasm"])), []);
+});
+
+test("bounded transport rejects duplicate/missing response IDs and refuses redirects and credentials", async (t) => {
+  const batch = rpcClient("https://rpc.example.org/");
+  const query = ["chain_getBlockHash", 1];
+  const reply = { jsonrpc: "2.0", id: 1, result: "anything" };
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.redirect, "error");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.referrerPolicy, "no-referrer");
+    return Response.json([reply, reply]);
+  });
+  await assert.rejects(batch(query, query), /Invalid response ID/);
+  fetch.mock.mockImplementation(async () => new Response("a".repeat(65537)));
+  await assert.rejects(batch(query), /size limit/);
+  fetch.mock.mockImplementation(async () =>
+    Response.json({ jsonrpc: "2.0", id: 4, error: { code: -32058 } }),
+  );
+  await assert.rejects(batch(query), (err) => err.code === -32058);
+  fetch.mock.mockImplementation(async () => Response.json([reply]));
+  await assert.rejects(batch(query, query), /Incomplete/);
+});

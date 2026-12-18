@@ -1,0 +1,332 @@
+import { openVerifier } from "./verifier.js";
+import { endpoint, rpcClient, inclusion } from "./rpc.js";
+import { sync, replay } from "./chain.js";
+import { openStore } from "./store.js";
+
+const $ = (id) => document.getElementById(id);
+const text = (id, value) => {
+  $(id).textContent = value;
+};
+const el = (tag, value) => {
+  const item = document.createElement(tag);
+  item.textContent = value;
+  return item;
+};
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const use = document.createElementNS(svg.namespaceURI, "use");
+  use.setAttribute("href", "#" + name);
+  svg.append(use);
+  return svg;
+}
+
+const defaultNode = "http://127.0.0.1:9944/";
+const clip = (s, start, end) => s.slice(0, start) + "…" + s.slice(-end);
+const time = (ms) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
+const bits = (tip) => "0x" + tip.powBits.toString(16).padStart(8, "0");
+const hint = "The ID stays on your device. Nodes see which block you request.";
+const pageSize = 5;
+let nodes = JSON.parse(localStorage.getItem("nodes") || "null") || [defaultNode];
+let verifier,
+  store,
+  chain,
+  operation,
+  offset = 0;
+
+function status(message, mode = "") {
+  text("state", message);
+  $("light").className = mode;
+  text("provider", nodes.length > 1 ? "2 nodes" : new URL(nodes[0]).host);
+}
+function notice(message = "", warning = false) {
+  text("notice", message);
+  $("notice").className = warning ? "error" : "";
+  $("notice").hidden = !message;
+}
+function showResult(message = hint, mode = "") {
+  text("result", message);
+  $("result").className = mode;
+}
+function readable(error) {
+  if (error.name === "TimeoutError") return "The node took too long to respond.";
+  if (error.message === "Failed to fetch")
+    return "Could not reach the node. Check its address and RPC access.";
+  return error.message;
+}
+
+function details(tip) {
+  text("details-title", tip.height ? "Block " + tip.height : "Pinned genesis");
+  const fields = {
+    "Block hash": tip.hash,
+    "Chain ID": verifier.network.chainId,
+    "Parent hash": tip.parentHash,
+    "Block time · UTC": time(tip.timestampMs),
+    "Cumulative work": BigInt(tip.work),
+    "Target bits": bits(tip),
+    "History root": tip.mmrRoot,
+    "Action root": tip.actionRoot,
+    Actions: tip.txCount,
+  };
+  $("attributes").replaceChildren();
+  for (const [name, value] of Object.entries(fields)) {
+    if (value != null) $("attributes").append(el("dt", name), el("dd", String(value)));
+  }
+  $("select").hidden = !tip.height || Boolean(operation);
+  $("select").onclick = () => {
+    $("details").close();
+    $("block").value = tip.height;
+    showResult();
+    $("action").focus();
+  };
+  $("details").showModal();
+}
+
+function history() {
+  $("rows").replaceChildren();
+  $("empty").hidden = chain.length > 1;
+  $("newer").disabled = offset === 0;
+  $("older").disabled = offset + pageSize >= chain.length;
+  const end = chain.length - offset;
+  for (const tip of chain.slice(Math.max(0, end - pageSize), end).reverse()) {
+    const row = el("tr", "");
+    const open = el("button", clip(tip.hash, 7, 5));
+    open.setAttribute("aria-label", "Inspect block " + tip.height);
+    const hash = el("td", "");
+    hash.append(open);
+    const state = el("td", "");
+    const label = el("span", tip.height ? "Verified" : "Pinned");
+    label.className = "status";
+    label.prepend(icon(tip.height ? "check" : "pin"));
+    state.append(label);
+    const arrow = el("td", "");
+    arrow.append(icon("next"));
+    row.append(el("td", tip.height.toLocaleString("en-US")), hash, el("td", tip.txCount), state, arrow);
+    row.onclick = () => details(tip);
+    $("rows").append(row);
+  }
+}
+
+function render() {
+  const tip = chain.at(-1);
+  text("height", tip.height.toLocaleString("en-US"));
+  $("badge").hidden = false;
+  $("badge").replaceChildren(
+    icon(tip.height ? "check" : "pin"),
+    tip.height ? "PoW verified" : "Pinned genesis",
+  );
+  text("hash", clip(tip.hash, 14, 10));
+  $("hash").title = tip.hash;
+  $("copy").disabled = false;
+  const work = BigInt(tip.work).toString();
+  text("work", work.length > 26 ? clip(work, 14, 7) : work);
+  $("work").title = work;
+  text("time", time(tip.timestampMs));
+  text("bits", bits(tip));
+  offset = 0;
+  history();
+}
+
+$("older").onclick = () => {
+  offset += pageSize;
+  history();
+};
+$("newer").onclick = () => {
+  offset -= pageSize;
+  history();
+};
+$("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(chain.at(-1).hash);
+    $("copy").replaceChildren(icon("check"));
+    setTimeout(() => $("copy").replaceChildren(icon("copyIcon")), 1400);
+  } catch {
+    details(chain.at(-1));
+  }
+};
+
+for (const button of document.querySelectorAll(".dismiss")) {
+  button.onclick = () => button.closest("dialog").close();
+}
+$("settings").onclick = () => {
+  $("primary").value = nodes[0];
+  $("secondary").value = nodes[1] || "";
+  $("problem").hidden = true;
+  $("sources").showModal();
+};
+function permissions(urls) {
+  return [...new Set(urls.map((url) => endpoint(url).permission))].filter(
+    (p) => p !== "http://127.0.0.1/*",
+  );
+}
+$("configure").onsubmit = async (event) => {
+  event.preventDefault();
+  try {
+    const next = [$("primary").value, $("secondary").value].filter(Boolean).map((s) => endpoint(s).url);
+    if (new Set(next).size !== next.length) throw new Error("Choose two different URLs.");
+    const origins = permissions(next);
+    if (origins.length && !(await chrome.permissions.request({ origins }))) {
+      throw new Error("Host access was declined. Your previous settings are unchanged.");
+    }
+    const unused = permissions(nodes).filter((origin) => !origins.includes(origin));
+    if (unused.length) await chrome.permissions.remove({ origins: unused });
+    localStorage.setItem("nodes", JSON.stringify(next));
+    nodes = next;
+    $("sources").close();
+    status("Ready to sync");
+    showResult();
+    notice("Nodes saved. Sync headers to check the selected sources.");
+  } catch (error) {
+    text("problem", readable(error));
+    $("problem").hidden = false;
+  }
+};
+
+function busy(active) {
+  $("settings").disabled = active;
+  $("verify").disabled = active || !chain;
+  $("block").disabled = active;
+  $("action").disabled = active;
+  $("sync").disabled = !chain;
+  $("sync").replaceChildren(icon(active ? "close" : "refresh"), active ? "Cancel" : "Sync headers");
+  if (!active) {
+    $("progress").hidden = true;
+    operation = undefined;
+  }
+}
+
+async function synchronize(signal) {
+  status("Checking nodes");
+  notice();
+  showResult();
+  const reports = [];
+  let successes = 0,
+    partial = false,
+    warning = false;
+  for (const url of nodes) {
+    signal.throwIfAborted();
+    const name = new URL(url).host;
+    try {
+      const report = await sync({
+        batch: rpcClient(url, signal),
+        verifier,
+        chain,
+        save: store.save,
+        signal,
+        progress(height, total) {
+          status("Checking block " + height + " of " + total);
+          $("progress").hidden = false;
+          $("progress").max = total;
+          $("progress").value = height - 1;
+        },
+      });
+      successes++;
+      partial ||= report.partial;
+      warning ||= !report.selected || report.replaced;
+      if (report.replaced) {
+        reports.push(name + " — switched to a preferred fork. Recheck previous inclusion results.");
+      }
+      reports.push(
+        name +
+          " — " +
+          (report.partial
+            ? "more headers available. Sync again to continue."
+            : report.selected
+              ? "checked through height " + report.height
+              : "lower-ranked branch at height " + report.height + ". Kept the stronger chain."),
+      );
+    } catch (error) {
+      signal.throwIfAborted();
+      warning = true;
+      reports.push(name + " — " + readable(error));
+    }
+    render();
+  }
+  if (!successes) status("Sync failed", "warn");
+  else if (warning) status("Check node reports", "warn");
+  else if (partial) status("Partial sync");
+  else status(chain.length === 1 ? "Genesis matched" : "Headers checked", "on");
+  if (!warning && !partial && nodes.length === 1) {
+    notice("Only one node was checked. It can withhold newer headers. Add another source in RPC nodes.");
+  } else notice(reports.join("\n"), warning);
+}
+
+$("sync").onclick = async () => {
+  if (operation) return operation.abort();
+  operation = new AbortController();
+  const { signal } = operation;
+  busy(true);
+  try {
+    await navigator.locks.request("sync", { ifAvailable: true }, async (lock) => {
+      if (!lock) throw new Error("A sync is running in another tab.");
+      chain = replay(verifier, await store.load());
+      render();
+      await synchronize(signal);
+    });
+  } catch (error) {
+    status(signal.aborted ? "Sync cancelled" : "Sync stopped", "warn");
+    notice(signal.aborted ? "Kept the last verified headers." : readable(error), !signal.aborted);
+    render();
+  } finally {
+    busy(false);
+  }
+};
+
+$("lookup").oninput = () => showResult();
+$("lookup").onsubmit = async (event) => {
+  event.preventDefault();
+  if (operation) return;
+  const height = Number($("block").value);
+  const tip = chain[height];
+  const id = $("action").value.trim().toLowerCase();
+  if (!tip?.height) return showResult("Sync that block before checking its actions.", "error");
+  if (!/^0x[0-9a-f]{96}$/.test(id))
+    return showResult("Enter 0x followed by 96 hex characters.", "error");
+  operation = new AbortController();
+  const { signal } = operation;
+  busy(true);
+  showResult("Checking the block against its verified header…");
+  try {
+    for (const url of nodes) {
+      try {
+        const index = await inclusion(rpcClient(url, signal), verifier, tip, id, signal);
+        const block = "block " + height + " (" + clip(tip.hash, 8, 5) + ")";
+        showResult(
+          index == null
+            ? "ID absent from " + block + "."
+            : "Included in " + block + " at position " + (index + 1) + ". Spend validity is unchecked.",
+          index == null ? "" : "success",
+        );
+        return;
+      } catch (error) {
+        showResult(
+          signal.aborted ? "Check cancelled." : "Could not verify inclusion. " + readable(error),
+          "error",
+        );
+        if (signal.aborted) return;
+      }
+    }
+  } finally {
+    busy(false);
+  }
+};
+
+try {
+  const response = await fetch("verifier.wasm");
+  verifier = await openVerifier(await response.arrayBuffer());
+  store = await openStore(verifier.network.tip.hash);
+  chain = replay(verifier, await store.load());
+  render();
+  status(chain.length > 1 ? "Restored from device" : "Ready to sync");
+  busy(false);
+} catch (error) {
+  status("Verifier unavailable", "warn");
+  notice("Could not verify the local cache. " + readable(error), true);
+  if (store) {
+    const clear = el("button", "Discard cached headers");
+    clear.onclick = async () => {
+      await navigator.locks.request("sync", () => store.save(1, []));
+      location.reload();
+    };
+    $("notice").append(" ", clear);
+  }
+}

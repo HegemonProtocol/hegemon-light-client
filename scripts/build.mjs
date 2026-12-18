@@ -1,0 +1,118 @@
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  readdirSync,
+  existsSync,
+  renameSync,
+  mkdtempSync,
+  rmSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { zipSync } from "fflate";
+import { openVerifier } from "../extension/verifier.js";
+
+process.chdir(fileURLToPath(new URL("..", import.meta.url)));
+const vectors = process.argv.includes("--vectors");
+const target = "wasm32-unknown-unknown";
+const features = vectors ? ["--features", "native-vectors"] : [];
+const env = { ...process.env, CARGO_NET_GIT_FETCH_WITH_CLI: "true" };
+const cargo = (args, opts) => execFileSync("cargo", args, { env, ...opts });
+cargo(["build", "--target", target, "--release", "--locked", "--no-default-features", ...features], {
+  stdio: "inherit",
+});
+const meta = JSON.parse(
+  cargo([
+    "metadata",
+    "--format-version",
+    "1",
+    "--locked",
+    "--offline",
+    "--filter-platform",
+    target,
+    ...features,
+  ]),
+);
+const wasm = readFileSync(join(meta.target_directory, target, "release", "hegemon_light_client.wasm"));
+const { network } = await openVerifier(wasm);
+assert.equal(
+  network.tip.hash,
+  vectors
+    ? "0x2e409dc98fa26e44f4be3bd868f707ca478556d408f9bf2a46a75d7429c80ee0"
+    : "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3",
+);
+
+// Package only the extension, the two Latin font subsets and the verifier.
+// Cargo crates can share license text. Collect each unique notice once.
+const files = { "verifier.wasm": wasm };
+const notices = new Map();
+for (const pkg of meta.packages) {
+  if (!pkg.source) continue;
+  let dir = dirname(pkg.manifest_path);
+  if (pkg.source.startsWith("git+")) {
+    while (!existsSync(join(dir, "LICENSE")) && dir !== dirname(dir)) dir = dirname(dir);
+  }
+  const licenses = readdirSync(dir).filter((name) => /^(license|copying|notice)/i.test(name));
+  if (!licenses.length)
+    files["crates.txt"] =
+      (files["crates.txt"] || "") + pkg.name + " " + pkg.version + " " + pkg.license + "\n";
+  for (const name of licenses.sort()) {
+    const license = readFileSync(join(dir, name), "utf8").trim();
+    if (!notices.has(license)) notices.set(license, []);
+    notices.get(license).push(pkg.name + " " + pkg.version);
+  }
+}
+files["notices.txt"] = [...notices]
+  .map(([license, packages]) => packages.sort().join(", ") + "\n\n" + license)
+  .join("\n\n---\n\n");
+for (const font of ["jetbrains-mono", "space-grotesk"]) {
+  const base = "node_modules/@fontsource-variable/" + font;
+  files[font + ".woff2"] = readFileSync(base + "/files/" + font + "-latin-wght-normal.woff2");
+  files[font + ".txt"] = readFileSync(base + "/LICENSE");
+}
+for (const name of [
+  "manifest.json",
+  "worker.js",
+  "index.html",
+  "style.css",
+  "app.js",
+  "rpc.js",
+  "verifier.js",
+  "chain.js",
+  "store.js",
+  "ledger.svg",
+  "mark.svg",
+  "icon16.png",
+  "icon32.png",
+  "icon48.png",
+  "icon128.png",
+])
+  files[name] = readFileSync(join("extension", name));
+if (vectors) {
+  files["index.html"] = files["index.html"].toString().replace("SMZL · v0.12.0", "TEST VECTORS ONLY");
+  const manifest = JSON.parse(files["manifest.json"]);
+  manifest.name = "TEST ONLY · Hegemon CPU vectors";
+  files["manifest.json"] = JSON.stringify(manifest);
+}
+const out = vectors ? "target/vectors" : "dist/chromium";
+const dir = dirname(out);
+mkdirSync(dir, { recursive: true });
+const tmp = mkdtempSync(join(dir, ".build-"));
+for (const [name, bytes] of Object.entries(files)) {
+  files[name] = Buffer.from(bytes);
+  writeFileSync(join(tmp, name), files[name]);
+}
+if (existsSync(out)) rmSync(out, { recursive: true });
+renameSync(tmp, out);
+if (!vectors) {
+  const file = "hegemon-light-client.zip";
+  const data = zipSync(files, { level: 9, mtime: new Date(2025, 0, 1) });
+  const digest = createHash("sha256").update(data).digest("hex");
+  writeFileSync(join(dir, file), data);
+  writeFileSync(join(dir, file + ".sha256"), digest + "  " + file + "\n");
+  console.log(out, file, data.length + " bytes", digest);
+}

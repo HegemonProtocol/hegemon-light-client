@@ -1,0 +1,67 @@
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { openVerifier } from "../extension/verifier.js";
+
+export const json = (file) => JSON.parse(readFileSync("tests/fixtures/" + file + ".json"));
+export const load = (vectors = false) =>
+  openVerifier(readFileSync((vectors ? "target/vectors" : "dist/chromium") + "/verifier.wasm"));
+
+// Serve captured native RPC results, including the original SCALE bodies.
+// Return batches in reverse order to exercise ID correlation.
+export function replayRpc(rows) {
+  return async (...queries) =>
+    queries.map(([method, arg, index]) => {
+      const byHash = rows.find((r) => r.latest.hash === arg);
+      switch (method) {
+        case "chain_getBlockHash":
+          return rows[arg]?.latest.hash ?? null;
+        case "chain_getHeader":
+          return byHash?.header ?? null;
+        case "hegemon_latestBlock":
+          return rows.at(-1).latest;
+        case "hegemon_blockReward":
+          return byHash.reward;
+        case "hegemon_blockTimestamps":
+          return rows[arg].timestamp;
+        case "chain_getBlockActionsChunk":
+          return index === 0 ? byHash.chunk : null;
+        default:
+          throw new Error("Unexpected method " + method);
+      }
+    });
+}
+
+export async function serve(rows) {
+  const calls = [];
+  const rpc = replayRpc(rows);
+  const server = createServer(async (request, response) => {
+    try {
+      let data = "";
+      for await (const part of request) data += part;
+      const requests = JSON.parse(data);
+      async function reply(q) {
+        calls.push(q);
+        return { jsonrpc: "2.0", id: q.id, result: (await rpc([q.method, ...q.params]))[0] };
+      }
+      const result = Array.isArray(requests)
+        ? (await Promise.all(requests.map(reply))).reverse()
+        : await reply(requests);
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify(result));
+    } catch {
+      response.writeHead(400);
+      response.end("unexpected RPC");
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return {
+    url: "http://127.0.0.1:" + server.address().port + "/",
+    calls,
+    close: () => {
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+}

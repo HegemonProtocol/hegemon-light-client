@@ -1,0 +1,36 @@
+{
+  "header": {
+    "chainId": "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+    "cumulativeWork": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "daBlobLen": 4,
+    "daChunkCount": 2,
+    "daChunkSize": 1024,
+    "daRoot": "0xc2ef72b7d99eeb184f7f2d57cce3f28ccee45c6c91ef2ea6d8c70a819809b3c3212c719ac735cb3b59914c05e4c3b4a7",
+    "daSampleCount": 4,
+    "digest": {
+      "logs": []
+    },
+    "extrinsicsRoot": "0x1cf0e5abefb3ee716674ec7a9916033fafcf7f7581ca04f9406daad604f03475",
+    "headerMmrLen": 0,
+    "headerMmrRoot": "0x7d8b1864742c3536ab14b8bd510e1c7e494686d62ab9386b8d7bde1165201d5b",
+    "kernelRoot": "0xc635167beb366100d847781206f8c7640d30f0df6fd068c46b82ad9fab60bdaca3a66e2bef330f98f1c5b6a95491f0c7",
+    "messageCount": 0,
+    "messageRoot": "0x71c0958a44cea9e2a023fbfbb14e065d621fe6452c75d34ebb299a846172915b4ed441a41a527e154f48a803e6cfb96c",
+    "miningVersion": 536870912,
+    "nonce": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "nullifierRoot": "0x9f43711f94a1b90522bc65c323abf73d106c3dcf9413c606cb90cf3522ad3c8b6bc7335f5a7b08ec644688b6c20e27f9",
+    "number": "0x0",
+    "parentHash": "0x0000000000000000000000000000000000000000000000000000000000000000",
+    "powBits": 419631887,
+    "rulesHash": "0xa08fc9ec383eec2bff554c64085bed809160241b89cee84cf2c8f27170a7e41f",
+    "stateRoot": "0x1d6f3c65c8bc2ed3737d11a0ecfb08d0453507f4675ad4cf6981493412653286"
+  },
+  "latest": {
+    "hash": "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3",
+    "height": 0,
+    "nullifier_root": "0x9f43711f94a1b90522bc65c323abf73d106c3dcf9413c606cb90cf3522ad3c8b6bc7335f5a7b08ec644688b6c20e27f9",
+    "state_root": "0x2a8a72dffb6beeff14bdf83547cba1705c22dc905a78e34efdada47daebc71a643db3c869586c5512f4642735beac5c6",
+    "supply_digest": 0,
+    "timestamp": 1797606000000
+  }
+}

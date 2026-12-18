@@ -1,0 +1,29 @@
+[package]
+name = "hegemon-light-client"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+consensus-light-client = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
+protocol-kernel = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
+hegemon-hash384 = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
+blake3 = { version = "1", default-features = false, features = ["pure"] }
+hex = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+codec = { package = "parity-scale-codec", version = "3" }
+
+[profile.release]
+opt-level = "s"
+codegen-units = 1
+lto = true
+panic = "abort"
+strip = true
+
+[features]
+# Compiled only for the separate test bundle. The distributable pins release genesis.
+native-vectors = ["consensus-light-client/smzl-cpu-test-support"]

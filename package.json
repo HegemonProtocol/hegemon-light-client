@@ -1,0 +1,27 @@
+{
+  "name": "hegemon-light-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "cargo test --locked && npm run build && node scripts/build.mjs --vectors && node --test tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "check": "npm run lint && npm test && npm run test:browser",
+    "lint": "cargo fmt --check && cargo clippy --locked --target wasm32-unknown-unknown --all-targets -- -D warnings && prettier --check extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs",
+    "format": "cargo fmt && prettier --write extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource-variable/space-grotesk": "5.3.1",
+    "fflate": "0.8.4",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3"
+  },
+  "prettier": {
+    "printWidth": 105
+  }
+}

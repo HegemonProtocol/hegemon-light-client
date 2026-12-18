@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 212" fill="none">
+  <defs>
+    <pattern id="p" patternUnits="userSpaceOnUse" width="46" height="24">
+      <path stroke="#4289ac" stroke-opacity=".26" stroke-width=".7" d="M0 0 46 24M46 0 0 24"/>
+      <circle cx="23" cy="12" r="1" fill="#5fccfa" opacity=".52"/>
+    </pattern>
+    <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".53" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity=".7"/></linearGradient>
+    <mask id="m"><path fill="url(#fade)" d="M0 0h620v212H0z"/></mask>
+    <linearGradient id="top" x1=".2" y1="0" x2=".6" y2="1">
+      <stop stop-color="#2db7dc" stop-opacity=".14"/><stop offset="1" stop-color="#1be7ff" stop-opacity=".56"/>
+    </linearGradient>
+    <linearGradient id="left" x2="1" y2=".3">
+      <stop stop-color="#0a2c50"/><stop offset="1" stop-color="#097997" stop-opacity=".53"/>
+    </linearGradient>
+    <linearGradient id="right" x2="0" y2="1">
+      <stop stop-color="#00accd" stop-opacity=".31"/><stop offset="1" stop-color="#02314f" stop-opacity=".85"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#12dffc" stop-opacity=".38"/><stop offset="1" stop-color="#119edf" stop-opacity="0"/>
+    </radialGradient>
+    <g id="layer" stroke-linejoin="round">
+      <path d="M-60 0v12l60 31V31z" fill="url(#left)" stroke="#31d5ef"/>
+      <path d="M60 0v12L0 43V31z" fill="url(#right)" stroke="#3fe3ef"/>
+      <path d="M0-31 60 0 0 31-60 0Z" fill="url(#top)" stroke="#66e7ff"/>
+      <circle cx="-51" cy="10.7" r="1.4" fill="#b7fbff"/>
+      <path d="m7 33 23-12" stroke="#8bf8ff" stroke-width="1.4" opacity=".75"/>
+    </g>
+    <g id="node">
+      <path d="M0 24 79 65 0 106-79 65Z" stroke="#41d2ff" stroke-dasharray="4 4" opacity=".6"/>
+      <use href="#layer" y="48"/><use href="#layer" y="24"/><use href="#layer"/>
+      <path d="M-45 0 0-23 45 0 0 23Z" fill="#093457" fill-opacity=".6" stroke="#90f7ff" stroke-opacity=".7"/>
+      <path d="M-14 0 -4 6 15-5" stroke="#bcffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="dot"><circle r="7" stroke="#1be7ff" opacity=".5"/><circle r="2.8" fill="#9cffff"/></g>
+  </defs>
+  <g mask="url(#m)">
+    <path d="M0 0h620v212H0z" fill="url(#p)"/>
+    <ellipse cx="402" cy="109" rx="144" ry="104" fill="url(#halo)"/>
+    <g stroke="#2adbf2" stroke-width="1.3">
+      <path d="M26 193 176 115 269 163 405 92 495 139 620 74"/>
+      <path d="m0 89 106-55 49 25 92-48m211 126 110 58 59-31M383 106l-87 45-22-12-160 83" opacity=".56"/>
+      <path d="m237 212 218-114 22 11L613 38M0 163l85-44 91 47 98-51" stroke-dasharray="3 5" opacity=".65"/>
+    </g>
+    <use href="#dot" x="269" y="163"/><use href="#dot" x="495" y="139"/><use href="#dot" x="155" y="59"/>
+    <g transform="translate(177 85) scale(.65)" opacity=".46"><use href="#node"/></g>
+    <g transform="translate(562 45) scale(.76)" opacity=".45"><use href="#node"/></g>
+    <g transform="translate(381 58) scale(1.15)"><use href="#node"/></g>
+    <path d="m312 58 69 36 69-36M381 94v68" stroke="#aeffff" stroke-width="1.5"/>
+    <use href="#dot" x="381" y="94"/>
+  </g>
+</svg>
