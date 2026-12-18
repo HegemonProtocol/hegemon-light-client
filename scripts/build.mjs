@@ -8,7 +8,8 @@ import {
   mkdtempSync,
   rmSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
@@ -20,7 +21,19 @@ process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const vectors = process.argv.includes("--vectors");
 const target = "wasm32-unknown-unknown";
 const features = vectors ? ["--features", "native-vectors"] : [];
-const env = { ...process.env, CARGO_NET_GIT_FETCH_WITH_CLI: "true" };
+// Rust panic locations survive symbol stripping. Use stable paths for the
+// packaged module even when the checkout, Cargo cache and toolchain move.
+const sysroot = execFileSync("rustc", ["--print", "sysroot"], { encoding: "utf8" }).trim();
+const cargoHome = resolve(process.env.CARGO_HOME || join(homedir(), ".cargo"));
+const env = {
+  ...process.env,
+  CARGO_NET_GIT_FETCH_WITH_CLI: "true",
+  CARGO_ENCODED_RUSTFLAGS: [
+    "--remap-path-prefix=" + process.cwd() + "=/client",
+    "--remap-path-prefix=" + cargoHome + "=/cargo",
+    "--remap-path-prefix=" + sysroot + "=/rust",
+  ].join("\x1f"),
+};
 const cargo = (args, opts) => execFileSync("cargo", args, { env, ...opts });
 cargo(["build", "--target", target, "--release", "--locked", "--no-default-features", ...features], {
   stdio: "inherit",
@@ -38,6 +51,9 @@ const meta = JSON.parse(
   ]),
 );
 const wasm = readFileSync(join(meta.target_directory, target, "release", "hegemon_light_client.wasm"));
+for (const path of [process.cwd(), cargoHome, sysroot]) {
+  assert.ok(!wasm.includes(path + "/"), "The verifier contains a local build path");
+}
 const { network } = await openVerifier(wasm);
 assert.equal(
   network.tip.hash,

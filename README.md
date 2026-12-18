@@ -38,7 +38,7 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-Load `dist/chromium` or extract `dist/hegemon-light-client.zip`. The build reads the compiled genesis back out of the Wasm module before packaging. It writes the ZIP checksum beside the archive.
+Load `dist/chromium` or extract `dist/hegemon-light-client.zip`. The build checks the compiled genesis, remaps local Rust paths and writes a SHA-256 checksum beside the archive. On Linux with Node.js 24, compare the result of `sha256sum dist/hegemon-light-client.zip` with the build log for the same commit in [GitHub Actions](https://github.com/willpiam/hegemon-light-client/actions/workflows/verify.yml). The Actions artifact wraps the extension ZIP and its checksum in an outer archive. Extract the outer archive first.
 
 ```sh
 npm exec -- playwright-core install --no-shell chromium
