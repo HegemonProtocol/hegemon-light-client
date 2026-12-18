@@ -34,8 +34,8 @@ export function endpoint(input) {
   return { url: url.href, permission: url.protocol + "//" + url.hostname + "/*" };
 }
 
-async function readJson(response, limit) {
-  if (!response.ok || !response.body) throw new Error("RPC returned HTTP " + response.status);
+export async function readJson(response, limit, label = "RPC") {
+  if (!response.ok || !response.body) throw new Error(label + " returned HTTP " + response.status);
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let text = "";
@@ -45,7 +45,7 @@ async function readJson(response, limit) {
     limit -= value.length;
     if (limit < 0) {
       await reader.cancel();
-      throw new Error("RPC response exceeded its size limit");
+      throw new Error(label + " response exceeded its size limit");
     }
     text += decoder.decode(value, { stream: true });
   }

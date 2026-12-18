@@ -199,7 +199,7 @@ fn verify(parent: &Tip, input: &Candidate, now: u64) -> Result<Tip> {
     header.tx_count = match input.tx_count {
         Some(n) if n <= MAX_ACTIONS => n,
         Some(_) => return Err("Action count exceeds the block limit".into()),
-        None => (0..=4)
+        None => (0..=32)
             .find(|&n| {
                 header.tx_count = n;
                 header.pow_hash() == claimed_hash

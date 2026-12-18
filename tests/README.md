@@ -8,7 +8,9 @@ All native results come from [Pauli-Group/Hegemon at v0.12.0](https://github.com
 
 - `fixtures/genesis.json` contains the actual `chain_getHeader` and `hegemon_latestBlock` responses from an isolated ordinary release node at H0, using the release SMZL manifest with no peers and safe loopback RPC. To repeat the browser check against your own isolated H0 node, set `HGN_LOCAL_GENESIS_RPC` to its loopback URL before running the browser tests.
 - `fixtures/native.json` and `fixtures/fork.json` are independent local rehearsal chains with a common genesis. The upstream node prepared and imported three blocks using its existing in-process CPU test configuration and public test payout address. The export captures header, timestamp, reward and chunk RPC results. The standard action-body method does not serve the genesis sentinel, so its chunk is null. The files contain public data only.
-- The tests replay those bytes through a loopback server. It reverses JSON-RPC batch replies. No test requires a public node or a private key. The release network has a much harder initial target. The exercised post-genesis headers do not constitute a live mainnet sync.
+- The tests replay the native captures through a loopback server that reverses JSON-RPC batch replies. The CPU profile is separate from the much harder release network.
+- `fixtures/explorer.json` contains public SMZL data captured on December 18, 2026 from [status](https://hegemonprotocol.com/mainnet-api/v1/status) and the explorer's [block endpoint](https://hegemonprotocol.com/mainnet-api/v1/block/1?limit=1) for heights 1, 2 and 517. Its test-only parent for the fee example comes from replay through height 516. The packaged extension always starts with its compiled genesis. The HTTP stub adjusts the observation time and presents height 2 as the tip so the browser can check both complete headers. The standalone fee test uses the unmodified height 517 header.
+- The browser tests simulate accepting and declining the optional host permission in a temporary profile. No automated check requires a public node or a private key.
 
 ## Regenerate the CPU vectors
 

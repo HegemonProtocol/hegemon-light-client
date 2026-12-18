@@ -2,7 +2,8 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { json, serve } from "./node.mjs";
+import { json, serve, explorerReply } from "./node.mjs";
+import { EXPLORER } from "../extension/explorer.js";
 
 const output = "test-results";
 await mkdir(output, { recursive: true });
@@ -163,6 +164,51 @@ async function exercise(vectors) {
       await page.getByRole("button", { name: "Discard cached headers" }).click();
       await status("Ready to sync");
       assert.equal(await page.textContent("#height"), "0");
+
+      // Headless Chromium cannot answer a native permission dialog.
+      // Simulate both choices and serve captured public blocks over CORS.
+      const paths = [];
+      const now = Math.max(Date.now(), json("explorer").blocks.at(-1).timestamp_ms);
+      await page.clock.setFixedTime(new Date(now));
+      await page.route(EXPLORER + "**", (route) => {
+        const path = route.request().url().slice(EXPLORER.length);
+        paths.push(path);
+        return route.fulfill({
+          json: explorerReply(path, now),
+          headers: { "Access-Control-Allow-Origin": "*" },
+        });
+      });
+      await page.evaluate(() => {
+        chrome.permissions.request = async ({ origins }) => {
+          window.requestedHosts = origins;
+          return false;
+        };
+      });
+      await page.click("#use-public");
+      assert.equal(await page.inputValue("#primary"), EXPLORER);
+      await page.click("#configure button.primary");
+      await page.getByText(/Host access was declined/).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.requestedHosts), [
+        "https://hegemonprotocol.com/*",
+      ]);
+      assert.equal(paths.length, 0);
+      await page.evaluate(() => {
+        chrome.permissions.request = async () => true;
+      });
+      await page.click("#configure button.primary");
+      await page.getByText(/Nodes saved/).waitFor();
+      assert.equal(paths.length, 0);
+      await page.click("#sync");
+      await status("Headers checked");
+      assert.deepEqual(paths, ["status", "block/1?limit=1", "block/2?limit=1", "block/2?limit=1"]);
+      assert.equal(await page.textContent("#height"), "2");
+      assert.equal(await page.isVisible("#lookup"), false);
+      assert.equal(await page.isVisible("#need-rpc"), true);
+      await page.reload();
+      await status("Restored from device");
+      assert.equal(await page.getAttribute("#hash", "title"), json("explorer").blocks.at(-1).hash);
+      assert.equal(await page.isVisible("#need-rpc"), true);
+      assert.equal(paths.length, 4);
     }
     for (const width of [320, 390, 768, 815, 1024, 1320]) {
       await page.setViewportSize({ width, height: 880 });

@@ -11,16 +11,20 @@ This is an experimental header client. It cannot tell you whether a payment is v
 1. Extract **hegemon-light-client.zip**. To get it from [GitHub Actions](https://github.com/willpiam/hegemon-light-client/actions/workflows/verify.yml?query=branch%3Amaster+event%3Apush), select a successful push to `master` and download **hegemon-light-client** under **Artifacts**. Extract the outer archive, then the ZIP inside it. Alternatively, [build from source](#build-from-master).
 2. Open `chrome://extensions` in a desktop Chromium browser. Enable **Developer mode**, select **Load unpacked**, and choose the directory containing **both `manifest.json` and `verifier.wasm`**. For a local build, that directory is `dist/chromium`. Managed browsers may prohibit unpacked extensions.
 3. Open **Hegemon Light Client** from the extensions menu. A fresh installation shows **Ready to sync** and height **0** even with the node offline. This is the bundled genesis checkpoint.
-4. In **RPC nodes**, check the default local endpoint, `http://127.0.0.1:9944/`, or supply an HTTPS node. A second independent endpoint helps detect a stale or isolated view. Use read-only access. Do not put secrets in URLs.
-5. Select **Sync headers**. Leave the tab open during the check. Select any synced block above genesis to inspect its commitments. To check inclusion, enter its height and an action ID with `0x` followed by 96 hex characters.
+4. **Without a local node**, select **Use public explorer** in Header history or **RPC nodes**, then **Save nodes** and allow access to `hegemonprotocol.com`. This optional source supports header sync. To use a full node instead, keep `http://127.0.0.1:9944/` or supply a compatible HTTPS RPC address. Use read-only access and keep secrets out of URLs.
+5. Select **Sync headers**. Keep the tab open. The first check can take several minutes. Select a verified block to inspect its commitments. A second independent source helps detect a stale or isolated view.
 
-A node must serve the [v0.12.0 chain](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/config/mainnet/0.12/smzl.pins.json) and allow the six read methods in [Verification](docs/verification.md). Legacy, development, provisional and v0.11 nodes are intentionally rejected. No public RPC service is bundled or assumed. A remote HTTPS provider can supply the data without running a local node.
+Version 0.2.0 adds support for the [public mainnet explorer](https://hegemonprotocol.com/explorer/). Earlier versions cannot use its HTTPS API. The explorer can see your IP and the heights requested. Some blocks may require more data than the explorer publishes. If verification stops, add a compatible RPC node to continue.
+
+For **action inclusion**, add a full RPC source in either slot, then enter the block height and an action ID with `0x` followed by 96 hex characters. The explorer omits the full action bodies. The extension never sends your ID to a lookup service.
+
+An RPC node must serve the [v0.12.0 chain](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/config/mainnet/0.12/smzl.pins.json) and allow the six read methods in [Verification](docs/verification.md). Legacy, development, provisional and v0.11 nodes are intentionally rejected.
 
 ## Troubleshooting
 
 **Check installation** or **Verifier unavailable** with a blank height. GitHub's **Code → Download ZIP** contains source code. The `extension` source directory has a manifest but lacks the compiled verifier. Version 0.1.0 incorrectly reported an RPC and cache error when that file was missing. Disable the incomplete copy in `chrome://extensions` and [load the built package](#try-it). Keep the extracted files together. If you replaced an installation in the same folder, click its reload icon and reopen the dashboard. There is no need to clear your cache.
 
-**Sync failed** after clicking **Sync headers**. Check **RPC nodes**. The default `127.0.0.1` refers to the computer running Chromium. Use a compatible local node or enter a reachable HTTPS endpoint.
+**Sync failed** at `127.0.0.1:9944`. This is the computer running Chromium. If there is no local node, open **RPC nodes**, select **Use public explorer**, save, grant the permission and sync again. Keep your clock accurate. If the explorer rate limits requests, wait a minute before resuming.
 
 ## What is checked
 
@@ -57,7 +61,7 @@ The full check runs formatting, Clippy, Rust tests, native RPC replay through We
 
 - No keys, signing, injected page scripts, wallet connection, server-side analytics or remote executable code.
 - The extension can reach IPv4 loopback by default. Other supported hosts require an explicit Chromium permission. Chrome scopes those grants to the scheme and host across ports. Only the configured URLs are used.
-- RPC operators see your IP, block requests and timing. The action ID stays local. A lookup downloads the whole requested action body.
+- Source operators see your IP, block requests and timing. The action ID stays local. A lookup downloads the whole requested action body from an RPC source.
 - The extension stores endpoint URLs and public header inputs in the current browser profile. It rechecks those inputs from genesis on opening. Closing the tab ends the work. There is no background polling.
 
 For the exact protocol, costs, limitations and the path toward proof-backed wallet sync, see [Verification](docs/verification.md).

@@ -129,13 +129,22 @@
           <div class="empty" id="empty" hidden>
             <svg><use href="#nodes" /></svg>
             <h3>Start from genesis</h3>
-            <p>Sync with a Hegemon node to verify the next headers on this device.</p>
+            <p>Verify the next headers on this device.</p>
+            <button id="use-public">Use public explorer</button>
           </div>
         </section>
         <section class="panel inclusion">
           <h2>
             <svg><use href="#search" /></svg>Check inclusion
           </h2>
+          <div id="need-rpc" hidden>
+            <h3>Header sync only</h3>
+            <p>
+              The public explorer omits the full action bodies. Add an RPC node to check inclusion
+              locally and keep your action ID private.
+            </p>
+            <button id="add-rpc">Add an RPC node</button>
+          </div>
           <form id="lookup">
             <label for="block">Block height</label>
             <input id="block" type="number" placeholder="Enter a synced height" min="1" required />
@@ -174,10 +183,14 @@
             <svg><use href="#close" /></svg>
           </button>
         </div>
-        <p>
-          Use local HTTP or a trusted HTTPS address. Add an independent second node to compare the work
-          of competing branches.
-        </p>
+        <div class="public-source">
+          <h3>Connect without a local node</h3>
+          <p>
+            Sync headers from hegemonprotocol.com. The explorer sees your IP and requested heights.
+            Initial sync can take several minutes.
+          </p>
+          <button type="button" id="public">Use public explorer</button>
+        </div>
         <label for="primary">Primary node</label>
         <input type="url" id="primary" required autocomplete="off" spellcheck="false" maxlength="512" />
         <label for="secondary">Second node <span>Optional</span></label>
@@ -190,8 +203,8 @@
           maxlength="512"
         />
         <p>
-          Allow access only to hosts you recognize. Use public RPC paths without tokens. One node can
-          hide a newer chain.
+          Use local HTTP or HTTPS without tokens. Add an independent RPC node for inclusion checks and to
+          compare chains.
         </p>
         <p id="problem" class="error" role="alert" hidden></p>
         <div class="end">

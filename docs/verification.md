@@ -2,7 +2,7 @@
 
 ## Scope
 
-The extension consumes HTTP JSON-RPC and verifies in a full extension tab. The Manifest V3 worker only opens or focuses that tab. This avoids depending on popup lifetime or keeping a background worker awake. The tab has no content script, external message listener, private key input or transaction submission API. The extension ships its fonts and WebAssembly locally.
+The extension consumes HTTP JSON-RPC or the public explorer's read-only HTTPS API and verifies in a full extension tab. The Manifest V3 worker only opens or focuses that tab. This avoids depending on popup lifetime or keeping a background worker awake. The tab has no content script, external message listener, private key input or transaction submission API. The extension ships its fonts and WebAssembly locally.
 
 The node side is unchanged. The Rust verifier uses [consensus-light-client](https://github.com/Pauli-Group/Hegemon/tree/539c6c30def0f287e53eba093bc313dddbd3da48/consensus-light-client), the shared action-root helper in protocol-kernel and hegemon-hash384. All three resolve to the v0.12.0 revision `539c6c30def0f287e53eba093bc313dddbd3da48`. The build lockfiles commit the dependency resolution. The extension has not undergone a security audit.
 
@@ -17,7 +17,15 @@ The node side is unchanged. The Rust verifier uses [consensus-light-client](http
 
 The source schedule preserves the historical rules hash for the genesis header. The mainnet ASERT and time-rolling rules begin at height one. Genesis has zero work and a special hash. It is pinned, never mined or reinterpreted as an ordinary block in this client.
 
-## Reconstructing the native proof-of-work header
+## Optional public explorer
+
+**Use public explorer** selects `https://hegemonprotocol.com/mainnet-api/v1/`. Saving requests access to that hostname. Sync sends credential-free GET requests for [status](https://hegemonprotocol.com/mainnet-api/v1/status) and [individual headers](https://hegemonprotocol.com/mainnet-api/v1/block/1?limit=1) at most four times per second per sync. The client checks the published genesis hash, manifest digest, network, version, chain ID and observation age before using that tip. It checks the selected tip hash again before saving. A fresh observation can still omit a competing chain.
+
+The explorer projection omits several fields. The client uses the release genesis state preimage, the height as the history length and zero as the message count when absent. It reconstructs the scheduled miner share and treasury payout using integer arithmetic and the 60-block payout rule. It tries aggregate fees from 0 through 32,000 atoms in steps of 1,000 and a zero-issuance candidate, with action counts 0 through 32. These are bounded candidate values observed or anticipated from public data. They impose no consensus rule on fees or action counts.
+
+Only an exact header hash match followed by the same native verification used for RPC can advance the chain. If a valid block falls outside those possibilities, the client stops at the last saved page and a full RPC source can supply the missing fields. The explorer adapter never calls the site's transaction or commitment search. Action inclusion needs a full RPC source.
+
+## Reconstructing the native proof-of-work header from RPC
 
 The [standard RPC header view](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/node/src/native/rpc.rs#L1848) is lossy. The client assembles a candidate from the following safe read operations. Nodes must support JSON-RPC batches of three.
 
@@ -32,7 +40,7 @@ The [standard RPC header view](https://github.com/Pauli-Group/Hegemon/blob/539c6
 
 The v0.12.0 shielded lane maintains its seven-word note state separately. The historical header's 48-byte state field is available at the tip. For each height the client checks the domain-separated BLAKE3 view against that field. If it differs the client stops. This assumption limits support to histories for which the full preimage is available. It establishes nothing about the shielded note tree.
 
-Supply accumulates the two gross note amounts in checked integer arithmetic. No second fee is added. The header view also omits action count. The verifier tries counts zero through four against the claimed block hash. If none match, it requests the bounded first body chunk for a count hint. All reconstructed fields must survive full PoW verification. Reward data and the count hint cannot override that check.
+Supply accumulates the two gross note amounts in checked integer arithmetic. No second fee is added. The header view also omits action count. The verifier tries counts zero through 32 against the claimed block hash. If none match, it requests the bounded first body chunk for a count hint. All reconstructed fields must survive full PoW verification. Reward data and the count hint cannot override that check.
 
 Starting at the compiled genesis, each step performs the following checks.
 

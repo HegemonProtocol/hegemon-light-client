@@ -7,6 +7,24 @@ export const json = (file) => JSON.parse(readFileSync("tests/fixtures/" + file +
 export const load = (vectors = false) =>
   openVerifier(readFileSync((vectors ? "target/vectors" : "dist/chromium") + "/verifier.wasm"));
 
+// Keep the captured release headers intact. Advertise just those two blocks
+// so the tests can reproduce an entire public sync with no network access.
+export function explorerReply(path, now = Date.now()) {
+  const { status, blocks } = json("explorer");
+  const tip = blocks.at(-1);
+  if (path === "status")
+    return {
+      ...status,
+      height: tip.height,
+      hash: tip.hash,
+      block_timestamp_ms: tip.timestamp_ms,
+      updated_at: new Date(now).toISOString(),
+    };
+  const block = blocks.find((b) => path === "block/" + b.height + "?limit=1");
+  if (!block) throw new Error("Unexpected explorer request " + path);
+  return { block };
+}
+
 // Serve captured native RPC results, including the original SCALE bodies.
 // Return batches in reverse order to exercise ID correlation.
 export function replayRpc(rows) {

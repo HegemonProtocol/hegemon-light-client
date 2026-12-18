@@ -1,6 +1,7 @@
 import { openVerifier } from "./verifier.js";
 import { endpoint, rpcClient, inclusion } from "./rpc.js";
-import { sync, replay } from "./chain.js";
+import { sync, replay, rpcSource } from "./chain.js";
+import { EXPLORER, explorerSource, explorerURL } from "./explorer.js";
 import { openStore } from "./store.js";
 
 const $ = (id) => document.getElementById(id);
@@ -26,7 +27,8 @@ const time = (ms) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
 const bits = (tip) => "0x" + tip.powBits.toString(16).padStart(8, "0");
 const hint = "The ID stays on your device. Nodes see which block you request.";
 const pageSize = 5;
-let nodes = JSON.parse(localStorage.getItem("nodes") || "null") || [defaultNode];
+let nodes = (JSON.parse(localStorage.getItem("nodes") || "null") || [defaultNode]).map(explorerURL);
+const rpcNodes = () => nodes.filter((url) => url !== EXPLORER);
 let verifier,
   store,
   chain,
@@ -71,7 +73,7 @@ function details(tip) {
   for (const [name, value] of Object.entries(fields)) {
     if (value != null) $("attributes").append(el("dt", name), el("dd", String(value)));
   }
-  $("select").hidden = !tip.height || Boolean(operation);
+  $("select").hidden = !tip.height || Boolean(operation) || !rpcNodes().length;
   $("select").onclick = () => {
     $("details").close();
     $("block").value = tip.height;
@@ -108,6 +110,9 @@ function history() {
 
 function render() {
   const tip = chain.at(-1);
+  $("use-public").hidden = nodes.includes(EXPLORER);
+  $("lookup").hidden = !rpcNodes().length;
+  $("need-rpc").hidden = !$("lookup").hidden;
   text("height", tip.height.toLocaleString("en-US"));
   $("badge").hidden = false;
   $("badge").replaceChildren(
@@ -153,6 +158,19 @@ $("settings").onclick = () => {
   $("problem").hidden = true;
   $("sources").showModal();
 };
+$("public").onclick = () => {
+  if ($("secondary").value === EXPLORER) $("secondary").value = "";
+  $("primary").value = EXPLORER;
+  $("problem").hidden = true;
+};
+$("use-public").onclick = () => {
+  $("settings").click();
+  $("public").click();
+};
+$("add-rpc").onclick = () => {
+  $("settings").click();
+  $("secondary").focus();
+};
 function permissions(urls) {
   return [...new Set(urls.map((url) => endpoint(url).permission))].filter(
     (p) => p !== "http://127.0.0.1/*",
@@ -161,7 +179,9 @@ function permissions(urls) {
 $("configure").onsubmit = async (event) => {
   event.preventDefault();
   try {
-    const next = [$("primary").value, $("secondary").value].filter(Boolean).map((s) => endpoint(s).url);
+    const next = [$("primary").value, $("secondary").value]
+      .filter(Boolean)
+      .map((s) => explorerURL(endpoint(s).url));
     if (new Set(next).size !== next.length) throw new Error("Choose two different URLs.");
     const origins = permissions(next);
     if (origins.length && !(await chrome.permissions.request({ origins }))) {
@@ -172,6 +192,7 @@ $("configure").onsubmit = async (event) => {
     localStorage.setItem("nodes", JSON.stringify(next));
     nodes = next;
     $("sources").close();
+    render();
     status("Ready to sync");
     showResult();
     notice("Nodes saved. Sync headers to check the selected sources.");
@@ -183,6 +204,8 @@ $("configure").onsubmit = async (event) => {
 
 function busy(active) {
   $("settings").disabled = active;
+  $("use-public").disabled = active;
+  $("add-rpc").disabled = active;
   $("verify").disabled = active || !chain;
   $("block").disabled = active;
   $("action").disabled = active;
@@ -207,12 +230,13 @@ async function synchronize(signal) {
     const name = new URL(url).host;
     try {
       const report = await sync({
-        batch: rpcClient(url, signal),
+        source: url === EXPLORER ? explorerSource(signal) : rpcSource(rpcClient(url, signal), signal),
         verifier,
         chain,
         save: store.save,
         signal,
         progress(height, total) {
+          if (height % 8 === 1) render();
           status("Checking block " + height + " of " + total);
           $("progress").hidden = false;
           $("progress").max = total;
@@ -237,7 +261,11 @@ async function synchronize(signal) {
     } catch (error) {
       signal.throwIfAborted();
       warning = true;
-      reports.push(name + " — " + rpcError(error));
+      const problem =
+        url === EXPLORER && error.message === "Failed to fetch"
+          ? "Could not reach the public explorer. Check host access and your connection."
+          : rpcError(error);
+      reports.push(name + " — " + problem);
     }
     render();
   }
@@ -286,7 +314,7 @@ $("lookup").onsubmit = async (event) => {
   busy(true);
   showResult("Checking the block against its verified header…");
   try {
-    for (const url of nodes) {
+    for (const url of rpcNodes()) {
       try {
         const index = await inclusion(rpcClient(url, signal), verifier, tip, id, signal);
         const block = "block " + height + " (" + clip(tip.hash, 8, 5) + ")";

@@ -1,0 +1,143 @@
+{
+  "status": {
+    "available": true,
+    "network": "mainnet",
+    "node_release": "0.12.0",
+    "chain_id": "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+    "genesis_hash": "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3",
+    "manifest_digest": "0x0e8fa5bcb81df5a4479e9b7004d2ee4eec5bc96c33a65436c30a28a52f48476c84315a64770e934af82f9cd9be006b99679a5e016ead8ac3227b946f0d221823",
+    "height": 666,
+    "hash": "0x00000000000000000297a8f581cc488c587d3491e5351eb58ad5ec3814020345",
+    "block_timestamp_ms": 1797630624000,
+    "updated_at": "2026-12-18T21:50:26.489968+00:00",
+    "stale_after_seconds": 30,
+    "syncing": false,
+    "peers": 64,
+    "index": null,
+    "verification": {
+      "status": "unavailable",
+      "full_consensus_verified": false
+    },
+    "network_hashrate": {
+      "available": false
+    }
+  },
+  "blocks": [
+    {
+      "height": 1,
+      "hash": "0x0000000000000002e7c00be5de35cca8306d1ce84e06c1363c9dfef893985ecd",
+      "chain_id": "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+      "parent_hash": "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3",
+      "timestamp_ms": 1797606001000,
+      "pow_bits": 419631887,
+      "cumulative_work": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000053445973b928b5b5",
+      "rules_hash": "0xd28876b34486e4a521ff93492ba3ad76660d572231bf091e96267543029212e5",
+      "header": {
+        "number": "0x1",
+        "chainId": "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+        "parentHash": "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3",
+        "rulesHash": "0xd28876b34486e4a521ff93492ba3ad76660d572231bf091e96267543029212e5",
+        "powBits": 419631887,
+        "miningVersion": 547356672,
+        "cumulativeWork": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000000053445973b928b5b5",
+        "nonce": "0x77bf6e0500000000000000002ea66e980000d2d864acaaf328f291951b590635",
+        "stateRoot": "0x1d6f3c65c8bc2ed3737d11a0ecfb08d0453507f4675ad4cf6981493412653286",
+        "extrinsicsRoot": "0xef2c0d5f84419316a0edb0f0d5c746e6239ee515d34a7d5358367204d1b8349c",
+        "kernelRoot": "0xc635167beb366100d847781206f8c7640d30f0df6fd068c46b82ad9fab60bdaca3a66e2bef330f98f1c5b6a95491f0c7",
+        "nullifierRoot": "0x9f43711f94a1b90522bc65c323abf73d106c3dcf9413c606cb90cf3522ad3c8b6bc7335f5a7b08ec644688b6c20e27f9",
+        "messageRoot": "0x71c0958a44cea9e2a023fbfbb14e065d621fe6452c75d34ebb299a846172915b4ed441a41a527e154f48a803e6cfb96c",
+        "daRoot": "0xc2ef72b7d99eeb184f7f2d57cce3f28ccee45c6c91ef2ea6d8c70a819809b3c3212c719ac735cb3b59914c05e4c3b4a7",
+        "headerMmrRoot": "0x69e468ee700cb9248528168ed5ba22dfaa6cdf24ad034b470ea690a7935f1993"
+      },
+      "actions": null,
+      "actions_next_after": null,
+      "verification": {
+        "status": "unavailable",
+        "full_consensus_verified": false
+      }
+    },
+    {
+      "height": 2,
+      "hash": "0x0000000000000002c7b2f5b0ed2681ab914efb22aac4fa001a1977de0b19c4e4",
+      "chain_id": "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+      "parent_hash": "0x0000000000000002e7c00be5de35cca8306d1ce84e06c1363c9dfef893985ecd",
+      "timestamp_ms": 1797606032000,
+      "pow_bits": 419629616,
+      "cumulative_work": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000a77bb2d436d34d12",
+      "rules_hash": "0xd28876b34486e4a521ff93492ba3ad76660d572231bf091e96267543029212e5",
+      "header": {
+        "number": "0x2",
+        "chainId": "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+        "parentHash": "0x0000000000000002e7c00be5de35cca8306d1ce84e06c1363c9dfef893985ecd",
+        "rulesHash": "0xd28876b34486e4a521ff93492ba3ad76660d572231bf091e96267543029212e5",
+        "powBits": 419629616,
+        "miningVersion": 536887296,
+        "cumulativeWork": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000a77bb2d436d34d12",
+        "nonce": "0xccf3053c00000000000000002ea66e9a0000d2d864acaaf3c6f191951be9b905",
+        "stateRoot": "0x1d6f3c65c8bc2ed3737d11a0ecfb08d0453507f4675ad4cf6981493412653286",
+        "extrinsicsRoot": "0x33fb7bdfcb73414919b162a02323c14973eb31c590a8cb9e50eb3ebcdaeba67c",
+        "kernelRoot": "0xc635167beb366100d847781206f8c7640d30f0df6fd068c46b82ad9fab60bdaca3a66e2bef330f98f1c5b6a95491f0c7",
+        "nullifierRoot": "0x9f43711f94a1b90522bc65c323abf73d106c3dcf9413c606cb90cf3522ad3c8b6bc7335f5a7b08ec644688b6c20e27f9",
+        "messageRoot": "0x71c0958a44cea9e2a023fbfbb14e065d621fe6452c75d34ebb299a846172915b4ed441a41a527e154f48a803e6cfb96c",
+        "daRoot": "0xc2ef72b7d99eeb184f7f2d57cce3f28ccee45c6c91ef2ea6d8c70a819809b3c3212c719ac735cb3b59914c05e4c3b4a7",
+        "headerMmrRoot": "0x80ee068338582216819a45d9e0397ef15ef64f0ef08cafb0fa0a752874359d7a"
+      },
+      "actions": null,
+      "actions_next_after": null,
+      "verification": {
+        "status": "unavailable",
+        "full_consensus_verified": false
+      }
+    }
+  ],
+  "parent": {
+    "actionRoot": "0x30ff3454871639d0ad04ab0c45a5c978a214707eee2444ba8e12ceec1f403855",
+    "hash": "0x0000000000000000014c3108c44a2070ba89f43ea680a764882029b6674c54a6",
+    "height": 516,
+    "mmrRoot": "0x13f4f5e059a7ff3ae9be4a058b43d48984c36f38205b2eff56b7da16c4a02ef5",
+    "parentHash": "0x000000000000000029b46fe11ec3682a80254ab1cfa955b473db713b474e2c3d",
+    "peaks": [
+      "0x79d64b2f2f2ff96ec6e6844a3417f45fcf8bbde8b77ca65c34eb2382840aed17",
+      "0x875834c746a26cfc574260ba79fb781ae2434df069e94683d585e44674e81347",
+      "0x0000000000000000014c3108c44a2070ba89f43ea680a764882029b6674c54a6"
+    ],
+    "powBits": 406800835,
+    "supply": "254400000000",
+    "timestampMs": 1797623838000,
+    "txCount": 1,
+    "work": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000696a0ad8929ddae4a24"
+  },
+  "feeBlock": {
+    "height": 517,
+    "hash": "0x0000000000000000337baf04d30303c77a0439a41c631538da4e98d7a05a5c7d",
+    "chain_id": "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+    "parent_hash": "0x0000000000000000014c3108c44a2070ba89f43ea680a764882029b6674c54a6",
+    "timestamp_ms": 1797624009000,
+    "pow_bits": 406776190,
+    "cumulative_work": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000069ab262b825fc433f4b",
+    "rules_hash": "0xd28876b34486e4a521ff93492ba3ad76660d572231bf091e96267543029212e5",
+    "header": {
+      "number": "0x205",
+      "chainId": "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+      "parentHash": "0x0000000000000000014c3108c44a2070ba89f43ea680a764882029b6674c54a6",
+      "rulesHash": "0xd28876b34486e4a521ff93492ba3ad76660d572231bf091e96267543029212e5",
+      "powBits": 406776190,
+      "miningVersion": 627343360,
+      "cumulativeWork": "0x0000000000000000000000000000000000000000000000000000000000000000000000000000069ab262b825fc433f4b",
+      "nonce": "0x76c04267f7e679afee6c30fdae921b60f9917237b3cc1739000000076a070000",
+      "stateRoot": "0x1d6f3c65c8bc2ed3737d11a0ecfb08d0453507f4675ad4cf6981493412653286",
+      "extrinsicsRoot": "0xa4117af2636ab4f45c4a474146ada9446d8b75acd28a5c2bc204a593db11f297",
+      "kernelRoot": "0xc635167beb366100d847781206f8c7640d30f0df6fd068c46b82ad9fab60bdaca3a66e2bef330f98f1c5b6a95491f0c7",
+      "nullifierRoot": "0x9f43711f94a1b90522bc65c323abf73d106c3dcf9413c606cb90cf3522ad3c8b6bc7335f5a7b08ec644688b6c20e27f9",
+      "messageRoot": "0x71c0958a44cea9e2a023fbfbb14e065d621fe6452c75d34ebb299a846172915b4ed441a41a527e154f48a803e6cfb96c",
+      "daRoot": "0xc2ef72b7d99eeb184f7f2d57cce3f28ccee45c6c91ef2ea6d8c70a819809b3c3212c719ac735cb3b59914c05e4c3b4a7",
+      "headerMmrRoot": "0x21603d211ea7b4d97e09c20c97e38437fd094295d48823fdd2fec09ddd79759c"
+    },
+    "actions": null,
+    "actions_next_after": null,
+    "verification": {
+      "status": "unavailable",
+      "full_consensus_verified": false
+    }
+  }
+}

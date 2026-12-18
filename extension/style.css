@@ -407,10 +407,34 @@ tbody tr:hover {
   background: #152c48;
 }
 .empty {
-  margin: 44px auto;
+  margin: 30px auto;
   text-align: center;
   max-width: 325px;
   padding: 0 12px;
+}
+.public-source {
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid #2a4f71;
+  border-radius: 12px;
+  background: #112843;
+}
+.public-source h3 {
+  margin: 0;
+}
+.public-source p {
+  margin-top: 6px;
+}
+#need-rpc {
+  margin-top: 32px;
+}
+#public,
+#use-public,
+#add-rpc {
+  color: var(--cyan);
+  border-color: #257890;
+  margin-top: 14px;
+  min-height: 36px;
 }
 .empty svg {
   width: 32px;

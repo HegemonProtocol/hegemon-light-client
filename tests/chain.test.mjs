@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sync, replay, prefers } from "../extension/chain.js";
+import { sync, replay, prefers, rpcSource } from "../extension/chain.js";
 import { rpcClient, inclusion, endpoint, chunk } from "../extension/rpc.js";
 import { json, load, replayRpc, serve } from "./node.mjs";
 
@@ -23,7 +23,11 @@ function run(rows = vectors, options = {}) {
     progress() {},
     ...options,
   };
-  return sync(args).then((report) => ({ chain: args.chain, inputs, report }));
+  return sync({ ...args, source: rpcSource(args.batch, args.signal) }).then((report) => ({
+    chain: args.chain,
+    inputs,
+    report,
+  }));
 }
 
 test("release matches native genesis and refuses the CPU rehearsal", async () => {

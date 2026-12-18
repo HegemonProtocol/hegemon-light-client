@@ -104,6 +104,7 @@ for (const name of [
   "style.css",
   "app.js",
   "rpc.js",
+  "explorer.js",
   "verifier.js",
   "chain.js",
   "store.js",

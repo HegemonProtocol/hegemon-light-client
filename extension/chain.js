@@ -7,7 +7,7 @@ export function prefers(candidate, current) {
   return candidate.hash < current.hash;
 }
 
-export async function identify(batch, network) {
+async function identify(batch, network) {
   const g = network.tip;
   const [genesis, header, latest] = await batch(
     ["chain_getBlockHash", 0],
@@ -46,13 +46,13 @@ async function hashAt(batch, height) {
 
 // A dishonest answer can waste a request but cannot establish a checkpoint.
 // Every replacement must connect to a locally verified ancestor.
-async function ancestor(batch, chain, latest) {
+async function ancestor(source, chain, latest) {
   let low = 0,
     high = Math.min(chain.length - 1, latest.height);
-  if (high === 0 || chain[high].hash === (await hashAt(batch, high))) return high;
+  if (high === 0 || chain[high].hash === (await source.hashAt(high))) return high;
   while (high - low > 1) {
     const mid = low + Math.floor((high - low) / 2);
-    if (chain[mid].hash === (await hashAt(batch, mid))) low = mid;
+    if (chain[mid].hash === (await source.hashAt(mid))) low = mid;
     else high = mid;
   }
   return low;
@@ -78,8 +78,7 @@ const FIELDS = [
   "nonce",
 ];
 
-async function readCandidate(batch, parent, latest, verifier, signal) {
-  const height = parent.height + 1;
+async function rpcInput(batch, height, latest, network) {
   const hash = await hashAt(batch, height);
   const [h, timestamps, reward] = await batch(
     ["chain_getHeader", hash],
@@ -94,30 +93,56 @@ async function readCandidate(batch, parent, latest, verifier, signal) {
     reward?.block_hash !== hash ||
     reward.schema !== "hegemon.block-reward.v1" ||
     reward.height !== height ||
-    reward.chain_id !== verifier.network.chainId ||
+    reward.chain_id !== network.chainId ||
     reward.canonical !== true
   ) {
     throw new Error("Inconsistent RPC records at block " + height);
   }
-  const input = {
-    header: Object.fromEntries(FIELDS.map((k) => [k, h[k]])),
+  return {
+    header: h,
     hash,
     timestampMs: timestamps[0].timestamp_ms,
     rawStateRoot: latest.state_root,
     miner: reward.miner_amount_atoms,
     treasury: reward.treasury_amount_atoms,
   };
-  if (height === latest.height && (hash !== latest.hash || input.timestampMs !== latest.timestamp)) {
-    throw new Error("Node changed branches during sync. Try again.");
+}
+
+export function rpcSource(batch, signal) {
+  return {
+    identify: (network) => identify(batch, network),
+    hashAt: (height) => hashAt(batch, height),
+    async *candidates(height, latest, network) {
+      const input = await rpcInput(batch, height, latest, network);
+      yield input;
+      const first = await chunk(batch, input.hash, height, 0, signal);
+      yield { ...input, txCount: first.tx_count };
+    },
+  };
+}
+
+// Sources supply candidate fields only. Both transports share the same
+// verifier, cache format, branch selection and reorg checks.
+async function readCandidate(source, parent, latest, verifier) {
+  const height = parent.height + 1;
+  for await (const candidate of source.candidates(height, latest, verifier.network)) {
+    const header = Object.fromEntries(FIELDS.map((k) => [k, candidate.header[k]]));
+    const input = { ...candidate, header };
+    if (
+      height === latest.height &&
+      (input.hash !== latest.hash || input.timestampMs !== latest.timestamp)
+    ) {
+      throw new Error("Node changed branches during sync. Try again.");
+    }
+    try {
+      return { input, tip: verifier.step(parent, input) };
+    } catch (error) {
+      if (error.message !== "NeedActionCount") throw error;
+    }
   }
-  try {
-    return { input, tip: verifier.step(parent, input) };
-  } catch (error) {
-    if (error.message !== "NeedActionCount") throw error;
-    const first = await chunk(batch, hash, height, 0, signal);
-    input.txCount = first.tx_count;
-    return { input, tip: verifier.step(parent, input) };
-  }
+  throw new Error(
+    "Explorer data cannot reconstruct block " + height + ". Add a full RPC node to continue.",
+  );
 }
 
 export function replay(verifier, inputs) {
@@ -129,9 +154,9 @@ export function replay(verifier, inputs) {
 // Save only verified, better branches. A cancelled sync leaves the last
 // successful page intact, including its MMR history. A cached input is never
 // a trusted checkpoint. Replay starts at the compiled genesis on every open.
-export async function sync({ batch, verifier, chain, save, signal, progress }) {
-  const latest = await identify(batch, verifier.network);
-  const common = await ancestor(batch, chain, latest);
+export async function sync({ source, verifier, chain, save, signal, progress }) {
+  const latest = await source.identify(verifier.network);
+  const common = await ancestor(source, chain, latest);
   const oldChild = chain[common + 1];
   let parent = chain[common],
     replacement = [];
@@ -143,11 +168,11 @@ export async function sync({ batch, verifier, chain, save, signal, progress }) {
   for (let height = common + 1; height <= end; height++) {
     signal.throwIfAborted();
     progress(height, latest.height);
-    const row = await readCandidate(batch, parent, latest, verifier, signal);
+    const row = await readCandidate(source, parent, latest, verifier);
     replacement.push(row);
     parent = row.tip;
     if ((replacement.length % 8 === 0 || height === end) && prefers(parent, chain.at(-1))) {
-      if ((await hashAt(batch, height)) !== parent.hash) throw new Error("Branch changed during sync");
+      if ((await source.hashAt(height)) !== parent.hash) throw new Error("Branch changed during sync");
       signal.throwIfAborted();
       const from = replacement[0].tip.height;
       await save(
