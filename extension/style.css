@@ -215,6 +215,10 @@ h1 {
 #notice.error {
   background: #31271e;
 }
+#notice a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
 .error {
   color: var(--warning) !important;
 }

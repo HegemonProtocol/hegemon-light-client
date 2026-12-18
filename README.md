@@ -8,13 +8,19 @@ This is an experimental header client. It cannot tell you whether a payment is v
 
 ## Try it
 
-1. Extract the extension ZIP, or build the unpacked directory below.
-2. Open `chrome://extensions` in a desktop Chromium browser. Enable **Developer mode**, select **Load unpacked**, and choose the directory containing `manifest.json`. Managed browsers may prohibit unpacked extensions.
-3. Open **Hegemon Light Client** from the extensions menu. The initial height of zero is the bundled genesis checkpoint. There has been no network request yet.
+1. Extract **hegemon-light-client.zip**. To get it from [GitHub Actions](https://github.com/willpiam/hegemon-light-client/actions/workflows/verify.yml?query=branch%3Amaster+event%3Apush), select a successful push to `master` and download **hegemon-light-client** under **Artifacts**. Extract the outer archive, then the ZIP inside it. Alternatively, [build from source](#build-from-master).
+2. Open `chrome://extensions` in a desktop Chromium browser. Enable **Developer mode**, select **Load unpacked**, and choose the directory containing **both `manifest.json` and `verifier.wasm`**. For a local build, that directory is `dist/chromium`. Managed browsers may prohibit unpacked extensions.
+3. Open **Hegemon Light Client** from the extensions menu. A fresh installation shows **Ready to sync** and height **0** even with the node offline. This is the bundled genesis checkpoint.
 4. In **RPC nodes**, check the default local endpoint, `http://127.0.0.1:9944/`, or supply an HTTPS node. A second independent endpoint helps detect a stale or isolated view. Use read-only access. Do not put secrets in URLs.
 5. Select **Sync headers**. Leave the tab open during the check. Select any synced block above genesis to inspect its commitments. To check inclusion, enter its height and an action ID with `0x` followed by 96 hex characters.
 
 A node must serve the [v0.12.0 chain](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/config/mainnet/0.12/smzl.pins.json) and allow the six read methods in [Verification](docs/verification.md). Legacy, development, provisional and v0.11 nodes are intentionally rejected. No public RPC service is bundled or assumed. A remote HTTPS provider can supply the data without running a local node.
+
+## Troubleshooting
+
+**Check installation** or **Verifier unavailable** with a blank height. GitHub's **Code → Download ZIP** contains source code. The `extension` source directory has a manifest but lacks the compiled verifier. Version 0.1.0 incorrectly reported an RPC and cache error when that file was missing. Disable the incomplete copy in `chrome://extensions` and [load the built package](#try-it). Keep the extracted files together. If you replaced an installation in the same folder, click its reload icon and reopen the dashboard. There is no need to clear your cache.
+
+**Sync failed** after clicking **Sync headers**. Check **RPC nodes**. The default `127.0.0.1` refers to the computer running Chromium. Use a compatible local node or enter a reachable HTTPS endpoint.
 
 ## What is checked
 

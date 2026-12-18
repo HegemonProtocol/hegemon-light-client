@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hegemon Light Client",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minimum_chrome_version": "120",
   "description": "Verify Hegemon v0.12.0 proof-of-work headers and check action inclusion locally. Read-only. No wallet keys.",
   "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },

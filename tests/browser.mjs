@@ -1,11 +1,61 @@
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { mkdir } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { json, serve } from "./node.mjs";
 
 const output = "test-results";
 await mkdir(output, { recursive: true });
+
+async function launch(extension) {
+  const context = await chromium.launchPersistentContext("", {
+    channel: "chromium",
+    headless: true,
+    ignoreDefaultArgs: ["--disable-extensions"],
+    args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension],
+  });
+  context.setDefaultTimeout(10000);
+  return context;
+}
+
+async function exerciseIncompleteInstall() {
+  const dir = await mkdtemp(resolve(output, "incomplete-"));
+  let context;
+  try {
+    await cp("dist/chromium", dir, {
+      recursive: true,
+      filter: (file) => !file.endsWith("verifier.wasm"),
+    });
+    context = await launch(dir);
+    const requests = [];
+    context.on("request", (request) => {
+      if (/^https?:/.test(request.url())) requests.push(request.url());
+    });
+    const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+    const page = await context.newPage();
+    await page.goto(new URL("index.html", worker.url()).href);
+    await page.getByText("Check installation", { exact: true }).waitFor();
+    const message = await page.textContent("#notice");
+    assert.match(message, /verifier\.wasm file is missing/);
+    assert.match(message, /dist\/chromium/);
+    assert.doesNotMatch(message, /cache|node|RPC/i);
+    assert.equal(await page.textContent("#provider"), "");
+    assert.equal(await page.isDisabled("#sync"), true);
+    assert.equal(await page.isDisabled("#settings"), true);
+    assert.equal(await page.locator("#notice button").count(), 0);
+    await writeFile(resolve(dir, "verifier.wasm"), "invalid");
+    await page.reload();
+    await page.getByText(/Could not start verifier\.wasm/).waitFor();
+    assert.deepEqual(requests, []);
+    console.log(
+      "Missing and invalid Wasm show local installation help without RPC calls or cache deletion.",
+    );
+  } finally {
+    await context?.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 async function exercise(vectors) {
   // Start with the losing tip so the second node triggers a same-work reorg.
   const [rows, winner] = vectors
@@ -18,13 +68,7 @@ async function exercise(vectors) {
   const extension = resolve(vectors ? "target/vectors" : "dist/chromium");
   let context;
   try {
-    context = await chromium.launchPersistentContext("", {
-      channel: "chromium",
-      headless: true,
-      ignoreDefaultArgs: ["--disable-extensions"],
-      args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension],
-    });
-    context.setDefaultTimeout(10000);
+    context = await launch(extension);
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
     const errors = [];
     context.on("weberror", (e) => errors.push(e.error().message));
@@ -104,6 +148,21 @@ async function exercise(vectors) {
       await page.fill("#action", "0x" + "00".repeat(48));
       await page.click("#verify");
       await page.getByText(/Sync that block/).waitFor();
+      // A real RPC outage must stay distinct from the installation error.
+      await page.route(url, (route) => route.abort("connectionrefused"));
+      await page.click("#sync");
+      await status("Sync failed");
+      assert.match(await page.textContent("#notice"), /Could not reach the node/);
+      await page.evaluate(async () => {
+        const { openStore } = await import(chrome.runtime.getURL("store.js"));
+        const db = await openStore(document.getElementById("hash").title);
+        await db.save(1, [{}]);
+      });
+      await page.reload();
+      await status("Cache verification failed");
+      await page.getByRole("button", { name: "Discard cached headers" }).click();
+      await status("Ready to sync");
+      assert.equal(await page.textContent("#height"), "0");
     }
     for (const width of [320, 390, 768, 815, 1024, 1320]) {
       await page.setViewportSize({ width, height: 880 });
@@ -125,5 +184,6 @@ async function exercise(vectors) {
     second?.close();
   }
 }
+await exerciseIncompleteInstall();
 await exercise(false);
 await exercise(true);

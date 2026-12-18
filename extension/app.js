@@ -36,7 +36,7 @@ let verifier,
 function status(message, mode = "") {
   text("state", message);
   $("light").className = mode;
-  text("provider", nodes.length > 1 ? "2 nodes" : new URL(nodes[0]).host);
+  text("provider", !chain ? "" : nodes.length > 1 ? "2 nodes" : new URL(nodes[0]).host);
 }
 function notice(message = "", warning = false) {
   text("notice", message);
@@ -47,7 +47,7 @@ function showResult(message = hint, mode = "") {
   text("result", message);
   $("result").className = mode;
 }
-function readable(error) {
+function rpcError(error) {
   if (error.name === "TimeoutError") return "The node took too long to respond.";
   if (error.message === "Failed to fetch")
     return "Could not reach the node. Check its address and RPC access.";
@@ -176,7 +176,7 @@ $("configure").onsubmit = async (event) => {
     showResult();
     notice("Nodes saved. Sync headers to check the selected sources.");
   } catch (error) {
-    text("problem", readable(error));
+    text("problem", error.message);
     $("problem").hidden = false;
   }
 };
@@ -237,7 +237,7 @@ async function synchronize(signal) {
     } catch (error) {
       signal.throwIfAborted();
       warning = true;
-      reports.push(name + " — " + readable(error));
+      reports.push(name + " — " + rpcError(error));
     }
     render();
   }
@@ -264,7 +264,7 @@ $("sync").onclick = async () => {
     });
   } catch (error) {
     status(signal.aborted ? "Sync cancelled" : "Sync stopped", "warn");
-    notice(signal.aborted ? "Kept the last verified headers." : readable(error), !signal.aborted);
+    notice(signal.aborted ? "Kept the last verified headers." : error.message, !signal.aborted);
     render();
   } finally {
     busy(false);
@@ -299,7 +299,7 @@ $("lookup").onsubmit = async (event) => {
         return;
       } catch (error) {
         showResult(
-          signal.aborted ? "Check cancelled." : "Could not verify inclusion. " + readable(error),
+          signal.aborted ? "Check cancelled." : "Could not verify inclusion. " + rpcError(error),
           "error",
         );
         if (signal.aborted) return;
@@ -310,23 +310,66 @@ $("lookup").onsubmit = async (event) => {
   }
 };
 
-try {
-  const response = await fetch("verifier.wasm");
-  verifier = await openVerifier(await response.arrayBuffer());
-  store = await openStore(verifier.network.tip.hash);
-  chain = replay(verifier, await store.load());
-  render();
-  status(chain.length > 1 ? "Restored from device" : "Ready to sync");
-  busy(false);
-} catch (error) {
-  status("Verifier unavailable", "warn");
-  notice("Could not verify the local cache. " + readable(error), true);
-  if (store) {
+function installationError(message) {
+  status("Check installation", "warn");
+  notice(
+    message +
+      "\nExtract hegemon-light-client.zip. In chrome://extensions, select Load unpacked and choose the folder containing both manifest.json and verifier.wasm. If building from source, use dist/chromium.",
+    true,
+  );
+  const help = el("a", "Installation instructions");
+  help.href = "https://github.com/willpiam/hegemon-light-client#try-it";
+  help.target = "_blank";
+  help.rel = "noopener noreferrer";
+  $("notice").append(" ", help);
+}
+
+// Startup is entirely local. A missing extension file cannot be fixed by
+// changing the RPC endpoint or deleting a previously verified chain.
+async function start() {
+  if (!globalThis.chrome?.runtime?.id) {
+    return installationError("Open Hegemon from the Chromium extensions menu.");
+  }
+  let bytes;
+  try {
+    const response = await fetch(chrome.runtime.getURL("verifier.wasm"));
+    if (!response.ok) throw new Error("Unreadable verifier");
+    bytes = await response.arrayBuffer();
+  } catch {
+    return installationError("The bundled verifier.wasm file is missing or unreadable.");
+  }
+  try {
+    verifier = await openVerifier(bytes);
+  } catch {
+    return installationError(
+      "Could not start verifier.wasm. Check that WebAssembly is allowed in this browser.",
+    );
+  }
+  let inputs;
+  try {
+    store = await openStore(verifier.network.tip.hash);
+    inputs = await store.load();
+  } catch (error) {
+    status("Storage unavailable", "warn");
+    notice("Could not open the local header cache. " + error.message, true);
+    return;
+  }
+  try {
+    chain = replay(verifier, inputs);
+  } catch (error) {
+    status("Cache verification failed", "warn");
+    notice("Could not verify the saved headers. " + error.message, true);
     const clear = el("button", "Discard cached headers");
     clear.onclick = async () => {
       await navigator.locks.request("sync", () => store.save(1, []));
       location.reload();
     };
     $("notice").append(" ", clear);
+    return;
   }
+  render();
+  status(chain.length > 1 ? "Restored from device" : "Ready to sync");
+  busy(false);
 }
+
+await start();
