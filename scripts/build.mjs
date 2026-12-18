@@ -24,6 +24,12 @@ const features = vectors ? ["--features", "native-vectors"] : [];
 // Rust panic locations survive symbol stripping. Use stable paths for the
 // packaged module even when the checkout, Cargo cache and toolchain move.
 const sysroot = execFileSync("rustc", ["--print", "sysroot"], { encoding: "utf8" }).trim();
+// With rust-src installed, rustc substitutes an absolute source path for
+// /rustc/<hash>. Restore the standard spelling used by minimal toolchains.
+const version = execFileSync("rustc", ["-vV"], { encoding: "utf8" });
+const revision = /^commit-hash: ([0-9a-f]{40})$/m.exec(version)?.[1];
+assert.ok(revision, "Use the pinned Rust release toolchain");
+const rustSource = join(sysroot, "lib", "rustlib", "src", "rust");
 const cargoHome = resolve(process.env.CARGO_HOME || join(homedir(), ".cargo"));
 const env = {
   ...process.env,
@@ -32,6 +38,7 @@ const env = {
     "--remap-path-prefix=" + process.cwd() + "=/client",
     "--remap-path-prefix=" + cargoHome + "=/cargo",
     "--remap-path-prefix=" + sysroot + "=/rust",
+    "--remap-path-prefix=" + rustSource + "=/rustc/" + revision,
   ].join("\x1f"),
 };
 const cargo = (args, opts) => execFileSync("cargo", args, { env, ...opts });
