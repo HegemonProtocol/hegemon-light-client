@@ -13,7 +13,7 @@ export function thinDestination(input) {
   return parsed.origin + THIN_PATH;
 }
 
-export function scanFields({ key, recipient, height, hash }) {
+export function scanFields({ key, recipient, height, hash, fromHeight = 0 }) {
   if (
     typeof key !== "string" ||
     !/^[A-Za-z0-9+/]{4224}$/.test(key) ||
@@ -22,11 +22,14 @@ export function scanFields({ key, recipient, height, hash }) {
     !Number.isSafeInteger(height) ||
     height < 0 ||
     height > 0xffffffff ||
+    !Number.isSafeInteger(fromHeight) ||
+    fromHeight < 0 ||
+    fromHeight > height ||
     typeof hash !== "string" ||
     !/^0x[0-9a-f]{64}$/.test(hash)
   )
     throw Error("Invalid thin scan fields.");
-  return { key, recipient, height, hash };
+  return { key, recipient, height, hash, ...(fromHeight ? { fromHeight } : {}) };
 }
 
 // Check support with a public GET before requesting a key from the local worker.
@@ -57,7 +60,8 @@ export async function thinRequest(message, signal) {
       data.hash !== message.hash
     )
       throw Error();
-    if (!send) return true;
+    if (!send) return data.supportsFromHeight === true;
+    if ((data.fromHeight ?? 0) !== (message.fromHeight ?? 0)) throw Error();
     if (typeof data.snapshot !== "string" || !data.snapshot.length || data.snapshot.length > 11184812)
       throw Error();
     return data.snapshot;

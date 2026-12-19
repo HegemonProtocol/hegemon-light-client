@@ -32,8 +32,8 @@ export const loadWallet = () => transaction(false, (store) => store.get("primary
 
 // add() enforces the one-wallet limit even if two tabs race. Never replace
 // the user's wallet on initialization or on failure to read an existing one.
-export const saveWallet = (backup, verified) =>
-  transaction(true, (store) => store.add({ backup, verified }, "primary"));
+export const saveWallet = (backup, verified, birthday = null) =>
+  transaction(true, (store) => store.add({ backup, verified, birthday }, "primary"));
 
 export function confirmBackup(backup) {
   return transaction(true, (store, tx) => {

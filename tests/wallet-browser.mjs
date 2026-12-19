@@ -90,8 +90,29 @@ await exercise(async (page, context, dashboard) => {
   await page.getByText(/Use at least 12/).waitFor();
   await submit(page, pass, pass + "x");
   await page.getByText(/do not match/).waitFor();
+  await page.evaluate(async () => {
+    const { openStore } = await import("./store.js");
+    const { GENESIS } = await import("./thin.js");
+    const headers = await openStore(GENESIS);
+    await headers.save(37, [{ hash: "0x" + "23".repeat(32) }]);
+    headers.close();
+  });
   await submit(page, pass, pass);
   await page.locator("#download").waitFor();
+  assert.equal(
+    await page.evaluate(async () => {
+      const { loadWallet } = await import("./wallet-store.js");
+      return (await loadWallet()).birthday?.height;
+    }),
+    37,
+  );
+  await page.evaluate(async () => {
+    const { openStore } = await import("./store.js");
+    const { GENESIS } = await import("./thin.js");
+    const headers = await openStore(GENESIS);
+    await headers.save(0, []);
+    headers.close();
+  });
   assert.equal(await page.inputValue("#password"), "");
   assert.equal(await page.inputValue("#confirmation"), "");
   assert.equal(await page.inputValue("#address"), "");
@@ -144,7 +165,7 @@ await exercise(async (page, context, dashboard) => {
       Object.keys(localStorage),
     ];
   });
-  assert.deepEqual(saved, [["backup", "verified"], true, Array.from(backup), [], []]);
+  assert.deepEqual(saved, [["backup", "birthday", "verified"], true, Array.from(backup), [], []]);
   await page.clock.install();
   await submit(page, pass);
   await ready(page);

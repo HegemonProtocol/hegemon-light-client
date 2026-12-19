@@ -174,6 +174,7 @@ try {
   await page.click("#account");
   assert(await page.isChecked("#enhanced"));
   await page.check("#thin");
+  assert.equal(await page.inputValue("#thin-from"), "0");
   assert.equal(await page.inputValue("#wallet-url"), "");
   await page.fill("#wallet-url", url);
   await page.check("#thin-consent");
@@ -228,6 +229,17 @@ try {
   assert.equal(await page.innerText("#available"), "0.00000000");
   if (!capture) {
     assert.match(await page.innerText("#immature"), /4.00000000.*121/);
+    await page.click("#again");
+    await page.check("#thin-consent");
+    await page.fill("#thin-from", "2");
+    await scan();
+    assert.equal(await page.innerText("#immature"), "0.00000000");
+    assert.match(await page.textContent("#at-block"), /from block 2/);
+    await page.click("#again");
+    await page.fill("#thin-from", "1");
+    await scan();
+    assert.match(await page.innerText("#immature"), /4.00000000.*121/);
+    console.log("Full restore, exclusive skip and inclusive start passed.");
     for (const row of blocks.slice(119)) await append(row);
     await page.click("#again");
     corrupt = true;
@@ -236,48 +248,52 @@ try {
     await scan();
     assert.equal(await page.innerText("#available"), "4.00000000");
     assert(!(await page.isDisabled("#send")));
-    await page.click("#send");
-    await page.fill("#destination", recipient);
-    await page.fill("#amount", "1");
-    await page.fill("#fee", "0.00005");
-    await page.click("#compose button");
-    await page.fill("#pay-password", pass);
-    const before = scans;
-    await page.click("#confirm-send");
-    assert.equal(scans, before);
-    await page.check("#thin-pay-consent");
-    const began = performance.now();
-    await page.click("#confirm-send");
-    await result();
-    assert(payment && (await page.innerText("#sent")).endsWith(payment));
-    console.log(
-      "Locally proved, independently verified and accepted on loopback in",
-      Math.round(performance.now() - began),
-      "ms",
-    );
-    assert.equal(await page.innerText("#reserved"), "4.00000000");
-    await page.reload();
-    await page.fill("#password", pass);
-    await page.click("#submit");
-    await page.click("#account");
-    await page.check("#thin");
-    await scan();
-    assert(await page.isDisabled("#send"));
-    assert.equal(await page.innerText("#reserved"), "4.00000000");
-    await append(included);
-    await page.click("#again");
-    await scan();
-    assert.equal(await page.innerText("#available"), "2.99995000");
-    assert.match(await page.textContent("#attempts"), /1 included/);
-    await index.reset();
-    for (const row of blocks) await append(row);
-    await page.click("#again");
-    await scan();
-    assert.equal(await page.innerText("#reserved"), "4.00000000");
-    assert(await page.isDisabled("#send"));
-    console.log(
-      "Consent, maturity, witness mismatch, restart, spent filtering, change and reorg passed.",
-    );
+    if (process.env.SCAN_ONLY) {
+      console.log("Scan-only run complete.");
+    } else {
+      await page.click("#send");
+      await page.fill("#destination", recipient);
+      await page.fill("#amount", "1");
+      await page.fill("#fee", "0.00005");
+      await page.click("#compose button");
+      await page.fill("#pay-password", pass);
+      const before = scans;
+      await page.click("#confirm-send");
+      assert.equal(scans, before);
+      await page.check("#thin-pay-consent");
+      const began = performance.now();
+      await page.click("#confirm-send");
+      await result();
+      assert(payment && (await page.innerText("#sent")).endsWith(payment));
+      console.log(
+        "Locally proved, independently verified and accepted on loopback in",
+        Math.round(performance.now() - began),
+        "ms",
+      );
+      assert.equal(await page.innerText("#reserved"), "4.00000000");
+      await page.reload();
+      await page.fill("#password", pass);
+      await page.click("#submit");
+      await page.click("#account");
+      await page.check("#thin");
+      await scan();
+      assert(await page.isDisabled("#send"));
+      assert.equal(await page.innerText("#reserved"), "4.00000000");
+      await append(included);
+      await page.click("#again");
+      await scan();
+      assert.equal(await page.innerText("#available"), "2.99995000");
+      assert.match(await page.textContent("#attempts"), /1 included/);
+      await index.reset();
+      for (const row of blocks) await append(row);
+      await page.click("#again");
+      await scan();
+      assert.equal(await page.innerText("#reserved"), "4.00000000");
+      assert(await page.isDisabled("#send"));
+      console.log(
+        "Consent, maturity, witness mismatch, restart, spent filtering, change and reorg passed.",
+      );
+    }
   }
   assert(
     await page.evaluate(async () => {
@@ -285,7 +301,7 @@ try {
       return !(await loadWallet()).revision;
     }),
   );
-  if (!capture) {
+  if (!capture && !process.env.SCAN_ONLY) {
     // Keep the real local scanner at genesis. It must not silently forget
     // the earlier Thin payment or send the decryption key on mode switch.
     const count = scans;

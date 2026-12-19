@@ -61,6 +61,8 @@ export async function transact({
   signal,
   mode = "enhanced",
   consent,
+  fromHeight = 0,
+  birthday,
 }) {
   const thin = mode === "thin";
   if (thin && (consent !== thinDestination(url) || journal || (payment && payment.url !== url))) {
@@ -115,7 +117,20 @@ export async function transact({
     const { height, hash, genesis, checkpoint, timestampMs } = await remote.call({ op: "start", thin });
     if (payment && !canSubmit) throw Error("This node does not allow public submission.");
     if (thin) {
-      await backgroundRequest({ op: "thinStatus", url, consent, height, hash }, signal);
+      const supported = await backgroundRequest(
+        { op: "thinStatus", url, consent, height, hash },
+        signal,
+      );
+      if (!supported) fromHeight = 0;
+      if (fromHeight && fromHeight === birthday?.height) {
+        if (
+          fromHeight > height ||
+          (await remote.call({ op: "birthday", height: fromHeight })) !== birthday.hash
+        )
+          fromHeight = 0;
+      }
+      if (!Number.isSafeInteger(fromHeight) || fromHeight < 0 || fromHeight > height)
+        throw Error("Choose a starting block between 0 and " + height + ".");
     }
     progress(mode === "standard" ? "Opening the balance cache…" : "Opening the encrypted working copy…");
     let cursor = await local.call({
@@ -145,6 +160,7 @@ export async function transact({
             consent,
             height,
             hash,
+            fromHeight,
             key: scan.key,
             recipient: scan.recipient,
           },
@@ -176,6 +192,7 @@ export async function transact({
       height,
       hash,
       checkpoint,
+      fromHeight,
       canSubmit: canSubmit && mode !== "standard",
       timestampMs,
       behind,

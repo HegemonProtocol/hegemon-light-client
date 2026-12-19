@@ -90,7 +90,7 @@ export function thinHandler(index, healthy = () => true) {
     if (req.headers.origin !== undefined && !/^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin))
       return reject(403);
     if (!healthy() || index.busy || index.stopped) return reject(503);
-    const meta = { schema: THIN_SCHEMA, genesis: GENESIS, ...index.tip };
+    const meta = { supportsFromHeight: true, schema: THIN_SCHEMA, genesis: GENESIS, ...index.tip };
     if (req.method === "GET") return res.end(JSON.stringify(meta));
     if (
       req.method !== "POST" ||
@@ -113,13 +113,18 @@ export function thinHandler(index, healthy = () => true) {
         part.fill(0);
       }
       const query = JSON.parse(body.toString());
-      if (Object.keys(query).sort().join() !== "hash,height,key,recipient") return reject(400);
+      if (
+        !["hash,height,key,recipient", "fromHeight,hash,height,key,recipient"].includes(
+          Object.keys(query).sort().join(),
+        )
+      )
+        return reject(400);
       if (query.height !== meta.height || query.hash !== meta.hash || !healthy()) return reject(409);
       const fields = scanFields(query);
       body.fill(0);
       const snapshot = await index.scan(fields, controller.signal);
       if (res.destroyed) return;
-      res.end(JSON.stringify({ ...meta, snapshot }));
+      res.end(JSON.stringify({ ...meta, fromHeight: fields.fromHeight ?? 0, snapshot }));
     } catch (err) {
       if (!res.destroyed) reject(err instanceof ScanError ? err.status : 400);
     } finally {

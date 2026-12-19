@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 const rows = JSON.parse(readFileSync(0, "utf8"));
 assert.equal(new Set(rows.map((r) => r.key)).size, 96);
+const recent = process.argv[2] === "recent";
 const port = process.argv[2] === "baseline" ? 8796 : 8797;
 const url = "http://127.0.0.1:" + port + "/wallet-sync/v1/thin";
 const now = () => performance.now();
@@ -49,7 +50,12 @@ async function burst(n) {
       const res = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...row, height: tip.height, hash: tip.hash }),
+        body: JSON.stringify({
+          ...row,
+          height: tip.height,
+          hash: tip.hash,
+          ...(recent ? { fromHeight: tip.height - 99 } : {}),
+        }),
         signal: AbortSignal.timeout(20000),
       });
       const data = await res.json();
@@ -59,6 +65,7 @@ async function burst(n) {
         b.subarray(0, 8).toString() === "HGTHIN01" &&
           b.readUInt32LE(8) === tip.height &&
           "0x" + b.subarray(12, 44).toString("hex") === tip.hash &&
+          (data.fromHeight ?? 0) === (recent ? tip.height - 99 : 0) &&
           data.hash === tip.hash,
       );
       return { status: 200, ms: now() - start, bytes: b.length };

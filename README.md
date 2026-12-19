@@ -49,7 +49,7 @@ Choose a verification mode in **Wallet → Balance & send**. Enhanced and Standa
 | **Standard** (view only) | You rely on full nodes to reject invalid spends | Quickly checking an estimated balance |
 | **[Thin](docs/thin-client.md)** (experimental) | Full nodes validate history. Chromium proves and verifies your own spend. | Scanning and sending with a trusted scanner and reduced privacy |
 
-For Thin, follow the [separate setup](docs/thin-client.md#try-it-on-loopback). The default public RPC has no scanner configured by this branch. The instructions below cover local scanning.
+For Thin, follow the [separate setup](docs/thin-client.md#try-it-on-loopback). The public RPC at `https://static.176.218.29.2.clients.your-server.de/` also offers a Thin scanner. Enter that root URL only if you trust its operator with a long-lived decryption key. The instructions below cover local scanning.
 
 **Switch to Enhanced** and scan before relying on a Standard estimate. A chain with valid work could contain invalid transactions. The current STARK checkpoints cover headers only. Enhanced resumes from the last Enhanced scan, or from genesis if necessary. Standard and Thin never advance that cursor. If you intend to send immediately, start with Enhanced to avoid scanning the same history twice.
 

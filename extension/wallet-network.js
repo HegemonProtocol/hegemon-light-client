@@ -153,6 +153,8 @@ async function handle(message) {
   switch (message.op) {
     case "start":
       return start(message.thin === true);
+    case "birthday":
+      return source.hashAt(message.height);
     case "matches":
       return chain[message.height]?.hash === message.hash;
     case "chunk":

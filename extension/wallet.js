@@ -1,3 +1,5 @@
+import { openStore } from "./store.js";
+import { GENESIS } from "./thin.js";
 import { openPage } from "./tabs.js";
 import { initPayments } from "./payments.js";
 import { FILE_SIZE, loadWallet, saveWallet, confirmBackup, sameFile } from "./wallet-store.js";
@@ -37,7 +39,7 @@ let screen, record, address, worker, timer, expires;
 let busy = false;
 const unlocked = () => screen === "backup" || screen === "receive";
 const payments = initPayments({
-  wallet: () => ({ backup: record.backup, address }),
+  wallet: () => ({ backup: record.backup, address, birthday: record.birthday }),
   feedback,
   resetTimer,
   download,
@@ -190,8 +192,22 @@ $("access").onsubmit = async (event) => {
       return feedback(errors[result.error] || wasmError, true);
     }
     if (create || restoring) {
-      await saveWallet(result.backup, restoring);
-      record = { backup: result.backup, verified: restoring };
+      // Capture before revealing the new address. Never date a restored
+      // wallet from the restore operation or contact a node during setup.
+      let birthday = null;
+      if (create && !restoring) {
+        let headers;
+        try {
+          headers = await openStore(GENESIS);
+          birthday = await headers.lastHeader();
+        } catch {
+          // Missing or unreadable history only costs scan time.
+        } finally {
+          headers?.close();
+        }
+      }
+      await saveWallet(result.backup, restoring, birthday);
+      record = { backup: result.backup, verified: restoring, birthday };
     }
     address = result.address;
     show(record.verified ? "receive" : "backup");

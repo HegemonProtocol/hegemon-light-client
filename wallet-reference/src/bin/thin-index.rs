@@ -55,6 +55,8 @@ enum Command {
         hash: String,
         key: String,
         recipient: String,
+        #[serde(default, rename = "fromHeight")]
+        from_height: u32,
     },
     Reset,
 }
@@ -123,7 +125,7 @@ impl Index {
                 .unwrap_or(self.empty[level])
         })
     }
-    fn scan(&self, key: &MlKemSecretKey, recipient: [u8; 32]) -> Result<String> {
+    fn scan(&self, key: &MlKemSecretKey, recipient: [u8; 32], from_height: u32) -> Result<String> {
         let mut snapshot = Snapshot {
             format: FORMAT,
             height: self.height,
@@ -137,7 +139,12 @@ impl Index {
         if size > MAX_BYTES {
             return Err(());
         }
-        for entry in &self.outputs {
+        // Appends are in creation order, including rewards awaiting maturity.
+        // All positions and paths still refer to the complete canonical tree.
+        let start = self
+            .outputs
+            .partition_point(|entry| entry.height < from_height);
+        for entry in &self.outputs[start..] {
             let found = match &entry.output {
                 Output::Reward(note) => note.recipient_key.encode() == recipient,
                 Output::Transfer { slot, ciphertext } => {
@@ -186,9 +193,11 @@ impl Index {
                 hash,
                 key,
                 recipient,
+                from_height,
             } => {
                 let encoded = Zeroizing::new(key);
-                if height != self.height
+                if from_height > height
+                    || height != self.height
                     || bytes::<32>(&hash)? != self.hash
                     || encoded.len() != 4224
                 {
@@ -198,6 +207,7 @@ impl Index {
                 return self.scan(
                     &MlKemSecretKey::from_bytes(&secret).map_err(|_| ())?,
                     bytes(&recipient)?,
+                    from_height,
                 );
             }
             Command::Append {

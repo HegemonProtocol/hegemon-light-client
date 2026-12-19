@@ -90,6 +90,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
         " · " +
         data.notes +
         " available notes" +
+        (thin ? (data.fromHeight ? " · from block " + data.fromHeight : " · full history") : "") +
         (data.checkpoint ? " · STARK checkpoint " + data.checkpoint : "") +
         (data.behind ? " · " + data.behind + " new blocks since scan" : ""),
     );
@@ -152,6 +153,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     $("thin-consent").checked = false;
     const thin = $("thin").checked;
     $("thin-warning").hidden = !thin;
+    if (!thin) $("thin-from").value = "0";
     $("thin-consent").required = thin;
     $("connection").hidden = thin;
     if (thin) {
@@ -163,6 +165,9 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     }
   }
   function selectServer() {
+    $("thin-from").value = String(
+      balance?.mode === "thin" ? balance.fromHeight : (wallet().birthday?.height ?? 0),
+    );
     $("wallet-url").value = $("thin").checked
       ? localStorage.getItem("thinRPC") || ""
       : localStorage.getItem("scanRPC") || localStorage.getItem("walletRPC") || PUBLIC_RPC;
@@ -173,6 +178,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     else disclosure();
   };
   $("wallet-url").oninput = disclosure;
+  $("thin-from").oninput = disclosure;
   $("thin-consent").onchange = () => {
     approved = $("thin-consent").checked ? $("thin-server").textContent : undefined;
   };
@@ -307,6 +313,8 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
           mode,
           consent,
           ...wallet(),
+          fromHeight:
+            mode === "thin" ? (sending ? balance.fromHeight : Number($("thin-from").value)) : 0,
           password,
           journal,
           payment: sending ? payment : null,

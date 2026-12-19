@@ -206,6 +206,20 @@
                   Enter the root URL of a trusted RPC with a Thin scanner. This experimental mode covers
                   ordinary HGN at your primary address only. It excludes solo mining addresses.
                 </p>
+                <strong>First block to scan</strong>
+                <input
+                  type="number"
+                  min="0"
+                  max="4294967295"
+                  step="1"
+                  id="thin-from"
+                  aria-label="First block to scan"
+                  value="0"
+                />
+                <p>
+                  Use 0 for full history. The server sees this height. Starting too late can hide funds.
+                  New wallets use the last saved header when available.
+                </p>
                 <label
                   ><input type="checkbox" id="thin-consent" />I agree to share this decryption key for
                   this scan.</label

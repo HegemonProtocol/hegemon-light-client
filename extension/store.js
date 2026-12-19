@@ -16,6 +16,14 @@ export function openStore(name) {
         });
       }
       resolve({
+        // Last saved header is a scan hint only. A checkpoint alone has
+        // key zero, so a wallet can always fall back to a full scan.
+        async lastHeader() {
+          const cursor = await transaction("readonly", (store) => store.openCursor(null, "prev"));
+          if (!cursor?.key || !cursor.value?.hash) return null;
+          return { height: cursor.key, hash: cursor.value.hash };
+        },
+        close: () => db.close(),
         load: () => transaction("readonly", (store) => store.getAll()),
         save: (from, inputs) =>
           transaction("readwrite", (store) => {
