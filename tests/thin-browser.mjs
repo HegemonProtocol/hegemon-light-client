@@ -166,7 +166,18 @@ try {
   await page.goto(new URL("wallet.html", service.url()).href);
   const chalkboard = page.locator("#scene .lab");
   assert.equal(await chalkboard.count(), 0);
-  await page.click("#switch");
+  if (!capture) {
+    // Exercise the real scanner, prover and journal with a non-default ID.
+    await page.fill("#wallet-name", "Everyday");
+    await page.uncheck("#birthday");
+    await page.fill("#password", pass);
+    await page.fill("#confirmation", pass);
+    await page.click("#submit");
+    await page.locator("#download").waitFor();
+    await page.click("#wallet-picker");
+    await page.click("#restore-wallet");
+    await page.fill("#wallet-name", "Loopback");
+  } else await page.click("#switch");
   await page.setInputFiles("#file", {
     name: "backup.db",
     mimeType: "application/octet-stream",
@@ -257,6 +268,7 @@ try {
       await page.fill("#amount", "1");
       await page.fill("#fee", "0.00005");
       await page.click("#compose button");
+      assert.equal(await page.innerText("#pay-from"), "Loopback");
     };
     // Refusing an incorrect passphrase must unwind the busy UI and the
     // navigation warning before disclosing a key or reserving any inputs.
@@ -304,6 +316,8 @@ try {
       await page.locator('#steps li:nth-child(2)[aria-current="step"]').waitFor();
       assert(await page.isVisible("#journey"));
       assert(await page.isDisabled("#lock"));
+      assert(await page.isDisabled("#wallet-picker"));
+      assert(await page.isDisabled("#settings"));
       assert(await page.isHidden("#confirm-send"));
       assert(await chalkboard.isVisible());
       const initial = await page.getAttribute("#lab-grip", "transform");
@@ -331,7 +345,24 @@ try {
         "ms",
       );
       assert.equal(await page.innerText("#reserved"), "4.00000000");
+      await page.click("#wallet-picker");
+      await page.locator(".choose", { hasText: "Everyday" }).click();
+      await page.locator("#more-wallets").waitFor();
+      assert.equal(await page.innerText("#current-wallet"), "Everyday");
+      await page.click("#more-wallets");
+      await page.locator(".choose", { hasText: "Loopback" }).click();
+      await page.locator("#current-wallet", { hasText: "Loopback" }).waitFor();
       await page.reload();
+      await page.locator("#more-wallets").waitFor();
+      assert.equal(await page.innerText("#current-wallet"), "Loopback");
+      assert(
+        await page.evaluate(async () => {
+          const { loadWallet } = await import("./wallet-store.js");
+          return (
+            !(await loadWallet()).thinRevision && (await loadWallet("mainnet", 2)).thinRevision === 2
+          );
+        }),
+      );
       await page.fill("#password", pass);
       await page.click("#submit");
       await page.click("#account");

@@ -22,7 +22,9 @@ The extension trusts the selected server for chain history, the latest state and
 
 The mainnet engine embeds the release manifest. The testnet engine is a separate WASM build with the narrow development payment path enabled and a different pinned manifest, chain ID and genesis. The wallet checks the server’s genesis and header, the scanner’s genesis and tip, and the full manifest and spend parameters before requesting a decryption key. Both networks use the upstream PrivateSpend prover. Testnet permissions do not enable development payments on mainnet.
 
-Mainnet keeps the original IndexedDB database and reservation key context. Testnet has its own database, reservation key context and saved RPC. Restore refuses the exact backup already loaded for the other network. The native backup format is network-neutral, so this check cannot detect keys reused across profiles or independently encrypted copies.
+Mainnet and testnet use different IndexedDB databases and reservation key contexts. Within a network the original wallet keeps the v0.8.0 storage keys. Additional wallets get permanent numeric IDs. The selected ID is a startup preference. The private worker uses the tab’s wallet ID, checks the encrypted backup and verifies the journal revision before writing reservations. Renaming changes only the display label. Names and the selected ID are local, unencrypted metadata. The scan and submit requests omit them.
+
+The extension refuses to import an identical encrypted backup twice, including on another network. It cannot recognize independently re-encrypted copies or wallets in other profiles. Use one copy of a wallet at a time. Each wallet must have its own offline backup. A backup contains neither the display name nor local payment reservations.
 
 The testnet scanner follows its local validating node and checks chain identity, parent links and action bodies. A single operator controls testnet mining and can reset the testnet. The scanner's verifier and the checkpoint publisher stay separate from the extension. No consensus, relay or proof format changes are required.
 

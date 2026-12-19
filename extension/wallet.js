@@ -1,6 +1,16 @@
 import { defaultRPC, backgroundRequest } from "./background-rpc.js";
 import { initPayments } from "./payments.js";
-import { FILE_SIZE, loadWallet, saveWallet, confirmBackup, sameFile } from "./wallet-store.js";
+import {
+  FILE_SIZE,
+  listWallets,
+  loadWallet,
+  saveWallet,
+  confirmBackup,
+  sameFile,
+  WalletError,
+  walletName,
+} from "./wallet-store.js";
+import { initWalletPicker, suggestedName } from "./wallet-picker.js";
 
 const $ = (id) => document.getElementById(id);
 const TIMEOUT = 5 * 60 * 1000;
@@ -18,15 +28,9 @@ const screens = {
     "Choose the original encrypted .db file you saved with this wallet.",
     "Restore wallet",
   ],
-  unlock: ["Unlock wallet", "Enter your passphrase to open the wallet on this device.", "Unlock wallet"],
-  backup: [
-    "Back up your wallet",
-    "Download your encrypted wallet file, then select it below to check that it saved correctly.",
-  ],
-  receive: [
-    "Receive funds",
-    "Your backup has been verified. This address belongs to your local wallet.",
-  ],
+  unlock: ["Unlock wallet", "", "Unlock wallet"],
+  backup: ["Back up your wallet", ""],
+  receive: ["Receive funds", ""],
   unavailable: [
     "Wallet unavailable",
     "Could not read local wallet storage. Reopen this tab or restore your backup in a fresh browser profile.",
@@ -53,21 +57,74 @@ let busy = false;
 const unlocked = () => screen === "backup" || screen === "receive";
 const payments = initPayments({
   network,
-  wallet: () => ({ backup: record.backup, address, birthday: record.birthday }),
+  wallet: () => ({ walletId: record.id, backup: record.backup, address, birthday: record.birthday }),
   feedback,
   resetTimer,
   receive: () => show("receive"),
 });
+const adding = () => screen === "create" || screen === "restore";
+const changes = new BroadcastChannel("wallet-names-" + network);
+const picker = initWalletPicker({
+  network,
+  current: () => record,
+  busy: () => busy || payments.running(),
+  choose(next) {
+    record = next;
+    lock();
+    $("password").focus();
+  },
+  add(action, name) {
+    address = undefined;
+    show(action, name);
+    $("wallet-name").select();
+  },
+  renamed(id, name) {
+    rename(id, name);
+    changes.postMessage({ id, name });
+  },
+  feedback,
+});
+// Other tabs may update labels, but never retarget this tab or its workers.
+changes.onmessage = ({ data }) => rename(data.id, data.name);
+function rename(id, name) {
+  if (record?.id !== id) return;
+  record.name = name;
+  identity();
+}
+
+function identity() {
+  picker.update(record, adding());
+  if (!record || adding()) return;
+  const name = document.createElement("bdi");
+  name.textContent = record.name;
+  if (screen === "unlock") $("lead").replaceChildren("Enter the passphrase for ", name, ".");
+  if (screen === "backup")
+    $("lead").replaceChildren(
+      "Download the encrypted backup for ",
+      name,
+      ", then select the saved file to verify it.",
+    );
+  if (screen === "receive" && $("payments").hidden && $("journey").hidden)
+    $("lead").replaceChildren("Use this address to receive funds in ", name, ".");
+  $("pay-from").textContent = record.name;
+}
+
 function feedback(message = "", error = false) {
   $("feedback").classList.toggle("error", error);
   $("feedback").textContent = message;
 }
 
-function show(next) {
+function show(next, name = "") {
   payments.close();
   screen = next;
   const [title, lead, submit] = screens[screen];
   $("access").reset();
+  $("naming").hidden = !adding();
+  $("wallet-name").required = adding();
+  $("wallet-name").value = name;
+  $("name-error").hidden = true;
+  $("more-wallets").hidden = screen !== "unlock";
+  $("cancel-add").hidden = !adding() || !record;
   $("check-file").value = "";
   $("address").value = screen === "receive" ? address : "";
   $("title").textContent = title;
@@ -80,10 +137,11 @@ function show(next) {
   $("confirmation").required = screen === "create";
   $("submit").textContent = submit || "";
   $("switch").textContent = screen === "create" ? "Restore from backup" : "Create a new wallet";
-  $("switch").hidden = screen === "unlock";
+  $("switch").hidden = Boolean(record);
   $("backup").hidden = screen !== "backup";
   $("receive").hidden = screen !== "receive";
   $("lock").hidden = !unlocked();
+  identity();
   feedback();
   $("title").focus({ preventScroll: true });
   resetTimer();
@@ -103,7 +161,10 @@ function resetTimer() {
 }
 function expire() {
   if (Date.now() < expires || busy || payments.running()) return;
+  $("wallets").close();
+  $("networks").close();
   if (unlocked()) lock();
+  else if (adding()) show(screen, $("wallet-name").value);
   else $("access").reset();
 }
 for (const event of ["keydown", "pointerdown", "input"]) {
@@ -142,11 +203,23 @@ for (const option of document.querySelectorAll("[data-network]")) {
     location.reload();
   };
 }
-$("switch").onclick = () => show(screen === "create" ? "restore" : "create");
+$("switch").onclick = () => show(screen === "create" ? "restore" : "create", $("wallet-name").value);
+$("cancel-add").onclick = lock;
+$("wallet-name").onfocus = () => {
+  if ($("wallet-name").value === suggestedName(picker.entries())) $("wallet-name").select();
+};
+$("wallet-name").oninput = () => {
+  $("name-error").hidden = true;
+};
+function nameError(message) {
+  $("name-error").textContent = message;
+  $("name-error").hidden = false;
+  $("wallet-name").select();
+}
 
 function setBusy(value) {
   busy = value;
-  $("settings").disabled = value;
+  $("wallet-picker").disabled = $("settings").disabled = value;
 
   for (const field of document.querySelectorAll(".content button, .content input"))
     field.disabled = value;
@@ -178,6 +251,14 @@ $("access").onsubmit = async (event) => {
   if (busy) return;
   const create = screen === "create";
   const restoring = screen === "restore";
+  let name;
+  if (adding()) {
+    try {
+      name = walletName($("wallet-name").value, picker.entries());
+    } catch (error) {
+      return nameError(error.message);
+    }
+  }
   const input = $("password");
   const file = $("file").files[0];
   if (restoring && file?.size !== FILE_SIZE) return feedback(fileHint, true);
@@ -232,20 +313,14 @@ $("access").onsubmit = async (event) => {
           // Offline or misconfigured nodes only cost scan time.
         }
       }
-      if (restoring) {
-        const other = await loadWallet(testnet ? "mainnet" : "testnet");
-        if (sameFile(other?.backup, result.backup))
-          return feedback("That backup belongs to your other network. Use a separate wallet.", true);
-      }
-      await saveWallet(result.backup, restoring, birthday, network);
-      record = { backup: result.backup, verified: restoring, birthday };
+      record = await saveWallet(network, name, result.backup, restoring, birthday);
     }
     address = result.address;
     show(record.verified ? "receive" : "backup");
   } catch (error) {
     feedback(
-      error?.name === "ConstraintError"
-        ? "A wallet already exists in this profile. Reload to unlock it. No changes were made."
+      error instanceof WalletError
+        ? error.message
         : "Could not save your wallet. Check browser storage and reload before trying again.",
       true,
     );
@@ -266,7 +341,7 @@ $("check-file").onchange = async () => {
         "That file does not match this wallet. Select the encrypted backup you just downloaded.",
         true,
       );
-    await confirmBackup(record.backup, network);
+    await confirmBackup(record.backup, network, record.id);
     record.verified = true;
     if (screen === "backup") show("receive");
   } catch {
@@ -284,10 +359,13 @@ function download(data, type, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 $("download").onclick = $("export").onclick = () => {
-  if (unlocked()) download(record.backup, "application/octet-stream", filename + "wallet.db");
+  if (!unlocked()) return;
+  const label = record.name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+  const stem = "wallet-" + record.id + (label && label !== "Wallet-" + record.id ? "-" + label : "");
+  download(record.backup, "application/octet-stream", filename + stem + ".db");
 };
 $("save-address").onclick = () => {
-  if (screen === "receive") download(address, "text/plain", filename + "address.txt");
+  if (screen === "receive") download(address, "text/plain", filename + "address-" + record.id + ".txt");
 };
 $("copy-address").onclick = async () => {
   if (screen !== "receive") return;
@@ -302,15 +380,11 @@ $("copy-address").onclick = async () => {
 };
 
 try {
-  record = await loadWallet(network);
-  if (
-    record !== undefined &&
-    (!(record?.backup instanceof Uint8Array) ||
-      record.backup.length !== FILE_SIZE ||
-      typeof record.verified !== "boolean")
-  )
-    throw Error();
-  show(record ? "unlock" : "create");
+  const { wallets, selected } = await listWallets(network);
+  if (wallets.length) {
+    record = await loadWallet(network, selected);
+    show("unlock");
+  } else show("create", suggestedName(wallets));
 } catch {
   show("unavailable");
 } finally {

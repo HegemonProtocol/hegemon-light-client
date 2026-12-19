@@ -10,99 +10,181 @@ export function sameFile(a, b) {
   );
 }
 
-// The original database belongs to mainnet. A worker never follows a
-// changing preference while it has a payment or reservation in flight.
-function transaction(network, write, action) {
+export class WalletError extends Error {}
+
+export function walletName(input, wallets = [], except) {
+  const name = input.normalize("NFKC").trim().replace(/\s+/gu, " ");
+  if (!name || !name.isWellFormed() || /[\p{Cc}\p{Cf}]/u.test(name) || !/[^\p{M}\p{Z}]/u.test(name))
+    throw new WalletError("Enter a wallet name using visible characters.");
+  if (name.length > 32) throw new WalletError("Use 32 characters or fewer.");
+  if (wallets.some((w) => w.id !== except && w.name.toUpperCase() === name.toUpperCase()))
+    throw new WalletError("A wallet with that name already exists on this network.");
+  return name;
+}
+
+// Wallet 1 keeps the exact v0.8 keys. IDs are append-only and never depend
+// on a name or on which wallet a different tab currently has selected.
+function key(kind, id) {
+  if (!Number.isSafeInteger(id) || id < 1) throw Error("Invalid wallet ID");
+  return id === 1 ? kind : kind + ":" + id;
+}
+
+function read(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// Only await requests from this transaction inside action. Resolve writes
+// on commit, including the payment reservation made before releasing a proof.
+async function transaction(network, write, action) {
   if (!["mainnet", "testnet"].includes(network)) throw Error("Unknown wallet network");
   const name = network === "testnet" ? "hegemon-testnet-4a815cc3" : "hegemon-wallet";
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(name, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("wallet");
-    request.onerror = () => reject(request.error);
-    request.onsuccess = () => {
-      const db = request.result;
-      const tx = db.transaction("wallet", write ? "readwrite" : "readonly", { durability: "strict" });
-      const result = action(tx.objectStore("wallet"), tx);
-      tx.oncomplete = () => resolve(result.result);
-      tx.onabort = () => reject(tx.error);
-      db.close();
-    };
+  const request = indexedDB.open(name, 1);
+  request.onupgradeneeded = () => request.result.createObjectStore("wallet");
+  const db = await read(request);
+  try {
+    const tx = db.transaction("wallet", write ? "readwrite" : "readonly", { durability: "strict" });
+    const done = new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(tx.error || Error("Wallet transaction aborted"));
+    });
+    const result = action(tx.objectStore("wallet")).catch((error) => {
+      if (write) tx.abort();
+      throw error;
+    });
+    const [value] = await Promise.all([result, done]);
+    return value;
+  } finally {
+    db.close();
+  }
+}
+
+// Read only wallet records, never the (potentially large) payment journals.
+// Existing profiles have no ID or name until their first rename.
+async function records(store) {
+  const range = IDBKeyRange.bound("primary", "primary:\uffff");
+  const [keys, rows] = await Promise.all([read(store.getAllKeys(range)), read(store.getAll(range))]);
+  return rows
+    .map((row, i) => {
+      const record = { id: 1, name: "Wallet 1", ...row };
+      if (keys[i] !== key("primary", record.id)) throw Error("Invalid wallet ID");
+      return record;
+    })
+    .sort((a, b) => a.id - b.id);
+}
+
+function checked(record, id) {
+  if (
+    !record ||
+    (record.id ?? 1) !== id ||
+    !(record.backup instanceof Uint8Array) ||
+    record.backup.length !== FILE_SIZE ||
+    typeof record.verified !== "boolean"
+  )
+    throw Error("Invalid wallet record");
+  return record;
+}
+
+export const loadWallet = (network = "mainnet", id = 1, select = false) =>
+  transaction(network, select, async (store) => {
+    const row = checked(await read(store.get(key("primary", id))), id);
+    if (select) store.put(id, "selected");
+    return { id, name: "Wallet 1", ...row };
+  });
+
+export const listWallets = (network) =>
+  transaction(network, false, async (store) => {
+    const selected = (await read(store.get("selected"))) ?? 1;
+    const wallets = (await records(store)).map(({ id, name, verified }) => ({ id, name, verified }));
+    return { wallets, selected };
+  });
+
+export const renameWallet = (network, id, input) =>
+  transaction(network, true, async (store) => {
+    const all = await records(store);
+    const name = walletName(input, all, id);
+    const record = checked(
+      all.find((w) => w.id === id),
+      id,
+    );
+    store.put({ ...record, name }, key("primary", id));
+    return name;
+  });
+
+export function saveWallet(network, input, backup, verified, birthday) {
+  // The two networks use separate databases. Serialize imports across both
+  // so two tabs cannot restore the same file onto different networks.
+  return navigator.locks.request("wallet-import", async () => {
+    const other = network === "mainnet" ? "testnet" : "mainnet";
+    if (
+      verified &&
+      (await transaction(other, false, async (store) =>
+        (await records(store)).some((entry) => sameFile(entry.backup, backup)),
+      ))
+    )
+      throw new WalletError("That backup belongs to your other network. Use a separate wallet.");
+    return transaction(network, true, async (store) => {
+      const all = await records(store);
+      const duplicate = all.find((entry) => sameFile(entry.backup, backup));
+      if (duplicate)
+        throw new WalletError(
+          "This backup is already saved as “" + duplicate.name + "”. Switch to that wallet instead.",
+        );
+      const name = walletName(input, all);
+      const id = (all.at(-1)?.id ?? 0) + 1;
+      const record = checked({ id, name, backup, verified, birthday }, id);
+      store.add(record, key("primary", id));
+      store.put(id, "selected");
+      return record;
+    });
   });
 }
 
-export const loadWallet = (network = "mainnet") =>
-  transaction(network, false, (store) => store.get("primary"));
-
-// add() enforces the one-wallet limit even if two tabs race. Never replace
-// the user's wallet on initialization or on failure to read an existing one.
-export const saveWallet = (backup, verified, birthday = null, network = "mainnet") =>
-  transaction(network, true, (store) => store.add({ backup, verified, birthday }, "primary"));
-
-export function confirmBackup(backup, network = "mainnet") {
-  return transaction(network, true, (store, tx) => {
-    const current = store.get("primary");
-    current.onsuccess = () => {
-      if (!sameFile(current.result?.backup, backup)) return tx.abort();
-      store.put({ ...current.result, verified: true }, "primary");
-    };
-    return current;
+export function confirmBackup(backup, network, id) {
+  return transaction(network, true, async (store) => {
+    const k = key("primary", id);
+    const record = checked(await read(store.get(k)), id);
+    if (!sameFile(record.backup, backup)) throw Error("Backup mismatch");
+    store.put({ ...record, verified: true }, k);
   });
 }
 
-// Read a pre-upgrade working copy solely to detect outstanding payments.
-// Missing or inconsistent versions must never release reserved inputs.
-export function legacyCopy(backup, network = "mainnet") {
-  return transaction(network, false, (store, tx) => {
-    const primary = store.get("primary");
-    const copy = store.get("working");
-    copy.onsuccess = () => {
-      const record = primary.result;
-      const version = record?.revision ?? 0;
-      if (
-        !record?.verified ||
-        !sameFile(record.backup, backup) ||
-        !Number.isSafeInteger(version) ||
-        version < 0 ||
-        (version === 0
-          ? copy.result !== undefined
-          : copy.result?.revision !== version ||
-            !(copy.result.bytes instanceof Uint8Array) ||
-            !copy.result.bytes.length)
-      )
-        return tx.abort();
-    };
-    return copy;
-  });
+// A missing or inconsistent journal must never release reserved inputs.
+async function journal(store, backup, id, thin) {
+  const record = checked(await read(store.get(key("primary", id))), id);
+  const version = (thin ? record.thinRevision : record.revision) ?? 0;
+  const copy = await read(store.get(key(thin ? "thin" : "working", id)));
+  if (
+    !record.verified ||
+    !sameFile(record.backup, backup) ||
+    !Number.isSafeInteger(version) ||
+    version < 0 ||
+    (version === 0
+      ? copy !== undefined
+      : copy?.revision !== version ||
+        (thin ? !validLedger(copy.ledger) : !(copy.bytes instanceof Uint8Array) || !copy.bytes.length))
+  )
+    throw Error("Wallet journal mismatch");
+  return { record, version, copy };
 }
 
-// Separate AEAD-encrypted reservations for the trusted server mode. Never
-// overwrite the v20 journal or treat a server response as verified chain state.
-export function thinCopy(backup, network, expected, ledger) {
-  return transaction(network, ledger !== undefined, (store, tx) => {
-    const wallet = store.get("primary");
-    const copy = store.get("thin");
-    copy.onsuccess = () => {
-      const record = wallet.result;
-      const version = record?.thinRevision ?? 0;
-      if (
-        !record?.verified ||
-        !sameFile(record.backup, backup) ||
-        !Number.isSafeInteger(version) ||
-        version < 0 ||
-        (version === 0
-          ? copy.result !== undefined
-          : copy.result?.revision !== version ||
-            typeof copy.result.ledger !== "string" ||
-            !copy.result.ledger ||
-            copy.result.ledger.length > 2 << 20)
-      )
-        return tx.abort();
-      if (ledger === undefined) return;
-      if (version !== expected || typeof ledger !== "string" || !ledger || ledger.length > 2 << 20)
-        return tx.abort();
-      store.put({ ...record, thinRevision: version + 1 }, "primary");
-      store.put({ ledger, revision: version + 1 }, "thin");
-    };
-    return copy;
+// Read the older working copy solely to detect outstanding payments.
+export function legacyCopy(backup, network, id) {
+  return transaction(network, false, async (store) => (await journal(store, backup, id, false)).copy);
+}
+
+function validLedger(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 2 * 1024 * 1024;
+}
+
+export function thinCopy(backup, network, id, expected, ledger) {
+  return transaction(network, ledger !== undefined, async (store) => {
+    const { record, version, copy } = await journal(store, backup, id, true);
+    if (ledger === undefined) return copy;
+    if (version !== expected || !validLedger(ledger)) throw Error("Invalid wallet revision");
+    store.put({ ...record, thinRevision: version + 1 }, key("primary", id));
+    store.put({ ledger, revision: version + 1 }, key("thin", id));
   });
 }

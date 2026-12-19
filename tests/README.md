@@ -1,6 +1,6 @@
 # Test provenance
 
-The extension ZIP includes separate mainnet and testnet payment engines. Tests check their distinct genesis pins, the WASM import boundary, rejection of swapped network identities, and wallet isolation across switches. The disposable loopback test uses the mainnet payment engine. The scanner has a separate release verifier in `dist/scanner` and a test-only CPU verifier in `target/vectors`. Neither ships in the extension. The build checks network pins and the tests require the release module to reject the rehearsal chain.
+The extension ZIP includes separate mainnet and testnet payment engines. Tests check their distinct genesis pins, the WASM import boundary, rejection of swapped network identities, and wallet isolation across switches. The disposable loopback test uses the mainnet payment engine in a second wallet. It switches away and back after submission, checks that only that wallet reserved inputs and verifies them again after reload. The scanner has a separate release verifier in `dist/scanner` and a test-only CPU verifier in `target/vectors`. Neither ships in the extension. The build checks network pins and the tests require the release module to reject the rehearsal chain.
 
 ## Live testnet check
 
@@ -52,7 +52,7 @@ Repeat with `fork.json` as the destination for the second capture. Run with no i
 
 ## Checks
 
-Run `npm run check` after installing the prerequisites. The suite covers release pins, the scanner, RPC access, archive contents, toolbar behavior, consent and backup handling. The offline demo test checks chalk movement, reduced motion, switching illustrations, narrow screens, long proofs and stage transitions. Browser tests use temporary profiles. Screenshots are written under `test-results`.
+Run `npm run check` after installing the prerequisites. The suite covers release pins, the scanner, RPC access, archive contents, toolbar behavior, consent and backup handling. The offline demo test checks chalk movement, reduced motion, switching illustrations, narrow screens, long proofs and stage transitions. Browser tests use temporary profiles. They open a v0.8.0 storage fixture, rename and switch wallets, check separate backups, passphrases, scan preferences and journals, and reject repeated names, replayed backups and stale writes. Screenshots are written under `test-results`.
 
 Run `npm run bench:wallet` to exercise the independent native reference wallet and the Chromium payment on a synthetic history. See the [end-to-end test](#hosted-scan-and-payment). Set `RAYON_NUM_THREADS=1` for the single-thread native case.
 

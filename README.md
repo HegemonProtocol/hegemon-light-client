@@ -1,6 +1,6 @@
 # Hegemon Wallet
 
-A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet v0.12.0** and the **Hegemon wallet testnet**. Open the extension to create or restore a wallet, receive HGN, check an estimated balance, or prove and submit a payment. No local node, wallet helper or SSH tunnel is needed.
+A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet v0.12.0** and the **Hegemon wallet testnet**. Create or restore named wallets, switch between them, receive HGN, scan balances and prove payments locally. No local node, wallet helper or SSH tunnel is needed.
 
 **Experimental and unaudited.** Use a disposable wallet for testing. The [upstream release](https://github.com/Pauli-Group/Hegemon/releases/tag/v0.12.0) reports incomplete production qualification. Avoid significant funds.
 
@@ -21,18 +21,32 @@ Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** 
 
 [Watch the chalkboard animation](docs/scientist.webp) or [see the courier](docs/courier.webp). For an interactive demo, run `npm run preview` after building and open `test-results/Hegemon-Scientist.html`. Use **Next step** to simulate the payment stages. This offline page has no wallet forms and makes no network requests.
 
+## Switch or add a wallet
+
+Select the **wallet name** in the header, or **Switch or add wallet** on the unlock screen. The list shows only wallets on the current network. A checkmark marks the selected wallet.
+
+![Choosing a named wallet in Chromium](docs/wallet-switcher.png)
+
+- **Switch** by selecting another wallet and entering its passphrase. Switching locks the previous wallet in this tab and clears its balance, forms and scan consent. Pending payments stay with that wallet. Switching is unavailable during scans and payments.
+- **Create wallet** makes a new wallet with its own keys, address, passphrase and encrypted backup. **Restore backup** opens an original encrypted file under a name you choose. Save and verify a separate backup for every wallet.
+- **Rename** with the pencil beside a wallet. Names must be unique within a network. Spaces and capitalization alone do not distinguish names. Names are local labels, visible even when locked. Avoid sensitive information. Changing a name keeps the same keys and address.
+
+The extension remembers the last wallet selected on each network. Open tabs keep their own selection. Each wallet remembers its own scan server and starting block. Before sending, check the wallet name under **From** on the review screen.
+
+**Updating from v0.8.0** — Rebuild in the same directory and reload the existing extension in the same Chromium profile. Keep the extension installed and preserve its local data. Each existing wallet appears as **Wallet 1** on its network, with its original backup, scan settings and payment records. Rename it at any time.
+
 ## Choose a network
 
 Select **Mainnet** or **Testnet** in the top right to open **Network settings**. Mainnet is the initial default. Switching locks the current wallet and opens the selected network. New tabs remember the selection. Other open tabs keep their own network, and switching is disabled during scans and payments.
 
-**Use a separate testnet wallet.** Create it while the amber Testnet indicator is visible. Save and verify `hegemon-testnet-wallet.db`. The mainnet wallet, scan start, server preference and payment reservations stay separate. Both networks use the same address format. Never import a mainnet backup on testnet or assume a pasted address identifies the correct chain.
+**Use a separate testnet wallet.** Create it while the amber Testnet indicator is visible. Testnet backup filenames start with `hegemon-testnet-wallet-`. The mainnet wallet, scan start, server preference and payment reservations stay separate. Both networks use the same address format. Never import a mainnet backup on testnet or assume a pasted address identifies the correct chain.
 
 For test funds, send the operator your full **testnet receiving address** and requested amount. You can attach the file from **Save .txt**. Keep your backup and passphrase private. Test HGN has no monetary value. Once the payment is mined, select **Balance & send** and approve a scan. The [testnet scanner status](https://static.77.36.222.5.clients.your-server.de/wallet-sync/v1/thin) shows its current block. See [operator notes](ops/testnet/README.md).
 
 ## Receive and check funds
 
-1. Choose a long, unique passphrase. By default a new wallet asks the public RPC for the current block before revealing the address. Uncheck this option for offline creation. Restoring a backup always defaults to full history.
-2. Download the encrypted backup (`hegemon-wallet.db` on mainnet) and select it again to verify the file. Keep the file outside the project, with an offline copy. Store the passphrase separately. You need both to recover funds.
+1. Choose a name and a long, unique passphrase for this wallet. By default a new wallet asks the public RPC for the current block before revealing the address. Uncheck this option for offline creation. Restoring a backup always defaults to full history.
+2. Download the encrypted backup and select it again to verify the file. Backup filenames include a local wallet number and a filename-safe label when available, such as `hegemon-wallet-2-Savings.db`. The label is outside the encrypted file. Keep the file outside the project, with an offline copy. Store the passphrase separately. You need both to recover funds.
 3. Share only the complete 2,672-character `shca1` address. Use **Copy address** or **Save .txt**. Confirm the full address independently before receiving funds.
 4. Select **Balance & send**. Review the scan server, first block and disclosure before scanning. The mainnet default is the [dedicated Hegemon RPC](https://static.176.218.29.2.clients.your-server.de/) with the scanner at `/wallet-sync/v1/thin`. Use block 0 for full history. Setting the height too late can hide funds.
 

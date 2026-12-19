@@ -182,7 +182,13 @@ await exercise(async (page, context, service) => {
       Object.keys(localStorage),
     ];
   });
-  assert.deepEqual(saved, [["backup", "birthday", "verified"], true, Array.from(backup), [], []]);
+  assert.deepEqual(saved, [
+    ["backup", "birthday", "id", "name", "verified"],
+    true,
+    Array.from(backup),
+    [],
+    [],
+  ]);
   await page.clock.install();
   await submit(page, pass);
   await ready(page);
@@ -289,5 +295,239 @@ await exercise(async (page) => {
   await choose("testnet");
   await submit(page, pass);
   assert.equal(await ready(page), test);
+  await page.click("#wallet-picker");
+  await page.click("#add-wallet");
+  await page.fill("#wallet-name", "Test payments");
+  await page.uncheck("#birthday");
+  await submit(page, pass, pass);
+  await page.locator("#download").waitFor();
+  const testBackup = await download(page, "#download");
+  await select(page, "#check-file", testBackup);
+  const secondTest = await ready(page);
+  assert.notEqual(secondTest, test);
+  await choose("mainnet");
+  await page.click("#more-wallets");
+  await page.locator("#wallets[open]").waitFor();
+  assert.deepEqual(await page.locator(".choose bdi").allInnerTexts(), ["Wallet 1"]);
+  await page.click("#restore-wallet");
+  await select(page, "#file", testBackup);
+  await submit(page, pass);
+  await page.getByText(/backup belongs to your other network/).waitFor();
+  await choose("testnet");
+  await page.locator("#more-wallets").waitFor();
+  assert.equal(await page.innerText("#current-wallet"), "Test payments");
+  await submit(page, pass);
+  assert.equal(await ready(page), secondTest);
+  await page.click("#wallet-picker");
+  await page.locator("#wallets[open]").waitFor();
+  await page.screenshot({ path: output + "/testnet-wallet-switcher.png" });
   console.log("Network switching locks and isolates wallets, scanner consent and RPC preferences.");
 });
+
+// Start with the actual v0.8 shape. These journal sentinels only exercise
+// storage isolation. The real encrypted spending path is in thin-browser.mjs.
+await exercise(async (page, context) => {
+  await page.evaluate(async (backup) => {
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.open("hegemon-wallet", 1);
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("wallet", "readwrite");
+        const store = tx.objectStore("wallet");
+        store.add(
+          {
+            backup: new Uint8Array(backup),
+            verified: true,
+            birthday: { height: 29, hash: "0x" + "11".repeat(32) },
+            revision: 7,
+            thinRevision: 1,
+          },
+          "primary",
+        );
+        store.add({ revision: 7, bytes: new Uint8Array([42]) }, "working");
+        store.add({ revision: 1, ledger: "existing reservation" }, "thin");
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error);
+        db.close();
+      };
+    });
+    localStorage.setItem("thinRPC", "http://127.0.0.1:9911/");
+  }, Array.from(native));
+  const active = async (name) => {
+    await page.locator("#current-wallet", { hasText: name }).waitFor();
+    assert.equal(await page.innerText("#current-wallet"), name);
+  };
+  const pick = async (name) => {
+    await page.click("#wallet-picker");
+    await page.locator(".choose", { hasText: name }).click();
+    await page.locator("#wallets").waitFor({ state: "hidden" });
+    await active(name);
+    assert(await page.isVisible("#more-wallets"));
+    assert.equal(await page.inputValue("#address"), "");
+    assert.equal(await page.inputValue("#password"), "");
+    assert.equal(await page.inputValue("#scan-password"), "");
+    assert.equal(await page.isChecked("#thin-consent"), false);
+  };
+  await page.reload();
+  await active("Wallet 1");
+  await submit(page, pass);
+  const first = await ready(page);
+  await page.click("#wallet-picker");
+  await page.click(".rename");
+  await page.fill("#rename-input", "  Everyday  ");
+  await page.press("#rename-input", "Enter");
+  await active("Everyday");
+  await page.click("#close-wallets");
+  assert.equal(await ready(page), first);
+  assert.deepEqual(await download(page, "#export"), native);
+  await page.click("#account");
+  assert.equal(await page.inputValue("#thin-from"), "29");
+  assert.equal(await page.inputValue("#wallet-url"), "http://127.0.0.1:9911/");
+  await page.check("#thin-consent");
+  await page.fill("#scan-password", pass);
+  await page.click("#wallet-picker");
+  await page.click("#add-wallet");
+  assert.equal(await page.inputValue("#scan-password"), "");
+  assert.equal(await page.inputValue("#address"), "");
+  assert.equal(await page.inputValue("#wallet-name"), "Wallet 2");
+  await page.uncheck("#birthday");
+  const secondPass = "other disposable wallet";
+  await page.fill("#wallet-name", "  eVeRyDaY ");
+  await submit(page, secondPass, secondPass);
+  await page
+    .locator("#name-error")
+    .filter({ hasText: /already exists/ })
+    .waitFor();
+  await page.fill("#wallet-name", "   ");
+  await page.click("#submit");
+  await page
+    .locator("#name-error")
+    .filter({ hasText: /visible characters/ })
+    .waitFor();
+  await page.fill("#wallet-name", "Savings");
+  await submit(page, secondPass, secondPass);
+  await page.locator("#download").waitFor();
+  await active("Savings");
+  const saved = page.waitForEvent("download");
+  const secondBackup = await download(page, "#download");
+  assert.equal((await saved).suggestedFilename(), "hegemon-wallet-2-Savings.db");
+  assert(!secondBackup.equals(native));
+  await select(page, "#check-file", native);
+  await page.getByText(/does not match this wallet/).waitFor();
+  await page.click("#wallet-picker");
+  await page.locator("#wallets[open]").waitFor();
+  assert.equal(await page.locator(".choose small:visible").count(), 1);
+  await page.press("#close-wallets", "Escape");
+  await select(page, "#check-file", secondBackup);
+  const second = await ready(page);
+  assert.notEqual(first, second);
+  await page.click("#account");
+  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
+  assert.equal(await page.inputValue("#thin-from"), "0");
+  await page.check("#thin-consent");
+  await page.fill("#scan-password", secondPass);
+  await pick("Everyday");
+  await submit(page, secondPass);
+  await page.getByText(/Incorrect passphrase/).waitFor();
+  await submit(page, pass);
+  assert.equal(await ready(page), first);
+  await page.click("#wallet-picker");
+  await page.click("#restore-wallet");
+  await select(page, "#file", secondBackup);
+  await submit(page, secondPass);
+  await page.getByText(/already saved as/).waitFor();
+  await page.fill("#wallet-name", "Travel fund");
+  await select(page, "#file", backup);
+  await submit(page, pass);
+  assert.equal(await ready(page), original);
+  await active("Travel fund");
+  await pick("Everyday");
+  await page.setViewportSize({ width: 1280, height: 830 });
+  await page.click("#more-wallets");
+  await page.locator("#wallets[open]").waitFor();
+  assert.deepEqual(await page.locator(".choose bdi").allInnerTexts(), [
+    "Everyday",
+    "Savings",
+    "Travel fund",
+  ]);
+  assert.equal(await page.locator('.choose[aria-pressed="true"] bdi').innerText(), "Everyday");
+  await page.screenshot({ path: output + "/wallet-switcher.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: output + "/wallet-switcher-narrow.png" });
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.locator(".choose:focus bdi").innerText(), "Savings");
+  await active("Everyday");
+  await page.getByRole("button", { name: "Rename Savings" }).click();
+  await page.fill("#rename-input", "Travel    FUND");
+  await page.click("#save-name");
+  await page
+    .locator("#picker-error")
+    .filter({ hasText: /already exists/ })
+    .waitFor();
+  await page.fill("#rename-input", "Rainy day");
+  await page.click("#save-name");
+  await page.locator(".choose", { hasText: "Rainy day" }).click();
+  await active("Rainy day");
+  await page.reload();
+  await active("Rainy day");
+  await submit(page, secondPass);
+  assert.equal(await ready(page), second);
+  assert.deepEqual(await download(page, "#export"), secondBackup);
+
+  // A selection in a second tab cannot change the first tab's active wallet.
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.click("#more-wallets");
+  await other.locator(".choose", { hasText: "Everyday" }).click();
+  await other.locator("#current-wallet", { hasText: "Everyday" }).waitFor();
+  assert.equal(await ready(page), second);
+  await active("Rainy day");
+  await other.close();
+  await page.bringToFront();
+  await page.click("#wallet-picker");
+  await page.getByRole("button", { name: "Rename Rainy day" }).click();
+  const longName = "W".repeat(32);
+  await page.fill("#rename-input", longName);
+  await page.click("#save-name");
+  await active(longName);
+  await responsive(page);
+  assert(
+    await page.evaluate(
+      () =>
+        document.querySelector("#wallet-list").scrollWidth <=
+        document.querySelector("#wallet-list").clientWidth,
+    ),
+  );
+  await page.click("#close-wallets");
+  await responsive(page);
+  await page.click("#wallet-picker");
+  await page.click("#add-wallet");
+  await page.click("#cancel-add");
+  await active(longName);
+  assert.equal(await page.inputValue("#address"), "");
+  assert(await page.isVisible("#password"));
+
+  const result = await page.evaluate(async () => {
+    const { loadWallet, legacyCopy, thinCopy, listWallets } = await import("./wallet-store.js");
+    const first = await loadWallet("mainnet", 1);
+    const second = await loadWallet("mainnet", 2);
+    await thinCopy(second.backup, "mainnet", 2, 0, "second reservation");
+    const failures = await Promise.allSettled([
+      thinCopy(first.backup, "mainnet", 2),
+      thinCopy(second.backup, "mainnet", 2, 0, "stale"),
+      legacyCopy(second.backup, "mainnet", 1),
+    ]);
+    return [
+      (await listWallets("mainnet")).wallets.length,
+      (await thinCopy(first.backup, "mainnet", 1)).ledger,
+      (await thinCopy(second.backup, "mainnet", 2)).ledger,
+      (await legacyCopy(first.backup, "mainnet", 1)).bytes[0],
+      failures.every((f) => f.status === "rejected"),
+    ];
+  });
+  assert.deepEqual(result, [3, "existing reservation", "second reservation", 42, true]);
+});
+console.log(
+  "Named wallets, v0.8 storage, switch, rename, backups, consent and separate journals passed.",
+);

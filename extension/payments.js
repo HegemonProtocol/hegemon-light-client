@@ -22,7 +22,12 @@ export function hgn(value) {
 }
 
 export function initPayments({ wallet, feedback, resetTimer, receive, network }) {
-  const rpcKey = network === "testnet" ? "testnetRPC" : "thinRPC";
+  // Preserve the original wallet’s choice without sharing it with new wallets.
+  function rpcKey() {
+    const base = network === "testnet" ? "testnetRPC" : "thinRPC";
+    const id = wallet().walletId;
+    return id === 1 ? base : base + ":" + id;
+  }
   const rpc = defaultRPC(network);
   const currency = network === "testnet" ? "Test HGN" : "HGN";
   const journey = setupJourney();
@@ -115,6 +120,10 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
     controller = balance = payment = screen = undefined;
     disable(false);
     $("payments").hidden = true;
+    approved = undefined;
+    text("thin-server", "");
+    text("thin-pay-server", "");
+    $("setup").open = false;
     for (const id of ["scan-form", "compose", "review"]) $(id).reset();
     for (const id of [
       "available",
@@ -147,7 +156,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
   };
   function scan() {
     $("thin-from").value = String(balance?.fromHeight ?? wallet().birthday?.height ?? 0);
-    $("wallet-url").value = balance?.url || localStorage.getItem(rpcKey) || rpc;
+    $("wallet-url").value = balance?.url || localStorage.getItem(rpcKey()) || rpc;
     disclosure();
     change("scan-form");
   }
@@ -208,7 +217,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
     input.value = "";
     const current = (controller = new AbortController());
     const { signal } = current;
-    $("settings").disabled = true;
+    $("wallet-picker").disabled = $("settings").disabled = true;
     try {
       if (password.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
       const { url, permission } = endpoint(sending ? payment.url : $("wallet-url").value.trim());
@@ -241,7 +250,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
       signal.throwIfAborted();
       finishPayment();
       try {
-        localStorage.setItem(rpcKey, url);
+        localStorage.setItem(rpcKey(), url);
       } catch {
         // Remembering an endpoint is optional. A submission is still valid.
       }
@@ -259,7 +268,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
       }
       feedback(error.message || "Unable to complete wallet operation. Scan before retrying.", true);
     } finally {
-      $("settings").disabled = false;
+      $("wallet-picker").disabled = $("settings").disabled = false;
       password.fill(0);
       if (controller === current) {
         controller = undefined;

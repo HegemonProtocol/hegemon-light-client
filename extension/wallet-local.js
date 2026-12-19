@@ -5,6 +5,7 @@ import { instantiateWallet } from "./wallet-engine.js";
 // Never hand an action to the caller before the strict IDB commit completes.
 let engine,
   network,
+  walletId,
   backup,
   staged,
   busy,
@@ -13,7 +14,10 @@ async function handle(message) {
   if (!engine) {
     if (message.op !== "hello") throw Error();
     network = message.network;
+    walletId = message.walletId;
     delete message.network;
+    delete message.walletId;
+    if (!Number.isSafeInteger(walletId) || walletId < 1) throw Error();
     if (!["mainnet", "testnet"].includes(network)) throw Error();
     const name = network === "testnet" ? "testnet-engine.wasm" : "wallet-engine.wasm";
     const file = await fetch(new URL(name, import.meta.url));
@@ -24,10 +28,10 @@ async function handle(message) {
   if (message.op === "open") {
     if (backup) throw Error();
     backup = message.backup;
-    const saved = await thinCopy(backup, network);
+    const saved = await thinCopy(backup, network, walletId);
     revision = saved?.revision ?? 0;
     message.ledger = saved?.ledger ?? null;
-    previous = (await legacyCopy(backup, network))?.bytes;
+    previous = (await legacyCopy(backup, network, walletId))?.bytes;
     message.backup = btoa(String.fromCharCode(...backup));
   }
   let reply;
@@ -48,7 +52,7 @@ async function handle(message) {
   }
   if (message.op === "release" || message.op === "ack") {
     if (!reply.ok?.ledger) throw Error();
-    await thinCopy(backup, network, revision, reply.ok.ledger);
+    await thinCopy(backup, network, walletId, revision, reply.ok.ledger);
     revision++;
     delete reply.ok.ledger;
   }

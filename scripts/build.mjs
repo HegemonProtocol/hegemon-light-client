@@ -145,6 +145,7 @@ for (const name of [
   "wallet.html",
   "wallet.css",
   "wallet.js",
+  "wallet-picker.js",
   "wallet-worker.js",
   "wallet-store.js",
   "wallet-engine.js",

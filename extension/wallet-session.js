@@ -47,6 +47,7 @@ function channel(send, signal) {
 export async function transact({
   url,
   network = "mainnet",
+  walletId,
   backup,
   address,
   password,
@@ -85,7 +86,7 @@ export async function transact({
     progress("Checking the scan server and network…");
     const startup = setTimeout(() => local.stop(unavailable), 30000);
     const hello = await local
-      .call({ op: "hello", network, proving: Boolean(payment) })
+      .call({ op: "hello", network, walletId, proving: Boolean(payment) })
       .finally(() => clearTimeout(startup));
     if (hello.protocol !== 1) throw Error(unavailable);
     const { config, parameters, canSubmit } = await read("capabilities");

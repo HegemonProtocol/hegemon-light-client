@@ -22,7 +22,7 @@ const html = read("wallet.html")
     /<button\s+type="button"\s+class="network"[\s\S]*?<\/button>/,
     '<span class="network">Animation preview</span>',
   )
-  .replace(/<dialog[\s\S]*?<\/dialog>/, "")
+  .replace(/<dialog[\s\S]*?<\/dialog>/g, "")
   .replace(
     /<form id="access"[\s\S]*?<section id="journey"/,
     '<div id="payments"></div><section id="journey"',
