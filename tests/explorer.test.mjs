@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EXPLORER, explorerSource, explorerURL, scheduledAmounts } from "../extension/explorer.js";
-import { sync, replay } from "../extension/chain.js";
+import { EXPLORER, explorerSource, explorerURL, scheduledAmounts } from "../ops/lib/explorer.js";
+import { sync, replay } from "../ops/lib/chain.js";
 import { explorerReply, json, load } from "./node.mjs";
 
 const wasm = await load();

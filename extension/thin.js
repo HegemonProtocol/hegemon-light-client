@@ -1,15 +1,15 @@
 // Separate transport. The normal RPC client has no method for disclosing keys.
-import { endpoint, readJson } from "./rpc.js";
+import { endpoint, readJson, GENESIS } from "./rpc.js";
 
 export const THIN_PATH = "/wallet-sync/v1/thin";
 export const THIN_SCHEMA = "hegemon.smzl.thin.v1";
-export const GENESIS = "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3";
+export { GENESIS };
 
 export function thinDestination(input) {
   const { url } = endpoint(input);
   const parsed = new URL(url);
   if (parsed.pathname !== "/" || parsed.href !== parsed.origin + "/")
-    throw Error("Thin mode needs the root URL of a trusted wallet RPC.");
+    throw Error("Enter the root URL of a trusted wallet RPC.");
   return parsed.origin + THIN_PATH;
 }
 
@@ -69,8 +69,8 @@ export async function thinRequest(message, signal) {
     // Never relay a server-supplied string that could contain the scan key.
     throw Error(
       send
-        ? "Thin scan failed. Check the server and try again."
-        : "No compatible thin scanner at this RPC tip. No key was sent. Choose another server or scan locally.",
+        ? "Scan failed. Check the server and try again."
+        : "No compatible thin scanner at this RPC tip. No key was sent. Choose another server or try again.",
     );
   }
 }

@@ -1,13 +1,11 @@
-import { openStore } from "./store.js";
-import { GENESIS } from "./thin.js";
-import { openPage } from "./tabs.js";
+import { PUBLIC_RPC, backgroundRequest } from "./background-rpc.js";
 import { initPayments } from "./payments.js";
 import { FILE_SIZE, loadWallet, saveWallet, confirmBackup, sameFile } from "./wallet-store.js";
 
 const $ = (id) => document.getElementById(id);
 const TIMEOUT = 5 * 60 * 1000;
 const fileHint =
-  "Choose an original .db backup from this light client. Use the native wallet for a database with history.";
+  "Choose an original .db backup from this wallet. Use the native wallet for a database with history.";
 const wasmError = "Wallet unavailable. Rebuild the extension and reload it with wallet.wasm included.";
 const screens = {
   create: [
@@ -17,7 +15,7 @@ const screens = {
   ],
   restore: [
     "Restore from backup",
-    "Choose the original encrypted .db file you saved with this light client.",
+    "Choose the original encrypted .db file you saved with this wallet.",
     "Restore wallet",
   ],
   unlock: ["Unlock wallet", "Enter your passphrase to open the wallet on this device.", "Unlock wallet"],
@@ -42,7 +40,6 @@ const payments = initPayments({
   wallet: () => ({ backup: record.backup, address, birthday: record.birthday }),
   feedback,
   resetTimer,
-  download,
   receive: () => show("receive"),
 });
 function feedback(message = "", error = false) {
@@ -62,7 +59,8 @@ function show(next) {
   $("access").hidden = !submit;
   $("import").hidden = screen !== "restore";
   $("file").required = screen === "restore";
-  for (const id of ["repeat", "warning", "length"]) $(id).hidden = screen !== "create";
+  for (const id of ["repeat", "warning", "length", "birthday-choice"])
+    $(id).hidden = screen !== "create";
   $("confirmation").required = screen === "create";
   $("submit").textContent = submit || "";
   $("switch").textContent = screen === "create" ? "Restore from backup" : "Create a new wallet";
@@ -111,17 +109,12 @@ window.addEventListener("pagehide", () => {
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
-$("overview").onclick = () => {
-  if (unlocked()) lock();
-  $("access").reset();
-  openPage("index.html");
-};
 $("lock").onclick = lock;
 $("switch").onclick = () => show(screen === "create" ? "restore" : "create");
 
 function setBusy(value) {
   busy = value;
-  $("overview").disabled = value;
+
   for (const field of document.querySelectorAll(".content button, .content input"))
     field.disabled = value;
   $("access").setAttribute("aria-busy", String(value));
@@ -192,18 +185,18 @@ $("access").onsubmit = async (event) => {
       return feedback(errors[result.error] || wasmError, true);
     }
     if (create || restoring) {
-      // Capture before revealing the new address. Never date a restored
-      // wallet from the restore operation or contact a node during setup.
+      // Date only a newly generated address, before it can receive funds.
+      // This opt-out lookup contains public network metadata only.
       let birthday = null;
-      if (create && !restoring) {
-        let headers;
+      if (create && $("birthday").checked) {
         try {
-          headers = await openStore(GENESIS);
-          birthday = await headers.lastHeader();
+          const { height, hash } = await backgroundRequest(
+            { op: "tip", url: PUBLIC_RPC },
+            AbortSignal.timeout(4000),
+          );
+          birthday = { height, hash };
         } catch {
-          // Missing or unreadable history only costs scan time.
-        } finally {
-          headers?.close();
+          // Offline or misconfigured nodes only cost scan time.
         }
       }
       await saveWallet(result.backup, restoring, birthday);

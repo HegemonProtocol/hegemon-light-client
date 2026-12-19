@@ -10,6 +10,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { json, load, replayRpc } from "./node.mjs";
 import { follower, indexProcess, thinHandler } from "../ops/public-rpc/thin.mjs";
+import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { THIN_PATH, GENESIS } from "../extension/thin.js";
 
 const pass = "disposable test passphrase";
@@ -172,10 +173,9 @@ try {
   await page.fill("#password", pass);
   await page.click("#submit");
   await page.click("#account");
-  assert(await page.isChecked("#enhanced"));
-  await page.check("#thin");
+  assert.equal(await page.locator("#scan-modes, #enhanced, #standard, #thin, #overview").count(), 0);
   assert.equal(await page.inputValue("#thin-from"), "0");
-  assert.equal(await page.inputValue("#wallet-url"), "");
+  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
   await page.fill("#wallet-url", url);
   await page.check("#thin-consent");
   await page.fill("#wallet-url", url + "other");
@@ -209,8 +209,8 @@ try {
     await page.check("#thin-consent");
     await page.click("#scan");
     await result();
-    assert.match(await page.textContent("#balance-label"), /Thin/);
-    assert(await page.isHidden("#save-journal"));
+    assert.match(await page.textContent("#balance-label"), /Estimated/);
+    assert.equal(await page.locator("#save-journal, #verify-balance").count(), 0);
   }
   const start = performance.now();
   await scan();
@@ -248,22 +248,68 @@ try {
     await scan();
     assert.equal(await page.innerText("#available"), "4.00000000");
     assert(!(await page.isDisabled("#send")));
-    if (process.env.SCAN_ONLY) {
-      console.log("Scan-only run complete.");
-    } else {
+    const review = async () => {
       await page.click("#send");
       await page.fill("#destination", recipient);
       await page.fill("#amount", "1");
       await page.fill("#fee", "0.00005");
       await page.click("#compose button");
+    };
+    // Refusing an incorrect passphrase must unwind the busy UI and the
+    // navigation warning before disclosing a key or reserving any inputs.
+    await review();
+    const beforeError = scans;
+    await page.fill("#pay-password", pass + "!");
+    await page.check("#thin-pay-consent");
+    await page.click("#confirm-send");
+    await page.locator("#feedback.error").waitFor();
+    assert.match(await page.innerText("#feedback"), /passphrase/);
+    assert.equal(scans, beforeError);
+    assert(!payment);
+    assert(await page.isHidden("#journey"));
+    assert(await page.isEnabled("#lock"));
+    assert(
+      await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))),
+    );
+    await scan();
+    assert.equal(await page.innerText("#available"), "4.00000000");
+    console.log("Failed payment cleared the animation and released the UI without sharing a key.");
+    if (process.env.SCAN_ONLY) {
+      console.log("Scan-only run complete.");
+    } else {
+      await review();
       await page.fill("#pay-password", pass);
       const before = scans;
       await page.click("#confirm-send");
       assert.equal(scans, before);
       await page.check("#thin-pay-consent");
+      await page.evaluate(() => {
+        window.paymentStages = [];
+        const status = document.getElementById("stage-title");
+        new MutationObserver(() => window.paymentStages.push(status.textContent)).observe(status, {
+          childList: true,
+        });
+      });
       const began = performance.now();
       await page.click("#confirm-send");
+      await page.locator('#steps li:nth-child(2)[aria-current="step"]').waitFor();
+      assert(await page.isVisible("#journey"));
+      assert(await page.isDisabled("#lock"));
+      assert(await page.isHidden("#confirm-send"));
+      await page.click("#wave");
+      await page.waitForSelector("#scene.waving");
+      await page.waitForFunction(() => document.getElementById("elapsed").textContent !== "00:00");
+      await page.screenshot({ path: "test-results/payment.png", fullPage: true });
+      console.log("Local proving underway. The clock and wave button are responsive.");
       await result();
+      assert.deepEqual(await page.evaluate(() => window.paymentStages), [
+        "Checking your balance",
+        "Building your proof",
+        "Checking the reference",
+        "Submitting your payment",
+      ]);
+      assert(await page.isHidden("#journey"));
+      assert(!(await page.isDisabled("#lock")));
       assert(payment && (await page.innerText("#sent")).endsWith(payment));
       console.log(
         "Locally proved, independently verified and accepted on loopback in",
@@ -275,7 +321,7 @@ try {
       await page.fill("#password", pass);
       await page.click("#submit");
       await page.click("#account");
-      await page.check("#thin");
+      assert.equal(await page.inputValue("#wallet-url"), url);
       await scan();
       assert(await page.isDisabled("#send"));
       assert.equal(await page.innerText("#reserved"), "4.00000000");
@@ -301,23 +347,6 @@ try {
       return !(await loadWallet()).revision;
     }),
   );
-  if (!capture && !process.env.SCAN_ONLY) {
-    // Keep the real local scanner at genesis. It must not silently forget
-    // the earlier Thin payment or send the decryption key on mode switch.
-    const count = scans;
-    await index.reset();
-    await page.click("#verify-balance");
-    assert(await page.isChecked("#enhanced"));
-    assert.notEqual(await page.inputValue("#wallet-url"), url);
-    await page.fill("#wallet-url", url);
-    await page.fill("#scan-password", pass);
-    await page.click("#scan");
-    await result();
-    assert.match(await page.textContent("#feedback"), /another mode is unresolved/);
-    assert.equal(scans, count);
-    assert(await page.isDisabled("#send"));
-    console.log("Enhanced respected the Thin reservation without disclosing a key.");
-  }
 } finally {
   await context?.close();
   server?.close();

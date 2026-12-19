@@ -1,3 +1,4 @@
+import { identify, hashAt } from "../../extension/rpc.js";
 import { chunk, hash32 } from "./rpc.js";
 
 // Same order as consensus::fork_choice. Work is fixed-width, big-endian hex.
@@ -5,43 +6,6 @@ export function prefers(candidate, current) {
   if (candidate.work !== current.work) return candidate.work > current.work;
   if (candidate.height !== current.height) return candidate.height > current.height;
   return candidate.hash < current.hash;
-}
-
-async function identify(batch, network) {
-  const g = network.tip;
-  const [genesis, header, latest] = await batch(
-    ["chain_getBlockHash", 0],
-    ["chain_getHeader", g.hash],
-    ["hegemon_latestBlock"],
-  );
-  if (
-    genesis !== g.hash ||
-    header?.chainId !== network.chainId ||
-    header.rulesHash !== network.rulesHash ||
-    header.number !== "0x0" ||
-    header.powBits !== g.powBits ||
-    header.cumulativeWork !== g.work
-  ) {
-    throw new Error("Wrong network. Expected the pinned Hegemon v0.12.0 genesis.");
-  }
-  if (
-    !Number.isSafeInteger(latest?.height) ||
-    latest.height < 0 ||
-    latest.height > 0xffffffff ||
-    typeof latest.state_root !== "string" ||
-    !/^0x[0-9a-f]{96}$/.test(latest.state_root) ||
-    !Number.isSafeInteger(latest.timestamp) ||
-    (latest.height === 0 && (latest.hash !== g.hash || latest.timestamp !== g.timestampMs))
-  ) {
-    throw new Error("Inconsistent tip metadata");
-  }
-  hash32(latest.hash);
-  return latest;
-}
-
-async function hashAt(batch, height) {
-  const [hash] = await batch(["chain_getBlockHash", height]);
-  return hash32(hash);
 }
 
 // A dishonest answer can waste a request but cannot establish a checkpoint.

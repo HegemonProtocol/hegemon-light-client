@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { atoms, hgn } from "../extension/payments.js";
 import { transact } from "../extension/wallet-session.js";
-import { walletClient, rpcClient, spendEnvelope } from "../extension/rpc.js";
+import { walletClient, rpcClient, spendEnvelope } from "../ops/lib/rpc.js";
 import { gateway } from "../ops/public-rpc/gateway.mjs";
 import { backgroundRequest } from "../extension/background-rpc.js";
 import { serve, json } from "./node.mjs";
@@ -20,7 +20,7 @@ const request = {
 };
 const id = "0x" + "ba".repeat(48);
 
-test("view-only scans cannot initiate payments or import a journal", async () => {
+test("retired client options never authorize sharing a scan key", async () => {
   for (const options of [
     { mode: "standard", payment: {} },
     { mode: "standard", journal: {} },
@@ -28,7 +28,7 @@ test("view-only scans cannot initiate payments or import a journal", async () =>
     { mode: "unknown" },
   ]) {
     const password = Uint8Array.of(1, 2, 3);
-    await assert.rejects(transact({ ...options, password }), /Use Enhanced/);
+    await assert.rejects(transact({ ...options, password }), /Confirm/);
     assert.deepEqual(password, new Uint8Array(3));
   }
 });
@@ -63,9 +63,9 @@ test("background transport resumes throttled reads and never retries a submissio
   t.after(() => {
     delete globalThis.chrome;
   });
-  const pending = backgroundRequest({ op: "read" });
+  const pending = backgroundRequest({ op: "tip" });
   await Promise.resolve();
-  assert.deepEqual(calls, ["read"]);
+  assert.deepEqual(calls, ["tip"]);
   t.mock.timers.tick(61000);
   assert.equal(await pending, "result");
   await assert.rejects(backgroundRequest({ op: "submit" }), /limit/);
@@ -75,8 +75,8 @@ test("background transport resumes throttled reads and never retries a submissio
   stop.abort();
   await assert.rejects(cancelled, { name: "AbortError" });
   t.mock.timers.tick(180000);
-  assert.deepEqual(calls, ["read", "read", "submit", "capabilities"]);
-  const unavailable = assert.rejects(backgroundRequest({ op: "read" }), /limit/);
+  assert.deepEqual(calls, ["tip", "tip", "submit", "capabilities"]);
+  const unavailable = assert.rejects(backgroundRequest({ op: "tip" }), /limit/);
   for (const delay of [2000, 61000, 61000]) {
     await new Promise((resolve) => setImmediate(resolve));
     t.mock.timers.tick(delay);
@@ -159,5 +159,7 @@ test("public wallet gateway limits reads and forwards only standalone v0.12 paym
   catalog.methods = ["chain_getBlockActionsChunk"];
   assert.equal((await client.capabilities()).canSubmit, false);
   catalog.methods = [];
-  await assert.rejects(client.capabilities(), /encrypted block data/);
+  assert.equal((await client.capabilities()).canSubmit, false);
+  catalog.methods = ["hegemon_submitAction"];
+  assert.equal((await client.capabilities()).canSubmit, true);
 });

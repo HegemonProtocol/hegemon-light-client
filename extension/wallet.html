@@ -7,9 +7,8 @@
       content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; form-action 'none'; base-uri 'none'"
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Wallet · Hegemon Light Client</title>
+    <title>Hegemon Wallet</title>
     <link rel="icon" href="icon32.png" />
-    <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="wallet.css" />
     <script type="module" src="wallet.js"></script>
   </head>
@@ -26,88 +25,39 @@
     <header>
       <div class="wrap nav">
         <div class="brand">
-          <img src="mark.svg" alt="" width="38" height="38" />HEGEMON<span>Light Client</span>
+          <img src="mark.svg" alt="" width="38" height="38" />HEGEMON<span>Wallet</span>
         </div>
         <div class="tools">
-          <span class="network">SMZL · v0.12.0</span>
-          <button id="overview">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>Chain
-            overview
+          <span class="network">SMZL Mainnet</span>
+          <button id="lock" hidden>
+            <svg aria-hidden="true"><use href="#lockIcon" /></svg>Lock wallet
           </button>
         </div>
       </div>
     </header>
     <main class="wrap">
-      <div class="heading">
-        <h1>Wallet</h1>
-        <button id="lock" hidden>
-          <svg aria-hidden="true"><use href="#lockIcon" /></svg>Lock wallet
-        </button>
-      </div>
-      <div class="panel wallet-panel">
-        <aside>
-          <svg class="art" viewBox="0 0 320 208" aria-hidden="true">
-            <defs>
-              <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
-                <stop stop-color="#0b4163" />
-                <stop offset="1" stop-color="#0baeca" stop-opacity=".42" />
-              </linearGradient>
-              <linearGradient id="rim" x2="0" y2="1">
-                <stop stop-color="#a8fbff" />
-                <stop offset="1" stop-color="#16c9f2" />
-              </linearGradient>
-            </defs>
-            <g stroke="#2385a8" stroke-width="1">
-              <path
-                d="M-10 92 160 181 330 92M-10 135 160 46 330 135M-10 65 160 154 330 65M-10 163 160 74 330 163"
-                opacity=".42"
-              />
-              <path d="m66 144 94-49 94 49-94 49z" fill="#0c3250" />
-              <path d="m66 133 94-49 94 49v11l-94 49-94-49zM160 182v11" fill="url(#glass)" />
-              <path d="m66 133 94-49 94 49-94 49z" fill="#0e4564" stroke="#25c2dc" />
-              <path d="m98 133 62-32 62 32-62 32z" stroke="#27b6ce" stroke-dasharray="4 5" />
-              <path d="M23 83h34l52 27M292 74h-26l-45 24M252 163h47" />
-              <g fill="#74f2ff" stroke="#045571" stroke-width="5">
-                <circle cx="23" cy="83" r="5" />
-                <circle cx="292" cy="74" r="5" />
-                <circle cx="299" cy="163" r="5" />
-              </g>
-            </g>
-            <path
-              d="M108 48 160 24l52 24v33q0 44-52 70-52-26-52-70z"
-              fill="#0c3655"
-              stroke="#16c2de"
-              transform="translate(-7 4)"
-            />
-            <path
-              d="M108 48 160 24l52 24v33q0 44-52 70-52-26-52-70z"
-              fill="url(#glass)"
-              stroke="url(#rim)"
-              stroke-width="2"
-            />
-            <path
-              d="M118 55 160 35l42 20v25q0 39-42 60-42-21-42-60z"
-              stroke="#7fefef"
-              opacity=".65"
-              stroke-width="1"
-            />
-            <g stroke="#c6fcff" stroke-width="4">
-              <rect x="140" y="76" width="40" height="31" rx="5" fill="#084667" />
-              <path d="M148 76v-7a12 12 0 0 1 24 0v7m-12 13v6" />
-            </g>
-          </svg>
-          <div class="policy">
-            <div class="eyebrow">Hegemon · SMZL</div>
-            <h2>Shielded wallet</h2>
-            <p>Keys are generated and encrypted on this device. Wallet setup works offline.</p>
-            <p>
-              Your spending key, passphrase and payment proofs stay under your control. Thin mode shares
-              your address decryption key with a server you choose.
-            </p>
+      <div class="wallet-panel">
+        <aside id="scene" aria-label="Space courier">
+          <!-- courier.svg -->
+          <div class="scene-tools">
+            <button id="wave" type="button">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  d="M3 9a10 10 0 0 1 5-6m7 0a10 10 0 0 1 6 6M7 14 5 9Q5 7 7 8l2 4-1-6q1-2 2 0l2 5V5q1-2 2 0l1 6 1-4q2-1 2 1v6l2-1q2 0 1 2l-5 6H9q-4-2-5-7 0-2 3 0Z"
+                />
+              </svg>
+              Wave hello
+            </button>
+            <button type="button" id="motion" aria-label="Pause animation">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path class="pause" d="M9 6v12M15 6v12" />
+                <path class="play" d="m8 6 10 6-10 6Z" />
+              </svg>
+            </button>
           </div>
         </aside>
         <div class="content">
-          <h2 id="title" tabindex="-1">Opening wallet…</h2>
+          <h1 id="title" tabindex="-1">Opening wallet…</h1>
           <p id="lead"></p>
           <form id="access" autocomplete="off" hidden>
             <div id="import" hidden>
@@ -124,6 +74,10 @@
               Keep your passphrase separate from your backup. If you lose either one, you could lose
               access to your funds.
             </p>
+            <label class="check" id="birthday-choice"
+              ><input type="checkbox" id="birthday" checked />Use the public RPC to save the current
+              block for faster scans. Uncheck to create offline.</label
+            >
             <button id="submit" class="primary"></button>
             <button type="button" id="switch"></button>
           </form>
@@ -163,81 +117,25 @@
           </section>
           <section id="payments" hidden>
             <form id="scan-form" autocomplete="off">
-              <fieldset id="scan-modes">
-                <legend>Verification</legend>
-                <label>
-                  <input type="radio" name="mode" id="enhanced" value="enhanced" checked />
-                  <span
-                    ><strong>Enhanced</strong>Checks every PrivateSpend proof locally. Private scanning
-                    and local payments.</span
-                  >
-                </label>
-                <label>
-                  <input type="radio" name="mode" id="standard" value="standard" />
-                  <span
-                    ><strong>Standard · View only</strong>Relies on full nodes to validate PrivateSpend
-                    proofs. Keeps a separate balance cache.</span
-                  >
-                </label>
-                <label>
-                  <input type="radio" name="mode" id="thin" value="thin" />
-                  <span
-                    ><strong>Thin · Trusted server</strong>Share a decryption key to find notes. Check
-                    spends and prove your payments locally.</span
-                  >
-                </label>
-              </fieldset>
-              <label for="wallet-url">Wallet RPC</label>
+              <label for="wallet-url"
+                >Scan server <button type="button" id="wallet-public">Use default</button></label
+              >
               <input id="wallet-url" type="url" placeholder="HTTPS or local RPC endpoint" required />
-              <p id="connection">
-                Use the public Hegemon v0.12 node or enter a custom RPC. Sending requires public
-                submission.
-                <button type="button" id="wallet-public">Use public RPC</button>
-              </p>
-              <div class="thin-notice" id="thin-warning" hidden>
-                <strong>Share your primary address decryption key</strong>
+              <label for="thin-from">First block to scan</label>
+              <input type="number" min="0" max="4294967295" step="1" id="thin-from" value="0" required />
+              <p>Use 0 for full history. Starting too late can hide funds.</p>
+              <div class="thin-notice">
+                <strong>Share your address decryption key</strong>
                 <code id="thin-server"></code>
                 <p>
-                  This server can read and link past and future incoming notes and change, even after you
-                  switch modes. It can hide notes or report a false balance. Your spending key stays
-                  here.
+                  This server sees your start block and can read and link past and future incoming notes
+                  and change. It can hide notes or spends. Your spending key stays on this device.
                 </p>
-                <p>
-                  Enter the root URL of a trusted RPC with a Thin scanner. This experimental mode covers
-                  ordinary HGN at your primary address only. It excludes solo mining addresses.
-                </p>
-                <strong>First block to scan</strong>
-                <input
-                  type="number"
-                  min="0"
-                  max="4294967295"
-                  step="1"
-                  id="thin-from"
-                  aria-label="First block to scan"
-                  value="0"
-                />
-                <p>
-                  Use 0 for full history. The server sees this height. Starting too late can hide funds.
-                  New wallets use the last saved header when available.
-                </p>
-                <label
-                  ><input type="checkbox" id="thin-consent" />I agree to share this decryption key for
-                  this scan.</label
+                <label class="check"
+                  ><input type="checkbox" id="thin-consent" required />I agree to share my decryption key
+                  for this scan.</label
                 >
               </div>
-              <details id="previous" hidden>
-                <summary>Move an existing payment history</summary>
-                <p>
-                  If you have pending payments, select the latest encrypted working .db for this backup
-                  before scanning. Close the old wallet first. This is a one-time import.
-                </p>
-                <label for="journal">Encrypted working copy</label>
-                <input type="file" id="journal" accept=".db" />
-                <label id="legacy" hidden>
-                  <input type="checkbox" id="settled" /> I have no outstanding payments in the old
-                  wallet.
-                </label>
-              </details>
               <label for="scan-password">Wallet passphrase</label>
               <input id="scan-password" type="password" autocomplete="off" required />
               <button class="primary" id="scan">Scan balance</button>
@@ -255,9 +153,7 @@
               <p id="attempts"></p>
               <p id="sent" role="status"></p>
               <button class="primary" id="send">Send HGN</button>
-              <button class="primary" id="verify-balance" hidden>Switch to Enhanced</button>
               <button id="again">Rescan</button>
-              <button id="save-journal">Download encrypted working copy</button>
             </div>
             <form id="compose" hidden autocomplete="off">
               <label for="destination">Recipient <span>Full shca1 address</span></label>
@@ -293,14 +189,14 @@
               </dl>
               <p class="warning">
                 Check the full address. Sending is irreversible. The network fee is public. Local proving
-                may take several minutes. Keep this tab open.
+                usually takes about five minutes. Keep this tab open.
               </p>
-              <div class="thin-notice" id="thin-review" hidden>
+              <div class="thin-notice">
                 <strong>Refresh the server-reported balance</strong>
                 <code id="thin-pay-server"></code>
-                <label
-                  ><input type="checkbox" id="thin-pay-consent" />Share my decryption key again with this
-                  server before proving locally.</label
+                <label class="check"
+                  ><input type="checkbox" id="thin-pay-consent" required />Share my decryption key again
+                  with this server before proving locally.</label
                 >
               </div>
               <label for="pay-password">Confirm with your wallet passphrase</label>
@@ -311,16 +207,39 @@
             <details id="setup">
               <summary>Privacy and storage</summary>
               <p>
-                Enhanced stores scan progress and pending payments in an encrypted working copy. Standard
-                keeps a separate encrypted balance cache. Thin uses a separate encrypted payment log in
-                this profile. Backups and exported working copies omit Thin reservations. Wait for
-                confirmation before moving wallets. Use one wallet at a time.
+                Use only a trusted Hegemon scanner. It sees your IP address and can retain your
+                decryption key. This wallet scans ordinary HGN at your primary address only.
               </p>
               <p>
-                The explorer and header proofs alone cannot scan notes. Your RPC sees your IP, requested
-                blocks and submissions. This experimental wallet has not been audited.
+                Pending payments are encrypted in this profile. Your backup does not include them. Wait
+                for confirmation before moving wallets and use only one copy at a time. This wallet is
+                experimental and unaudited.
               </p>
             </details>
+          </section>
+          <section id="journey" hidden>
+            <div class="eyebrow" id="stage-count"></div>
+            <div role="status" aria-live="polite" aria-atomic="true">
+              <h1 id="stage-title" tabindex="-1"></h1>
+              <p id="stage-info"></p>
+            </div>
+            <div class="time-row">
+              <div>
+                <div class="eyebrow">Elapsed time</div>
+                <div id="elapsed" role="timer">00:00</div>
+              </div>
+              <div id="workers"></div>
+            </div>
+            <ol id="steps" aria-label="Payment progress">
+              <li>Refresh balance</li>
+              <li>Build and verify proof</li>
+              <li>Check payment reference</li>
+              <li>Submit to the network</li>
+            </ol>
+            <p id="keep-open">
+              <svg aria-hidden="true"><use href="#lockIcon" /></svg>Keep this tab open. You can use other
+              tabs.
+            </p>
           </section>
           <p id="feedback" role="status" aria-live="polite"></p>
         </div>

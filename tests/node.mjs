@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { openVerifier } from "../extension/verifier.js";
+import { openVerifier } from "../ops/lib/verifier.js";
 
 export const json = (file) => JSON.parse(readFileSync("tests/fixtures/" + file + ".json"));
 export const load = (vectors = false) =>
-  openVerifier(readFileSync((vectors ? "target/vectors" : "dist/chromium") + "/verifier.wasm"));
+  openVerifier(readFileSync((vectors ? "target/vectors" : "dist/scanner") + "/verifier.wasm"));
 
 // Keep the captured release headers intact. Advertise just those two blocks
 // so the tests can reproduce an entire public sync with no network access.

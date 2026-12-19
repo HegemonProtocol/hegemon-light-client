@@ -28,26 +28,3 @@ export async function downloadProof(signal) {
     pos += value.byteLength;
   }
 }
-
-// A separate, disposable Wasm instance keeps malformed proof failures and
-// CPU cost away from the dashboard and its header verifier.
-export async function verifyProof(proof, signal) {
-  if (!(proof instanceof Uint8Array) || proof.length > LIMIT) throw new Error("Invalid proof file");
-  const timeout = AbortSignal.timeout(15000);
-  const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  stop.throwIfAborted();
-  const worker = new Worker(new URL("./proof-worker.js", import.meta.url), { type: "module" });
-  let abort;
-  try {
-    return await new Promise((resolve, reject) => {
-      abort = () => reject(stop.reason);
-      stop.addEventListener("abort", abort, { once: true });
-      worker.onerror = () => reject(new Error("Could not start the local proof verifier"));
-      worker.onmessage = ({ data }) => (data.tip ? resolve(data.tip) : reject(new Error(data.error)));
-      worker.postMessage({ proof, now: Date.now() });
-    });
-  } finally {
-    stop.removeEventListener("abort", abort);
-    worker.terminate();
-  }
-}

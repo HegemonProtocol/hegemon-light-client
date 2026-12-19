@@ -6,9 +6,9 @@ import { open, lstat } from "node:fs/promises";
 import { constants } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openVerifier } from "../extension/verifier.js";
-import { CHECKPOINT_URL } from "../extension/proofs.js";
-import { explorerSource } from "../extension/explorer.js";
+import { openVerifier } from "../ops/lib/verifier.js";
+import { CHECKPOINT_URL } from "../ops/lib/proofs.js";
+import { explorerSource } from "../ops/lib/explorer.js";
 import { readJson } from "../extension/rpc.js";
 
 const sha = (data) => createHash("sha256").update(data).digest("hex");
@@ -73,7 +73,7 @@ export async function bundle(store, database) {
   prefix.writeUInt32LE(receipt.length, 8);
   const data = Buffer.concat([prefix, receipt, state, header]);
   const wasm = await read(
-    fileURLToPath(new URL("../dist/chromium/verifier.wasm", import.meta.url)),
+    fileURLToPath(new URL("../dist/scanner/verifier.wasm", import.meta.url)),
     8 * 1024 * 1024,
   );
   const verifier = await openVerifier(wasm);

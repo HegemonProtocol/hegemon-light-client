@@ -15,7 +15,8 @@ import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
-import { openVerifier } from "../extension/verifier.js";
+import { SMZL } from "../extension/rpc.js";
+import { openVerifier } from "../ops/lib/verifier.js";
 import { browserWallet } from "./browser-wallet.mjs";
 
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
@@ -73,12 +74,11 @@ const meta = JSON.parse(
 );
 const wasm = readFileSync(join(meta.target_directory, target, "release", "hegemon_light_client.wasm"));
 const wallet = readFileSync(join(meta.target_directory, target, "release", "hegemon_wallet_wasm.wasm"));
-const engine = browserWallet(meta, env, flags);
+
 assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(wallet)), []);
 for (const path of [process.cwd(), cargoHome, sysroot]) {
   assert.ok(!wasm.includes(path + "/"), "The verifier contains a local build path");
   assert.ok(!wallet.includes(path + "/"), "The wallet contains a local build path");
-  assert.ok(!engine.wasm.includes(path + "/"), "The wallet engine contains a local build path");
 }
 const { network } = await openVerifier(wasm);
 assert.equal(
@@ -88,9 +88,19 @@ assert.equal(
     : "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3",
 );
 
-// Package only the extension, the two Latin font subsets and the local Wasm modules.
+// Server tooling and test vectors are never copied into the extension.
+const scanner = vectors ? "target/vectors" : "dist/scanner";
+mkdirSync(scanner, { recursive: true });
+writeFileSync(join(scanner, "verifier.wasm"), wasm);
+if (vectors) process.exit(0);
+for (const key of ["chainId", "rulesHash"]) assert.equal(SMZL[key], network[key]);
+for (const key of Object.keys(SMZL.tip)) assert.equal(SMZL.tip[key], network.tip[key]);
+const engine = browserWallet(meta, env, flags);
+for (const path of [process.cwd(), cargoHome, sysroot])
+  assert.ok(!engine.wasm.includes(path + "/"), "The wallet engine contains a local build path");
+
 // Cargo crates can share license text. Collect each unique notice once.
-const files = { "verifier.wasm": wasm, "wallet.wasm": wallet, "wallet-engine.wasm": engine.wasm };
+const files = { "wallet.wasm": wallet, "wallet-engine.wasm": engine.wasm };
 const notices = new Map();
 const dependencies = new Map([...meta.packages, ...engine.packages].map((pkg) => [pkg.id, pkg]));
 for (const pkg of dependencies.values()) {
@@ -127,25 +137,15 @@ for (const name of [
   "wallet.js",
   "wallet-worker.js",
   "wallet-store.js",
-  "wallet-network.js",
-  "wallet-ranges.js",
   "wallet-engine.js",
   "wallet-local.js",
   "wallet-thread.js",
   "wallet-session.js",
   "thin.js",
   "payments.js",
-  "index.html",
-  "style.css",
-  "app.js",
   "rpc.js",
-  "explorer.js",
-  "proofs.js",
-  "proof-worker.js",
-  "verifier.js",
-  "chain.js",
-  "store.js",
-  "ledger.svg",
+  "journey.js",
+  "check.svg",
   "mark.svg",
   "icon16.png",
   "icon32.png",
@@ -153,13 +153,10 @@ for (const name of [
   "icon128.png",
 ])
   files[name] = readFileSync(join("extension", name));
-if (vectors) {
-  files["index.html"] = files["index.html"].toString().replace("SMZL · v0.12.0", "TEST VECTORS ONLY");
-  const manifest = JSON.parse(files["manifest.json"]);
-  manifest.name = "TEST ONLY · Hegemon CPU vectors";
-  files["manifest.json"] = JSON.stringify(manifest);
-}
-const out = vectors ? "target/vectors" : "dist/chromium";
+files["wallet.html"] = files["wallet.html"]
+  .toString()
+  .replace("<!-- courier.svg -->", readFileSync("extension/courier.svg", "utf8"));
+const out = "dist/chromium";
 const dir = dirname(out);
 mkdirSync(dir, { recursive: true });
 const tmp = mkdtempSync(join(dir, ".build-"));
@@ -169,7 +166,7 @@ for (const [name, bytes] of Object.entries(files)) {
 }
 if (existsSync(out)) rmSync(out, { recursive: true });
 renameSync(tmp, out);
-if (!vectors) {
+{
   const file = "hegemon-light-client.zip";
   const data = zipSync(files, { level: 9, mtime: new Date(2025, 0, 1) });
   const digest = createHash("sha256").update(data).digest("hex");

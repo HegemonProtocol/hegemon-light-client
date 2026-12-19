@@ -62,7 +62,6 @@ fn open(dir: &Path, h: u64) -> Option<Session> {
     let id: Value =
         serde_json::from_str(include_str!("../../tests/fixtures/wallet-identity.json")).unwrap();
     let req = Request::Open {
-        mode: Default::default(),
         backup: STANDARD.encode(include_bytes!("../../tests/fixtures/wallet-v20.bin")),
         password: b"disposable test passphrase".to_vec(),
         address: address(42).encode().unwrap(),

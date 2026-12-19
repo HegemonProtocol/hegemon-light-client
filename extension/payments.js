@@ -2,8 +2,7 @@ import { thinDestination } from "./thin.js";
 import { PUBLIC_RPC } from "./background-rpc.js";
 import { transact } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
-import { EXPLORER, explorerURL } from "./explorer.js";
-import { loadWallet, workingCopy } from "./wallet-store.js";
+import { setupJourney } from "./journey.js";
 
 const $ = (id) => document.getElementById(id);
 const text = (id, value) => {
@@ -22,17 +21,20 @@ export function hgn(value) {
   return String(n / unit) + "." + String(n % unit).padStart(8, "0");
 }
 
-export function initPayments({ wallet, feedback, resetTimer, receive, download }) {
+export function initPayments({ wallet, feedback, resetTimer, receive }) {
+  const journey = setupJourney();
+  const confirmLeave = (event) => {
+    event.preventDefault();
+    event.returnValue = true;
+  };
+  function finishPayment() {
+    window.removeEventListener("beforeunload", confirmLeave);
+    journey.finish();
+  }
   let controller, balance, payment, screen;
   const screens = {
-    "scan-form": [
-      "Scan balance",
-      "Enhanced and Standard scan locally. Thin shares a decryption key with your chosen server.",
-    ],
-    inventory: [
-      "Wallet balance",
-      "Ordinary HGN at the scanned block. This wallet does not validate full consensus.",
-    ],
+    "scan-form": ["Scan balance", "Find ordinary HGN at your primary address."],
+    inventory: ["Wallet balance", ""],
     compose: ["Send HGN", ""],
     review: ["Review payment", ""],
   };
@@ -48,7 +50,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
       next === "compose"
         ? hgn(balance.available) + " HGN available"
         : next === "review"
-          ? "Submit to " + payment.url
+          ? "Verify the amount, fee and recipient before sending."
           : screens[next][1],
     );
     text(
@@ -61,27 +63,8 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
   function showBalance(data) {
     balance = data;
     change("inventory");
-    const standard = data.mode === "standard";
-    const thin = data.mode === "thin";
-    text(
-      "balance-label",
-      thin ? "Estimated HGN · Thin" : standard ? "Estimated HGN · Standard" : "Available HGN · Enhanced",
-    );
-    if (standard)
-      text(
-        "lead",
-        "View only. Full nodes check PrivateSpend proofs. Switch to Enhanced to verify them locally before sending.",
-      );
-    if (thin)
-      text(
-        "lead",
-        "Server-reported history from " +
-          new URL(data.url).host +
-          ". The server can omit notes and spends. Primary address only.",
-      );
-    $("verify-balance").hidden = !standard && !thin;
-    $("send").hidden = standard;
-    $("save-journal").hidden = standard || thin;
+    text("balance-label", "Estimated HGN");
+    text("lead", "Reported by " + new URL(data.url).host + ". The server can omit notes and spends.");
     text("available", hgn(data.available));
     text(
       "at-block",
@@ -90,8 +73,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
         " · " +
         data.notes +
         " available notes" +
-        (thin ? (data.fromHeight ? " · from block " + data.fromHeight : " · full history") : "") +
-        (data.checkpoint ? " · STARK checkpoint " + data.checkpoint : "") +
+        (data.fromHeight ? " · from block " + data.fromHeight : " · full history") +
         (data.behind ? " · " + data.behind + " new blocks since scan" : ""),
     );
     text("immature", hgn(data.immature) + (data.maturity ? " · next at #" + data.maturity : ""));
@@ -106,29 +88,27 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
           : "",
     );
     const reason = data.otherPending
-      ? "A payment in another mode is unresolved. Check its status before sending again."
+      ? "An earlier wallet payment is unresolved. Check its status before sending again."
       : data.uncertain
         ? "Submission unconfirmed. Do not send again. Scan for inclusion before taking further action."
         : data.pending || data.reserved !== "0"
           ? "Inputs are reserved. Scan again after inclusion."
-          : standard
-            ? ""
-            : !data.canSubmit
-              ? "This RPC is read-only. Select a public-submit node to send."
-              : data.height === 0 || Date.now() - data.timestampMs > 3600000
-                ? "The node is at genesis or more than an hour behind. Sending is disabled."
-                : data.available === "0"
-                  ? "No available ordinary HGN at this block."
-                  : "";
-    $("send").disabled = standard || Boolean(reason);
+          : !data.canSubmit
+            ? "This RPC is read-only. Select a public-submit node to send."
+            : data.height === 0 || Date.now() - data.timestampMs > 3600000
+              ? "The node is at genesis or more than an hour behind. Sending is disabled."
+              : data.available === "0"
+                ? "No available ordinary HGN at this block."
+                : "";
+    $("send").disabled = Boolean(reason);
     if (reason) feedback(reason, Boolean(data.uncertain));
   }
   function disable(active) {
     for (const el of $("payments").querySelectorAll("input,textarea,button")) el.disabled = active;
-    $("overview").disabled = active;
   }
   function close() {
     controller?.abort();
+    finishPayment();
     controller = balance = payment = screen = undefined;
     disable(false);
     $("payments").hidden = true;
@@ -151,74 +131,28 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
   function disclosure() {
     approved = undefined;
     $("thin-consent").checked = false;
-    const thin = $("thin").checked;
-    $("thin-warning").hidden = !thin;
-    if (!thin) $("thin-from").value = "0";
-    $("thin-consent").required = thin;
-    $("connection").hidden = thin;
-    if (thin) {
-      try {
-        text("thin-server", thinDestination($("wallet-url").value.trim()));
-      } catch {
-        text("thin-server", "Enter the root URL of your trusted RPC.");
-      }
+    try {
+      text("thin-server", thinDestination($("wallet-url").value.trim()));
+    } catch {
+      text("thin-server", "Enter the root URL of your trusted RPC.");
     }
   }
-  function selectServer() {
-    $("thin-from").value = String(
-      balance?.mode === "thin" ? balance.fromHeight : (wallet().birthday?.height ?? 0),
-    );
-    $("wallet-url").value = $("thin").checked
-      ? localStorage.getItem("thinRPC") || ""
-      : localStorage.getItem("scanRPC") || localStorage.getItem("walletRPC") || PUBLIC_RPC;
-    disclosure();
-  }
-  $("scan-modes").onchange = () => {
-    if ($("thin").checked || !$("thin-warning").hidden) selectServer();
-    else disclosure();
-  };
   $("wallet-url").oninput = disclosure;
   $("thin-from").oninput = disclosure;
   $("thin-consent").onchange = () => {
     approved = $("thin-consent").checked ? $("thin-server").textContent : undefined;
   };
-  async function scan() {
-    const saved = localStorage.getItem("walletRPC");
-    selectServer();
-    $("journal").value = "";
-    $("settled").checked = false;
-    $("previous").hidden = true;
+  function scan() {
+    $("thin-from").value = String(balance?.fromHeight ?? wallet().birthday?.height ?? 0);
+    $("wallet-url").value = balance?.url || localStorage.getItem("thinRPC") || PUBLIC_RPC;
+    disclosure();
     change("scan-form");
-    $("scan").disabled = true;
-    try {
-      const record = await loadWallet();
-      if (screen !== "scan-form") return;
-      $("previous").hidden = Boolean(record?.revision);
-      $("previous").open = Boolean(saved) && !record?.revision;
-      $("legacy").hidden = !saved;
-      $("scan").disabled = false;
-    } catch {
-      feedback("Unable to read the encrypted working copy.", true);
-    }
   }
-  $("save-journal").onclick = async () => {
-    if (balance?.mode !== "enhanced") return;
-    try {
-      const { bytes } = await workingCopy(wallet().backup);
-      if (screen === "inventory") download(bytes, "application/octet-stream", "hegemon-working.db");
-    } catch {
-      if (screen === "inventory") feedback("Unable to read the encrypted working copy.", true);
-    }
-  };
   $("wallet-public").onclick = () => {
     $("wallet-url").value = PUBLIC_RPC;
     disclosure();
   };
   $("account").onclick = $("again").onclick = scan;
-  $("verify-balance").onclick = () => {
-    $("enhanced").checked = true;
-    scan();
-  };
   $("back").onclick = () => {
     if (screen === "review") {
       $("pay-password").value = "";
@@ -228,7 +162,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     else receive();
   };
   $("send").onclick = () => {
-    if (!["enhanced", "thin"].includes(balance?.mode) || $("send").disabled) return;
+    if (!balance || $("send").disabled) return;
     $("compose").reset();
     change("compose");
   };
@@ -253,11 +187,8 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
       text("pay-amount", hgn(amount) + " HGN");
       text("pay-fee", hgn(fee) + " HGN");
       text("total", hgn(amount + fee) + " HGN");
-      const thin = balance.mode === "thin";
-      $("thin-review").hidden = !thin;
-      $("thin-pay-consent").required = thin;
       $("thin-pay-consent").checked = false;
-      text("thin-pay-server", thin ? thinDestination(payment.url) : "");
+      text("thin-pay-server", thinDestination(payment.url));
       change("review");
     } catch (error) {
       feedback(error.message, true);
@@ -268,17 +199,6 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     if (controller) return;
     feedback();
     const sending = screen === "review";
-    const mode = sending ? balance.mode : $("scan-form").elements.mode.value;
-    const journal = sending || $("previous").hidden ? null : $("journal").files[0];
-    if (mode !== "enhanced" && journal)
-      return feedback("Select Enhanced to import a working copy.", true);
-    if (!sending && !$("previous").hidden && !$("legacy").hidden && !journal && !$("settled").checked) {
-      $("previous").open = true;
-      return feedback(
-        "Import your previous working copy or confirm that no payments are pending.",
-        true,
-      );
-    }
     const input = $(sending ? "pay-password" : "scan-password");
     if (!input.value.isWellFormed()) return feedback("Invalid text in passphrase.", true);
     const password = new TextEncoder().encode(input.value);
@@ -288,44 +208,38 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     try {
       if (password.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
       const { url, permission } = endpoint(sending ? payment.url : $("wallet-url").value.trim());
-      let consent;
-      if (mode === "thin") {
-        consent = sending ? $("thin-pay-server").textContent : approved;
-        if (
-          !$("thin-" + (sending ? "pay-" : "") + "consent").checked ||
-          consent !== thinDestination(url)
-        )
-          throw Error("Confirm the exact scan server before sharing a decryption key.");
-        $("thin-pay-consent").checked = false;
-        disclosure();
-      }
-      if (explorerURL(url) === EXPLORER)
-        throw Error("The explorer does not serve encrypted wallet data. Use a wallet RPC.");
+      const consent = sending ? $("thin-pay-server").textContent : approved;
+      if (!$("thin-" + (sending ? "pay-" : "") + "consent").checked || consent !== thinDestination(url))
+        throw Error("Confirm the exact scan server before sharing a decryption key.");
+      $("thin-pay-consent").checked = false;
+      disclosure();
       disable(true);
       if (!(await chrome.permissions.request({ origins: [permission] })))
         throw Error("Allow access to the selected wallet RPC to continue.");
       signal.throwIfAborted();
       const result = await navigator.locks.request("sync", { ifAvailable: true }, async (lock) => {
         signal.throwIfAborted();
-        if (!lock) throw Error("A sync or wallet operation is already running in another tab.");
+        if (!lock) throw Error("A wallet operation is already running in another tab.");
+        if (sending) window.addEventListener("beforeunload", confirmLeave);
         return transact({
           url,
-          mode,
           consent,
           ...wallet(),
-          fromHeight:
-            mode === "thin" ? (sending ? balance.fromHeight : Number($("thin-from").value)) : 0,
+          fromHeight: sending ? balance.fromHeight : Number($("thin-from").value),
           password,
-          journal,
           payment: sending ? payment : null,
-          progress: (msg) => feedback(msg),
+          progress: sending ? undefined : feedback,
+          stage: journey.stage,
           signal,
         });
       });
       signal.throwIfAborted();
-      localStorage.setItem(mode === "thin" ? "thinRPC" : "scanRPC", url);
-      if (mode === "enhanced") localStorage.setItem("walletRPC", url);
-      $("journal").value = "";
+      finishPayment();
+      try {
+        localStorage.setItem("thinRPC", url);
+      } catch {
+        // Remembering an endpoint is optional. A submission is still valid.
+      }
       payment = undefined;
       $("compose").reset();
       $("pay-to").value = "";
@@ -333,9 +247,10 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
       showBalance(result);
     } catch (error) {
       if (signal.aborted) return;
+      finishPayment();
       if (sending) {
         payment = undefined;
-        await scan();
+        scan();
       }
       feedback(error.message || "Unable to complete wallet operation. Scan before retrying.", true);
     } finally {

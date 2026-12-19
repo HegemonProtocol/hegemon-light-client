@@ -7,9 +7,9 @@ import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { rpcClient, chunk } from "../../extension/rpc.js";
-import { rpcInput, rpcSource } from "../../extension/chain.js";
-import { openVerifier } from "../../extension/verifier.js";
+import { rpcClient, chunk } from "../../ops/lib/rpc.js";
+import { rpcInput, rpcSource } from "../../ops/lib/chain.js";
+import { openVerifier } from "../../ops/lib/verifier.js";
 import { GENESIS, THIN_SCHEMA, THIN_PATH, scanFields } from "../../extension/thin.js";
 
 const binary = fileURLToPath(
@@ -213,7 +213,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!/^http:\/\/127\.0\.0\.1:\d+\/$/.test(upstream)) throw Error("Use a loopback RPC");
   const verifier = await openVerifier(
     await readFile(
-      process.env.THIN_VERIFIER ?? new URL("../../dist/chromium/verifier.wasm", import.meta.url),
+      process.env.THIN_VERIFIER ?? new URL("../../dist/scanner/verifier.wasm", import.meta.url),
     ),
   );
   const index = scanPool([indexProcess(process.env.THIN_INDEX), indexProcess(process.env.THIN_INDEX)]);

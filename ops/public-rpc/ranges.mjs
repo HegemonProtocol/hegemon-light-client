@@ -5,8 +5,8 @@ import { mkdir, readFile, writeFile, rename, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
-import { rpcClient, chunk } from "../../extension/rpc.js";
-import { rpcInput, rpcSource } from "../../extension/chain.js";
+import { rpcClient, chunk } from "../../ops/lib/rpc.js";
+import { rpcInput, rpcSource } from "../../ops/lib/chain.js";
 import {
   HEADER_BYTES,
   headerFields,
@@ -15,7 +15,7 @@ import {
   PAGE,
   MAGIC,
   PREFIX,
-} from "../../extension/wallet-ranges.js";
+} from "../../ops/lib/wallet-ranges.js";
 
 const network = {
   chainId: "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",

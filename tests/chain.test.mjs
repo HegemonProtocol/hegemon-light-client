@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { sync, replay, prefers, rpcSource } from "../extension/chain.js";
-import { rpcClient, inclusion, endpoint, chunk } from "../extension/rpc.js";
+import { sync, replay, prefers, rpcSource } from "../ops/lib/chain.js";
+import { rpcClient, inclusion, endpoint, chunk } from "../ops/lib/rpc.js";
 import { json, load, replayRpc, serve } from "./node.mjs";
 
 const release = await load();

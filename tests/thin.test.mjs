@@ -29,7 +29,7 @@ test("Thin requires the selected root URL and explicit consent before opening a 
     { consent, payment: { url: "https://other.invalid/" } },
   ]) {
     const password = Uint8Array.of(1, 2, 3);
-    await assert.rejects(transact({ mode: "thin", password, url, ...opts }), /Confirm/);
+    await assert.rejects(transact({ password, url, ...opts }), /Confirm/);
     assert.deepEqual(password, new Uint8Array(3));
   }
 });
@@ -57,7 +57,7 @@ test("The key is POST-only, scoped to one origin and tip, never retried or echoe
   await assert.rejects(invoke({ op: "thinStatus" }), /No key was sent/);
   await assert.rejects(
     invoke({}),
-    (e) => e.message.startsWith("Thin scan failed") && !e.message.includes(fields.key),
+    (e) => e.message.startsWith("Scan failed") && !e.message.includes(fields.key),
   );
   assert.equal(calls, 2);
 });

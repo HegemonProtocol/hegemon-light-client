@@ -1,14 +1,3 @@
-// Additional host permissions are requested when the user saves node settings.
-// Endpoints never receive cookies, an action ID, or a user-supplied RPC method.
-const METHODS = new Set([
-  "chain_getBlockHash",
-  "chain_getHeader",
-  "hegemon_latestBlock",
-  "hegemon_blockTimestamps",
-  "hegemon_blockReward",
-  "chain_getBlockActionsChunk",
-]);
-
 export function endpoint(input) {
   let url;
   try {
@@ -56,10 +45,6 @@ export async function readJson(response, limit, label = "RPC") {
   return JSON.parse(text + decoder.decode());
 }
 
-export function rpcClient(input, signal) {
-  return transport(input, signal, METHODS);
-}
-
 // Rebuild the exact public v0.12 PrivateSpend envelope. The wallet worker
 // never selects the RPC method or adds fields to the public request.
 export function spendEnvelope(request) {
@@ -97,12 +82,22 @@ export function spendEnvelope(request) {
   };
 }
 
-// Wallet-only RPC. The dashboard transport keeps its read-only allowlist.
+// Only public network identity and freshness checks, and our own payment.
+export const GENESIS = "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3";
+export const SMZL = {
+  chainId: "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c",
+  rulesHash: "0xa08fc9ec383eec2bff554c64085bed809160241b89cee84cf2c8f27170a7e41f",
+  tip: { hash: GENESIS, powBits: 419631887, work: "0x" + "0".repeat(96), timestampMs: 1797606000000 },
+};
+
 export function walletClient(input, signal) {
   const batch = transport(
     input,
     signal,
     new Set([
+      "chain_getBlockHash",
+      "chain_getHeader",
+      "hegemon_latestBlock",
       "rpc_methods",
       "hegemon_nodeConfig",
       "hegemon_privateSpendParameters",
@@ -110,14 +105,24 @@ export function walletClient(input, signal) {
     ]),
   );
   return {
+    async tip() {
+      const latest = await identify(batch, SMZL);
+      if (latest.timestamp <= 0 || latest.timestamp > Date.now() + 90000)
+        throw Error("Invalid server tip timestamp.");
+      return { height: latest.height, hash: latest.hash, timestampMs: latest.timestamp };
+    },
+    async hashAt(height) {
+      if (!Number.isSafeInteger(height) || height < 0 || height > 0xffffffff)
+        throw Error("Invalid block height.");
+      return hashAt(batch, height);
+    },
     async capabilities() {
       const [catalog, config, parameters] = await batch(
         ["rpc_methods"],
         ["hegemon_nodeConfig"],
         ["hegemon_privateSpendParameters"],
       );
-      if (!Array.isArray(catalog?.methods) || !catalog.methods.includes("chain_getBlockActionsChunk"))
-        throw new Error("This node does not serve the encrypted block data required for a wallet scan.");
+      if (!Array.isArray(catalog?.methods)) throw Error("Invalid RPC method list.");
       return { config, parameters, canSubmit: catalog.methods.includes("hegemon_submitAction") };
     },
     async submit(request, expected) {
@@ -135,7 +140,7 @@ export function walletClient(input, signal) {
   };
 }
 
-function transport(input, signal, methods) {
+export function transport(input, signal, methods, limits) {
   const { url } = endpoint(input);
   let counter = 0;
   return async function batch(...calls) {
@@ -144,9 +149,10 @@ function transport(input, signal, methods) {
       return { jsonrpc: "2.0", method, params, id: ++counter };
     });
     const single = requests.length === 1;
-    const chunk = single && requests[0].method === "chain_getBlockActionsChunk";
+    const method = requests[0].method;
+    const options = single ? limits?.(method) : null;
     const timeout = AbortSignal.timeout(
-      requests[0].method === "hegemon_submitAction" ? 120000 : chunk ? 30000 : 15000,
+      method === "hegemon_submitAction" ? 120000 : (options?.timeout ?? 15000),
     );
     const response = await fetch(url, {
       method: "POST",
@@ -158,7 +164,7 @@ function transport(input, signal, methods) {
       redirect: "error",
       referrerPolicy: "no-referrer",
     });
-    const data = await readJson(response, chunk ? 2 * 1024 * 1024 + 4096 : 64 * 1024);
+    const data = await readJson(response, options?.limit ?? 64 * 1024);
     const replies = single ? [data] : data;
     if (!Array.isArray(replies) || replies.length !== requests.length) {
       throw new Error("Incomplete RPC reply");
@@ -183,69 +189,39 @@ export function hash32(value) {
   return value;
 }
 
-const CHUNK = 1024 * 1024;
-const MAX_BODY = 64 * CHUNK + 10000 * 4 + 4;
-
-export async function chunk(batch, hash, height, index, signal) {
-  for (let attempt = 0; ; ++attempt) {
-    try {
-      const [part] = await batch(["chain_getBlockActionsChunk", hash, index]);
-      if (
-        part?.schema !== "hegemon.native.action-body-chunk-v1" ||
-        part.height !== height ||
-        part.block_hash !== hash ||
-        part.chunk_index !== index ||
-        !Number.isInteger(part.tx_count) ||
-        part.tx_count < 0 ||
-        part.tx_count > 10000 ||
-        !Number.isInteger(part.action_body_len) ||
-        part.action_body_len < 1 ||
-        part.action_body_len > MAX_BODY ||
-        part.chunk_count !== Math.ceil(part.action_body_len / CHUNK) ||
-        part.chunk_len !== Math.min(CHUNK, part.action_body_len - index * CHUNK) ||
-        part.chunk_len <= 0 ||
-        typeof part.chunk !== "string" ||
-        part.chunk.length !== 2 + 2 * part.chunk_len ||
-        !/^0x[0-9a-f]+$/.test(part.chunk) ||
-        !/^0x[0-9a-f]{96}$/.test(part.action_body_hash)
-      ) {
-        throw new Error("Invalid block chunk");
-      }
-      return part;
-    } catch (error) {
-      if (attempt >= 2 || ![-32057, -32058].includes(error.code)) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
-      signal?.throwIfAborted();
-    }
+export async function identify(batch, network) {
+  const g = network.tip;
+  const [genesis, header, latest] = await batch(
+    ["chain_getBlockHash", 0],
+    ["chain_getHeader", g.hash],
+    ["hegemon_latestBlock"],
+  );
+  if (
+    genesis !== g.hash ||
+    header?.chainId !== network.chainId ||
+    header.rulesHash !== network.rulesHash ||
+    header.number !== "0x0" ||
+    header.powBits !== g.powBits ||
+    header.cumulativeWork !== g.work
+  ) {
+    throw new Error("Wrong network. Expected the pinned Hegemon v0.12.0 genesis.");
   }
+  if (
+    !Number.isSafeInteger(latest?.height) ||
+    latest.height < 0 ||
+    latest.height > 0xffffffff ||
+    typeof latest.state_root !== "string" ||
+    !/^0x[0-9a-f]{96}$/.test(latest.state_root) ||
+    !Number.isSafeInteger(latest.timestamp) ||
+    (latest.height === 0 && (latest.hash !== g.hash || latest.timestamp !== g.timestampMs))
+  ) {
+    throw new Error("Inconsistent tip metadata");
+  }
+  hash32(latest.hash);
+  return latest;
 }
 
-export async function inclusion(batch, verifier, tip, id, signal) {
-  if (!/^0x[0-9a-f]{96}$/.test(id)) throw new Error("Expected a 48-byte action ID");
-  let body,
-    digest,
-    count = 1;
-  for (let i = 0; i < count; ++i) {
-    const part = await chunk(batch, tip.hash, tip.height, i, signal);
-    if (i === 0) {
-      body = new Uint8Array(part.action_body_len);
-      digest = part.action_body_hash;
-      count = part.chunk_count;
-    }
-    if (
-      part.action_body_len !== body.length ||
-      part.action_body_hash !== digest ||
-      part.extrinsics_root !== tip.actionRoot ||
-      part.tx_count !== tip.txCount ||
-      part.parent_hash !== tip.parentHash
-    )
-      throw new Error("Block binding changed during download");
-    // Validate the entire hex string above before converting it.
-    const start = i * CHUNK;
-    const hex = part.chunk;
-    for (let j = 0; j < part.chunk_len; ++j) {
-      body[start + j] = Number.parseInt(hex.slice(2 + 2 * j, 4 + 2 * j), 16);
-    }
-  }
-  return verifier.inclusion(tip, id, digest, body).index;
+export async function hashAt(batch, height) {
+  const [hash] = await batch(["chain_getBlockHash", height]);
+  return hash32(hash);
 }

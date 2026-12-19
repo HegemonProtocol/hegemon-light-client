@@ -1,8 +1,6 @@
 //! One instance per dedicated worker. Thin adds one opt-in disclosure of the
 //! primary address decryption key. Drop the entire instance on error.
 #![deny(unsafe_op_in_unsafe_fn)]
-#[path = "../../src/body.rs"]
-mod body;
 mod session;
 mod spend;
 mod thin;
@@ -19,7 +17,6 @@ struct Engine {
     state: Option<Session>,
     input: Vec<u8>,
     reply: Vec<u8>,
-    snapshot: Vec<u8>,
 }
 
 thread_local! {
@@ -58,11 +55,8 @@ pub extern "C" fn run(json_len: usize) -> usize {
             .map_err(|_| Error("invalid"))
             .and_then(|req| session::handle(store, &mut e.state, req));
         e.input.zeroize();
-        let snapshot = wallet::store::take_snapshot();
-        e.snapshot.clear();
         let reply = match result {
             Ok(value) => {
-                e.snapshot = snapshot.unwrap_or_default();
                 json!({"ok":value})
             }
             Err(Error(code)) => json!({"error":code}),
@@ -76,14 +70,4 @@ pub extern "C" fn run(json_len: usize) -> usize {
 #[no_mangle]
 pub extern "C" fn reply_ptr() -> *const u8 {
     ENGINE.with_borrow(|e| e.reply.as_ptr())
-}
-
-#[no_mangle]
-pub extern "C" fn snapshot_ptr() -> *const u8 {
-    ENGINE.with_borrow(|e| e.snapshot.as_ptr())
-}
-
-#[no_mangle]
-pub extern "C" fn snapshot_len() -> usize {
-    ENGINE.with_borrow(|e| e.snapshot.len())
 }

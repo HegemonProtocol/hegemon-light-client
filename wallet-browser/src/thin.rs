@@ -113,29 +113,6 @@ impl State {
         }
         Ok(data)
     }
-
-    // A local rescan must never forget a payment made from Thin. Only
-    // independently consumed inputs clear the interlock in the other modes.
-    pub fn blocks_local_send(&self, store: &WalletStore) -> Result<bool> {
-        if self.attempts.is_empty() {
-            return Ok(false);
-        }
-        let mut spent = BTreeSet::new();
-        for n in store.private_spend_notes()? {
-            if n.spent {
-                spent.insert(n.nullifier);
-            }
-        }
-        for n in store.poseidon2_v8_owned_notes()? {
-            if n.spent {
-                spent.insert(n.nullifier);
-            }
-        }
-        Ok(self
-            .attempts
-            .iter()
-            .any(|a| !a.real().all(|nf| spent.contains(nf))))
-    }
 }
 impl Attempt {
     fn real(&self) -> impl Iterator<Item = &Digest> {

@@ -62,6 +62,8 @@ ufw --force enable
 timedatectl set-ntp true
 install -d -m 755 "$root/extension" "$root/ops/public-rpc"
 fetch_release "$root"
+install -d -m755 "$root/ops/lib"
+install -m 644 ../lib/rpc.js "$root/ops/lib/"
 install -m 644 ../../extension/rpc.js "$root/extension/"
 printf '%s\n' '{"type":"module"}' > "$root/package.json"
 install -m 644 check.mjs gateway.mjs "$root/ops/public-rpc/"

@@ -42,7 +42,7 @@ function wait(ms, signal) {
 // Wallet submissions are single-shot, including on 429, disconnect or timeout.
 // Wait in the tab so Chrome may suspend the MV3 service worker between calls.
 export async function backgroundRequest(message, signal, progress) {
-  if (message.op !== "read" && message.op !== "capabilities") return once(message, signal);
+  if (!["capabilities", "tip", "hashAt"].includes(message.op)) return once(message, signal);
   for (let attempt = 0; ; attempt++) {
     try {
       return await once(message, signal);
@@ -58,17 +58,4 @@ export async function backgroundRequest(message, signal, progress) {
       progress?.("Resuming RPC reads…");
     }
   }
-}
-export function backgroundReads(url, signal, progress) {
-  let next = 0;
-  return async (...calls) => {
-    // A single scan issues serial requests, including at most three calls
-    // per POST. Limit bursts even on a fast connection to the shared node.
-    if (url === PUBLIC_RPC) {
-      const delay = next - performance.now();
-      if (delay > 0) await wait(delay, signal);
-      next = performance.now() + 100;
-    }
-    return backgroundRequest({ op: "read", url, calls }, signal, progress);
-  };
 }

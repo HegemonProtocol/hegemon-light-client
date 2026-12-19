@@ -1,4 +1,6 @@
 // Only disposable profiles, test credentials and test wallets. No live network.
+import { json } from "./node.mjs";
+import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -27,16 +29,12 @@ async function exercise(run) {
   context.on("weberror", (event) => errors.push(event.error().message));
   try {
     const service = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
-    const dashboard = await context.newPage();
-    await dashboard.goto(new URL("index.html", service.url()).href);
-    await dashboard.getByText("Ready to sync").waitFor();
-    await responsive(dashboard);
     const opened = context.waitForEvent("page");
-    await dashboard.click("#wallet");
+    await service.evaluate(() => self.openWallet());
     const page = await opened;
     await page.waitForURL(new URL("wallet.html", service.url()).href);
     await page.locator("#submit").waitFor();
-    await run(page, context, dashboard);
+    await run(page, context, service);
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
   } finally {
@@ -79,7 +77,7 @@ async function ready(page) {
 }
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 let backup, original;
-await exercise(async (page, context, dashboard) => {
+await exercise(async (page, context, service) => {
   await responsive(page);
   await page.screenshot({ path: output + "/wallet-create.png", fullPage: true });
   const other = await context.newPage();
@@ -90,13 +88,24 @@ await exercise(async (page, context, dashboard) => {
   await page.getByText(/Use at least 12/).waitFor();
   await submit(page, pass, pass + "x");
   await page.getByText(/do not match/).waitFor();
-  await page.evaluate(async () => {
-    const { openStore } = await import("./store.js");
-    const { GENESIS } = await import("./thin.js");
-    const headers = await openStore(GENESIS);
-    await headers.save(37, [{ hash: "0x" + "23".repeat(32) }]);
-    headers.close();
-  });
+  // Simulate a public metadata lookup in the service worker. No network.
+  await service.evaluate(
+    ({ genesis, url }) => {
+      self.tipRequests = [];
+      self.fetch = async (input, init) => {
+        const calls = JSON.parse(init.body);
+        self.tipRequests.push({ url: input, calls });
+        const data = [
+          genesis.latest.hash,
+          genesis.header,
+          { ...genesis.latest, height: 37, hash: "0x" + "23".repeat(32), timestamp: Date.now() },
+        ];
+        if (input !== url) throw Error();
+        return Response.json(calls.map(({ id }, i) => ({ jsonrpc: "2.0", id, result: data[i] })));
+      };
+    },
+    { genesis: json("genesis"), url: PUBLIC_RPC },
+  );
   await submit(page, pass, pass);
   await page.locator("#download").waitFor();
   assert.equal(
@@ -106,13 +115,17 @@ await exercise(async (page, context, dashboard) => {
     }),
     37,
   );
-  await page.evaluate(async () => {
-    const { openStore } = await import("./store.js");
-    const { GENESIS } = await import("./thin.js");
-    const headers = await openStore(GENESIS);
-    await headers.save(0, []);
-    headers.close();
-  });
+  const metadata = await service.evaluate(() => self.tipRequests);
+  assert.deepEqual(metadata, [
+    {
+      url: PUBLIC_RPC,
+      calls: [
+        { jsonrpc: "2.0", method: "chain_getBlockHash", params: [0], id: 1 },
+        { jsonrpc: "2.0", method: "chain_getHeader", params: [json("genesis").latest.hash], id: 2 },
+        { jsonrpc: "2.0", method: "hegemon_latestBlock", params: [], id: 3 },
+      ],
+    },
+  ]);
   assert.equal(await page.inputValue("#password"), "");
   assert.equal(await page.inputValue("#confirmation"), "");
   assert.equal(await page.inputValue("#address"), "");
@@ -123,6 +136,7 @@ await exercise(async (page, context, dashboard) => {
   await select(page, "#check-file", native);
   await page.getByText(/does not match this wallet/).waitFor();
   // A second tab from before creation cannot overwrite the encrypted record.
+  await other.uncheck("#birthday");
   await submit(other, pass, pass);
   await other.getByText(/already exists/).waitFor();
   await other.close();
@@ -147,10 +161,11 @@ await exercise(async (page, context, dashboard) => {
   assert.equal(await page.inputValue("#address"), "");
   await submit(page, pass);
   assert.equal(await ready(page), original);
-  await page.click("#overview");
-  await dashboard.waitForFunction(() => document.hasFocus());
+  await page.click("#account");
+  assert.equal(await page.inputValue("#thin-from"), "37");
+  await page.click("#lock");
   assert.equal(await page.inputValue("#address"), "");
-  await dashboard.click("#wallet");
+  await service.evaluate(() => self.openWallet());
   await page.waitForFunction(() => document.hasFocus());
   assert.equal(context.pages().filter((p) => p.url() === page.url()).length, 1);
   await page.reload();
@@ -195,6 +210,8 @@ await exercise(async (page) => {
   await select(page, "#file", backup);
   await submit(page, pass);
   assert.equal(await ready(page), original);
+  await page.click("#account");
+  assert.equal(await page.inputValue("#thin-from"), "0");
   await page.reload();
   await submit(page, pass);
   assert.equal(await ready(page), original);
@@ -211,3 +228,14 @@ await exercise(async (page) => {
 console.log(
   "Fresh profiles recovered browser and native Hegemon v20 backups, rejecting malformed files.",
 );
+
+await exercise(async (page) => {
+  await page.uncheck("#birthday");
+  await submit(page, pass, pass);
+  await page.locator("#download").waitFor();
+  assert.equal(
+    await page.evaluate(async () => (await (await import("./wallet-store.js")).loadWallet()).birthday),
+    null,
+  );
+});
+console.log("Offline creation skips the height lookup.");

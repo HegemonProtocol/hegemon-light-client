@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "node:http";
 import { indexProcess, follower, thinHandler } from "./thin.mjs";
-import { rpcClient } from "../../extension/rpc.js";
-import { openVerifier } from "../../extension/verifier.js";
+import { rpcClient } from "../../ops/lib/rpc.js";
+import { openVerifier } from "../../ops/lib/verifier.js";
 const index = scanPool([indexProcess(), indexProcess()]);
 const batch = rpcClient("http://127.0.0.1:9944/");
 const sync = await follower(
@@ -22,7 +22,7 @@ const sync = await follower(
         await sleep([429, -32075].includes(e.code) ? 61000 : 3000);
       }
   },
-  await openVerifier(await readFile("dist/chromium/verifier.wasm")),
+  await openVerifier(await readFile("dist/scanner/verifier.wasm")),
 );
 const server = createServer(
   { requestTimeout: 10000, headersTimeout: 5000 },

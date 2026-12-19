@@ -1,7 +1,7 @@
 import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rpcClient } from "../extension/rpc.js";
+import { rpcClient } from "../ops/lib/rpc.js";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { unzipSync } from "fflate";
@@ -13,7 +13,33 @@ test("distribution contains the checked release Wasm and no test or page integra
     readFileSync("dist/hegemon-light-client.zip.sha256", "utf8").split(" ")[0],
   );
   const files = unzipSync(bytes);
-  assert.ok(Buffer.from(files["verifier.wasm"]).equals(readFileSync("dist/chromium/verifier.wasm")));
+  for (const name of [
+    "index.html",
+    "app.js",
+    "style.css",
+    "ledger.svg",
+    "chain.js",
+    "wallet-ranges.js",
+    "wallet-network.js",
+    "verifier.js",
+    "verifier.wasm",
+    "proofs.js",
+    "proof-worker.js",
+    "store.js",
+    "explorer.js",
+  ]) {
+    assert.equal(files[name], undefined, name + " must not ship");
+  }
+  const source = Object.keys(files)
+    .filter((k) => k.endsWith(".html") || k.endsWith(".js"))
+    .map((k) => Buffer.from(files[k]).toString())
+    .join("\n");
+  assert.doesNotMatch(
+    source,
+    /chain_getBlockActionsChunk|hegemon_blockReward|Enhanced|Sync headers|checkpoint|Standard|index\.html|explorer\.js/,
+  );
+  assert.ok(files["wallet.html"] && files["journey.js"]);
+  assert.match(source, /class="courier"/);
   assert.ok(
     !Object.keys(files).some(
       (name) => name.startsWith("/") || name.includes("..") || /test|fixture|native.json/.test(name),
@@ -32,7 +58,10 @@ test("distribution contains the checked release Wasm and no test or page integra
     assert.equal(manifest[key], undefined);
   }
   assert.ok(!manifest.content_security_policy.extension_pages.includes("'unsafe-eval'"));
-  assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(files["verifier.wasm"])), []);
+  assert.deepEqual(
+    WebAssembly.Module.imports(new WebAssembly.Module(readFileSync("dist/scanner/verifier.wasm"))),
+    [],
+  );
   assert.ok(Buffer.from(files["wallet.wasm"]).equals(readFileSync("dist/chromium/wallet.wasm")));
   assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(files["wallet.wasm"])), []);
   assert.equal(Buffer.from(files["wallet.wasm"]).includes("disposable test passphrase"), false);
