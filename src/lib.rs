@@ -5,8 +5,6 @@ mod actions;
 mod body;
 #[cfg(not(feature = "native-vectors"))]
 mod checkpoint;
-#[cfg(all(feature = "validity-lab", not(feature = "native-vectors")))]
-mod validity;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
@@ -274,3 +272,6 @@ pub fn dispatch(metadata: &[u8], body: &[u8]) -> Result<Value> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(feature = "validity-lab", not(feature = "native-vectors")))]
+mod validity;
