@@ -26,7 +26,7 @@ async function exerciseIncompleteInstall() {
   try {
     await cp("dist/chromium", dir, {
       recursive: true,
-      filter: (file) => !file.endsWith("verifier.wasm"),
+      filter: (file) => !file.endsWith(".wasm"),
     });
     context = await launch(dir);
     const requests = [];
@@ -48,6 +48,19 @@ async function exerciseIncompleteInstall() {
     await writeFile(resolve(dir, "verifier.wasm"), "invalid");
     await page.reload();
     await page.getByText(/Could not start verifier\.wasm/).waitFor();
+    const opened = context.waitForEvent("page");
+    await page.click("#wallet");
+    const wallet = await opened;
+    await wallet.fill("#password", "disposable test passphrase");
+    await wallet.fill("#confirmation", "disposable test passphrase");
+    await wallet.click("#submit");
+    await wallet.getByText(/Wallet unavailable.*wallet\.wasm/).waitFor();
+    assert.equal(await wallet.inputValue("#password"), "");
+    assert.equal(await wallet.inputValue("#address"), "");
+    assert.equal(
+      await wallet.evaluate(async () => (await import("./wallet-store.js")).loadWallet()),
+      undefined,
+    );
     assert.deepEqual(requests, []);
     console.log(
       "Missing and invalid Wasm show local installation help without RPC calls or cache deletion.",

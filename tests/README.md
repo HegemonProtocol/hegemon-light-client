@@ -13,6 +13,27 @@ All native results come from [Pauli-Group/Hegemon at v0.12.0](https://github.com
 - `fixtures/smzl/502.bin` is the [archived mainnet checkpoint](https://hegemon-proofs.effortlesshornbill4.chatgpt.site/v1/7d2026b108f7e05b513f5e6295c9f5b280222304748ddf96df9889ca16b15bb7/checkpoint.bin) assembled from the block 502 succinct receipt, restart state and final SCALE header. The relay manifest records the original journal, state and receipt checksums. Explorer records for heights 502 and 503 test continuation without replaying the first 502 requests. No fixture or uploader key ships in the extension.
 - The browser tests simulate accepting and declining optional host permissions in a temporary profile. They check the real release proof, local reload and corruption recovery. Publisher tests use an ephemeral test key and a mock HTTPS receiver.
 
+## Wallet interoperability
+
+`fixtures/wallet-v20.bin` is an encrypted test vector from the upstream v0.12.0 Rust wallet. The test root and passphrase are public and disposable. Never use this wallet for funds. The vector is excluded from the extension. To regenerate, run the following with the upstream `wallet` crate in a temporary directory.
+
+```rust
+use wallet::{keys::RootSecret, store::WalletStore};
+
+fn main() {
+    let path = "wallet-v20.bin";
+    assert!(!std::path::Path::new(path).exists());
+    let store = WalletStore::create_from_root(
+        path, "disposable test passphrase", RootSecret::from_bytes([42; 32]),
+    ).unwrap();
+    print!("{}", store.private_spend_address(0).unwrap().encode().unwrap());
+}
+```
+
+The printed address has SHA-256 `00eac1b27a53374fc19dff1796537e17f31d28dec947c84fb453533b3178bab4` without a newline. Salt and nonce vary. The Rust tests reuse those two values from the fixture to compare the entire encrypted file byte for byte. Chromium tests open this fixture, create an independent random wallet and restore the downloaded file in a fresh profile.
+
+For the reverse check, set `HGN_TEST_WALLET_DIR` to an empty private test directory and run `node tests/wallet-browser.mjs` after building. This saves the disposable Chromium downloads as `browser.db` and `browser.txt`. Use the native offline command in the project README on a copy of `browser.db` with the public test passphrase above. Compare the full address with `browser.txt`. Keep the encrypted test files out of production profiles.
+
 ## Regenerate the CPU vectors
 
 Use a disposable copy of the upstream source at the exact tag above and its locked toolchain. Append the contents of `fixtures/export_native.rs` to the upstream test module `node/src/native/mainnet_launch_tests.rs`. From that upstream workspace run the following command with an absolute destination.

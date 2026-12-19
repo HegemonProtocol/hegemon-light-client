@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Wallet · Hegemon Light Client</title>
+    <link rel="icon" href="icon32.png" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="wallet.css" />
+    <script type="module" src="wallet.js"></script>
+  </head>
+  <body>
+    <svg class="sprites" aria-hidden="true">
+      <symbol id="lockIcon" viewBox="0 0 24 24">
+        <rect x="4" y="10" width="16" height="12" rx="3" />
+        <path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2" />
+      </symbol>
+      <symbol id="downloadIcon" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" />
+      </symbol>
+    </svg>
+    <header>
+      <div class="wrap nav">
+        <div class="brand">
+          <img src="mark.svg" alt="" width="38" height="38" />HEGEMON<span>Light Client</span>
+        </div>
+        <div class="tools">
+          <span class="network">SMZL · v0.12.0</span>
+          <button id="overview">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>Chain
+            overview
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <h1>Wallet</h1>
+        <button id="lock" hidden>
+          <svg aria-hidden="true"><use href="#lockIcon" /></svg>Lock wallet
+        </button>
+      </div>
+      <div class="panel wallet-panel">
+        <aside>
+          <svg class="art" viewBox="0 0 320 208" aria-hidden="true">
+            <defs>
+              <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
+                <stop stop-color="#0b4163" />
+                <stop offset="1" stop-color="#0baeca" stop-opacity=".42" />
+              </linearGradient>
+              <linearGradient id="rim" x2="0" y2="1">
+                <stop stop-color="#a8fbff" />
+                <stop offset="1" stop-color="#16c9f2" />
+              </linearGradient>
+            </defs>
+            <g stroke="#2385a8" stroke-width="1">
+              <path
+                d="M-10 92 160 181 330 92M-10 135 160 46 330 135M-10 65 160 154 330 65M-10 163 160 74 330 163"
+                opacity=".42"
+              />
+              <path d="m66 144 94-49 94 49-94 49z" fill="#0c3250" />
+              <path d="m66 133 94-49 94 49v11l-94 49-94-49zM160 182v11" fill="url(#glass)" />
+              <path d="m66 133 94-49 94 49-94 49z" fill="#0e4564" stroke="#25c2dc" />
+              <path d="m98 133 62-32 62 32-62 32z" stroke="#27b6ce" stroke-dasharray="4 5" />
+              <path d="M23 83h34l52 27M292 74h-26l-45 24M252 163h47" />
+              <g fill="#74f2ff" stroke="#045571" stroke-width="5">
+                <circle cx="23" cy="83" r="5" />
+                <circle cx="292" cy="74" r="5" />
+                <circle cx="299" cy="163" r="5" />
+              </g>
+            </g>
+            <path
+              d="M108 48 160 24l52 24v33q0 44-52 70-52-26-52-70z"
+              fill="#0c3655"
+              stroke="#16c2de"
+              transform="translate(-7 4)"
+            />
+            <path
+              d="M108 48 160 24l52 24v33q0 44-52 70-52-26-52-70z"
+              fill="url(#glass)"
+              stroke="url(#rim)"
+              stroke-width="2"
+            />
+            <path
+              d="M118 55 160 35l42 20v25q0 39-42 60-42-21-42-60z"
+              stroke="#7fefef"
+              opacity=".65"
+              stroke-width="1"
+            />
+            <g stroke="#c6fcff" stroke-width="4">
+              <rect x="140" y="76" width="40" height="31" rx="5" fill="#084667" />
+              <path d="M148 76v-7a12 12 0 0 1 24 0v7m-12 13v6" />
+            </g>
+          </svg>
+          <div class="policy">
+            <div class="eyebrow">Hegemon · SMZL</div>
+            <h2>Shielded wallet</h2>
+            <p>Keys are generated and encrypted on this device. Wallet setup works offline.</p>
+            <p>Use the native Hegemon wallet to check your balance and spend funds.</p>
+          </div>
+        </aside>
+        <div class="content">
+          <h2 id="title" tabindex="-1">Opening wallet…</h2>
+          <p id="lead"></p>
+          <form id="access" autocomplete="off" hidden>
+            <div id="import" hidden>
+              <label for="file">Encrypted backup (.db)</label>
+              <input id="file" type="file" accept=".db" />
+            </div>
+            <label for="password">Passphrase <span id="length">12+ characters</span></label>
+            <input id="password" type="password" autocomplete="off" spellcheck="false" required />
+            <div id="repeat">
+              <label for="confirmation">Confirm passphrase</label>
+              <input id="confirmation" type="password" autocomplete="off" spellcheck="false" />
+            </div>
+            <p class="warning" id="warning">
+              Keep your passphrase separate from your backup. If you lose either one, you could lose
+              access to your funds.
+            </p>
+            <button id="submit" class="primary"></button>
+            <button type="button" id="switch"></button>
+          </form>
+          <section id="backup" hidden>
+            <button id="download" class="primary">
+              <svg aria-hidden="true"><use href="#downloadIcon" /></svg>Download encrypted backup
+            </button>
+            <label for="check-file">Select the saved file to verify it</label>
+            <input id="check-file" type="file" accept=".db" />
+            <p class="warning">
+              You need both the file and passphrase for recovery. Keep an offline copy before sharing
+              your address.
+            </p>
+          </section>
+          <section id="receive" hidden>
+            <label for="address">Shielded address #0 <span>2,672 characters</span></label>
+            <textarea id="address" rows="4" spellcheck="false" readonly></textarea>
+            <div class="actions">
+              <button class="primary" id="copy-address">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="8" y="8" width="13" height="13" rx="2" />
+                  <path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2" /></svg
+                >Copy address
+              </button>
+              <button id="save-address">
+                <svg aria-hidden="true"><use href="#downloadIcon" /></svg>Save .txt
+              </button>
+            </div>
+            <p>
+              Share only the full address. This wallet is experimental and unaudited. Confirm the address
+              in the native wallet before receiving funds.
+            </p>
+            <button id="export">
+              <svg aria-hidden="true"><use href="#downloadIcon" /></svg>Download encrypted backup
+            </button>
+          </section>
+          <p id="feedback" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+      <footer>
+        <svg aria-hidden="true"><use href="#lockIcon" /></svg>Locks after 5 minutes of inactivity. Only
+        one wallet is stored per browser profile.
+      </footer>
+    </main>
+  </body>
+</html>

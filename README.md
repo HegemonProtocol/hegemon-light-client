@@ -1,26 +1,51 @@
 # Hegemon Light Client
 
-A read-only Chromium extension for the **Hegemon v0.12.0 SMZL** network. It checks proof-of-work headers on your device and answers a narrow question about a known action. Is its 48-byte ID included in the selected block?
+A Chromium extension for **Hegemon v0.12.0 SMZL**. Create a shielded wallet offline, verify STARK checkpoints and proof-of-work headers locally, or check if a known 48-byte action ID is included in a block.
 
-This is an experimental header client. It cannot tell you whether a payment is valid or spendable. Keep using a validating node for financial decisions.
+**Experimental and unaudited.** The extension cannot tell you whether a payment is valid or spendable. Use Hegemon's native wallet with a validating node for scanning, balances and spending.
 
 ![The extension showing the verified STARK checkpoint and subsequent proof-of-work headers](docs/extension.png)
 
 ## Try it
 
 1. Extract **hegemon-light-client.zip**. To get it from [GitHub Actions](https://github.com/willpiam/hegemon-light-client/actions/workflows/verify.yml?query=branch%3Amaster+event%3Apush), select a successful push to `master` and download **hegemon-light-client** under **Artifacts**. Extract the outer archive, then the ZIP inside it. Alternatively, [build from source](#build-from-master).
-2. Open `chrome://extensions` in a desktop Chromium browser. Enable **Developer mode**, select **Load unpacked**, and choose the directory containing **both `manifest.json` and `verifier.wasm`**. For a local build, that directory is `dist/chromium`. Managed browsers may prohibit unpacked extensions.
+2. Open `chrome://extensions` in a desktop Chromium browser. Enable **Developer mode**, select **Load unpacked**, and choose the directory containing `manifest.json`, `verifier.wasm` and `wallet.wasm`. For a local build, that directory is `dist/chromium`. Managed browsers may prohibit unpacked extensions.
 3. Open **Hegemon Light Client** from the extensions menu. A fresh installation shows **Ready to sync** and height **0** even with the node offline. This is the bundled genesis checkpoint.
 4. **Without a local node**, select **Use public explorer**. Leave **Use STARK checkpoints with the explorer** checked, select **Save nodes** and allow the explorer and proof archive. If upgrading from 0.2.0, open **RPC nodes** to enable the new option. Existing settings never grant a new permission automatically.
 5. Select **Sync headers** and keep the tab open. The client verifies the checkpoint on your device, compares the block hash with the explorer and checks each newer header. **View checkpoint** opens the proved block. An unavailable or invalid download triggers ordinary header verification from the last verified point.
 
-Version 0.3.0 supports the [public STARK archive](https://hegemon-proofs.effortlesshornbill4.chatgpt.site/) alongside the [mainnet explorer](https://hegemonprotocol.com/explorer/). Both see your IP. Only the explorer receives requested heights. The proof compresses earlier history, so individual headers before the checkpoint are unavailable for lookup. Uncheck the option before syncing for full history. To rebuild a proof-based cache, use **RPC nodes → Resync from genesis**. This clears the cache after confirmation and disables new proof downloads.
+The [public STARK archive](https://hegemon-proofs.effortlesshornbill4.chatgpt.site/) works alongside the [mainnet explorer](https://hegemonprotocol.com/explorer/). Both see your IP. Only the explorer receives requested heights. The proof compresses earlier history, so individual headers before the checkpoint are unavailable for lookup. Uncheck the option before syncing for full history. To rebuild a proof-based cache, use **RPC nodes → Resync from genesis**. This clears the cache after confirmation and disables new proof downloads.
 
 For local-only use, keep `http://127.0.0.1:9944/` or configure a compatible read-only HTTPS RPC source. Keep secrets out of URLs. An independent second node can help detect stale views and supply data missing from the explorer.
 
 For **action inclusion**, add a full RPC source in either slot, then enter the block height and an action ID with `0x` followed by 96 hex characters. The explorer omits the full action bodies. The extension never sends your ID to a lookup service.
 
 An RPC node must serve the [v0.12.0 chain](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/config/mainnet/0.12/smzl.pins.json) and allow the six read methods in [Verification](docs/verification.md). Legacy, development, provisional and v0.11 nodes are intentionally rejected.
+
+## Create a wallet
+
+Wallet setup works offline as of v0.4.0. You can skip header sync and RPC permissions. If you already load `dist/chromium`, build the updated `master` in the same directory and click **Reload** in `chrome://extensions`. Reopen the dashboard.
+
+1. Select **Wallet** in the top bar. Use a trusted browser profile and a long, unique passphrase of at least 12 characters. Confirm it and select **Create wallet**.
+2. Choose **Download encrypted backup**. Store `hegemon-wallet.db` outside the project and keep a separate offline copy. The build replaces `dist/chromium`. Keep the passphrase in a different safe place. **Recovery requires both the file and passphrase. There is no seed phrase or password reset.**
+3. Select the file you just saved. The extension compares every byte with the encrypted local wallet before showing address zero. If interrupted, reopen **Wallet** and unlock to resume.
+4. Use **Copy address** or **Save .txt** to share the complete 2,672-character `shca1` address on one line. Keep the .db file private. Check the full address in the native wallet before receiving any funds.
+
+Use **Lock wallet** when finished. The page locks on reload or after five minutes of inactivity. One encrypted wallet is stored per extension installation in the browser profile. Resetting the header cache leaves it intact. Removing the extension, clearing its storage or changing the unpacked path may lose access to that copy.
+
+![The local wallet creation form in Chromium](docs/wallet.png)
+
+### Recovery and native use
+
+On a fresh profile, select **Wallet → Restore from backup** and supply your original encrypted .db file and passphrase. This also lets you rehearse recovery without touching the first profile. The extension refuses to overwrite a wallet or import a database with transaction history.
+
+The backup is a full [Hegemon v0.12.0 wallet](https://github.com/Pauli-Group/Hegemon/tree/539c6c30def0f287e53eba093bc313dddbd3da48/wallet) in native store format v20, with address zero registered. From the native repository, run this offline check on a **private working copy** of the file. Enter the passphrase when prompted.
+
+```sh
+./target/release/private-spend --wallet /path/to/working-copy.db bootstrap-address --index 0
+```
+
+Compare the entire returned address with the saved text. After using the native wallet, retain and back up its updated store. The extension's original backup does not track subsequent addresses, local notes or transaction records. Avoid using two copies for spending.
 
 ## Troubleshooting
 
@@ -62,7 +87,7 @@ The full check runs formatting, Clippy, Rust tests, native RPC replay through We
 
 ## Privacy and trust
 
-- No keys, signing, injected page scripts, wallet connection, server-side analytics or remote executable code.
+- The wallet creates keys on the device and stores only the encrypted file and backup confirmation. No transaction signing, injected page scripts, website wallet connection, analytics or remote executable code.
 - The extension can reach IPv4 loopback by default. Other supported hosts require an explicit Chromium permission. Chrome scopes those grants to the scheme and host across ports. Only the configured URLs are used.
 - Source operators see your IP, block requests and timing. The action ID stays local. A lookup downloads the whole requested action body from an RPC source.
 - The extension stores endpoint URLs, the original checkpoint bytes when used as a starting point and subsequent header inputs in the browser profile. It rechecks these locally on opening. Closing the tab ends the work. There is no background polling.

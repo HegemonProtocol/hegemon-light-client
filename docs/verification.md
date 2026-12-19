@@ -2,9 +2,20 @@
 
 ## Scope
 
-The extension consumes HTTP JSON-RPC or the public explorer's read-only HTTPS API and verifies in a full extension tab. The Manifest V3 worker only opens or focuses that tab. This avoids depending on popup lifetime or keeping a background worker awake. The tab has no content script, external message listener, private key input or transaction submission API. The extension ships its fonts and WebAssembly locally.
+The dashboard consumes HTTP JSON-RPC or the public explorer's read-only HTTPS API and verifies in a full extension tab. The Manifest V3 worker only opens or focuses that tab. Wallet setup uses a separate extension tab. The extension has no content script, external message listener or transaction submission API. It ships its fonts and WebAssembly locally.
 
 The node side is unchanged. The Rust verifier uses [consensus-light-client](https://github.com/Pauli-Group/Hegemon/tree/539c6c30def0f287e53eba093bc313dddbd3da48/consensus-light-client), the shared action-root helper in protocol-kernel and hegemon-hash384. All three resolve to the v0.12.0 revision `539c6c30def0f287e53eba093bc313dddbd3da48`. The build lockfiles commit the dependency resolution. The extension has not undergone a security audit.
+
+## Local wallet
+
+Wallet setup is independent of the header history, proof archive, explorer and RPC nodes. The dashboard opens the wallet page without passing chain data. The page restricts connections to its own origin and uses a single-use module worker. The worker loads only the bundled `wallet.wasm`, which has no host imports. These pages share an extension origin. A compromised extension build or browser can access secrets during use. Check the build and use a trusted device.
+
+- On creation, Web Crypto fills the module's buffer with 32 random root bytes, a 16-byte salt and a 12-byte nonce. There is no fallback RNG. Passphrases use unnormalized UTF-8, including spaces. Only the encrypted store and public address are returned. The worker checks that the ciphertext reopens to the same address. It clears its typed buffers and Wasm memory before terminating. JavaScript strings and browser-managed copies cannot be reliably erased.
+- The module implements the fresh full-wallet subset of [Hegemon v0.12.0](https://github.com/Pauli-Group/Hegemon/tree/539c6c30def0f287e53eba093bc313dddbd3da48/wallet/src). It calls the upstream key expander, ML-KEM-1024, domain-separated hashing, viewing-key helpers and Poseidon2 sponge. The address glue follows the native V8 field conversions and serializes v5, suite 7, index 0, the recipient, the full authorization and the encapsulation key as lowercase Bech32m. The wallet is fresh and unsynced. Neither the address nor the backup proves a network connection, chain state or funds.
+- The encrypted file follows wallet store v20. Argon2id v19 (19 MiB, two iterations, one lane) derives a 32-byte key. ChaCha20-Poly1305 authenticates the salt as additional data. Anyone with a copy can attempt to guess the passphrase offline. Use a strong, unique passphrase. The reader requires the exact 948-byte envelope before decryption, rederives the keys and compares the entire plaintext to a newly serialized wallet with address zero registered. This rejects populated stores and incompatible versions without attempting migrations.
+- IndexedDB stores the encrypted file separately from headers, plus a flag recording the backup check. Initial writes use an atomic insert. Unlocking derives the address again. Locking hides the address and clears the form. Downloads, clipboard contents, password managers and backups are outside the extension's control.
+
+No wallet scanning, balance calculation, signing or broadcasting is implemented. The [native interoperability tests](../tests/README.md) cover the file and address formats. They do not constitute an independent security review.
 
 ## Network anchor
 

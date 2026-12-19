@@ -157,7 +157,15 @@ h2,
   border-left: 1px solid #36506e;
 }
 .tools {
-  gap: 26px;
+  gap: 12px;
+}
+#wallet {
+  color: #90f3ff;
+  border-color: #206782;
+  background: #0c3047;
+}
+#wallet:hover {
+  background: #174361;
 }
 .network {
   font: 500 13px var(--mono);
@@ -613,10 +621,12 @@ dd {
     width: 25%;
   }
 }
-@media (max-width: 805px) {
+@media (max-width: 890px) {
   .network {
     display: none;
   }
+}
+@media (max-width: 805px) {
   .columns {
     grid-template-columns: 1fr;
   }
@@ -713,6 +723,15 @@ dd {
   }
   footer {
     align-items: flex-start;
+  }
+}
+@media (max-width: 450px) {
+  .tools {
+    gap: 8px;
+  }
+  .nav .brand {
+    font-size: 0;
+    gap: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

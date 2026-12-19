@@ -3,4 +3,6 @@
 /node_modules/
 /test-results/
 *.log
+*.db
+*.db.lock
 .DS_Store

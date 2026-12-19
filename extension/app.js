@@ -4,8 +4,10 @@ import { sync, restore, atHeight, rpcSource } from "./chain.js";
 import { CHECKPOINT_URL, downloadProof, verifyProof } from "./proofs.js";
 import { EXPLORER, explorerSource, explorerURL } from "./explorer.js";
 import { openStore } from "./store.js";
+import { openPage } from "./tabs.js";
 
 const $ = (id) => document.getElementById(id);
+$("wallet").onclick = () => openPage("wallet.html");
 const text = (id, value) => {
   $(id).textContent = value;
 };

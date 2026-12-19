@@ -44,9 +44,21 @@ const env = {
   ].join("\x1f"),
 };
 const cargo = (args, opts) => execFileSync("cargo", args, { env, maxBuffer: 16 * 1024 * 1024, ...opts });
-cargo(["build", "--target", target, "--release", "--locked", "--no-default-features", ...features], {
-  stdio: "inherit",
-});
+cargo(
+  [
+    "build",
+    "--workspace",
+    "--target",
+    target,
+    "--release",
+    "--locked",
+    "--no-default-features",
+    ...features,
+  ],
+  {
+    stdio: "inherit",
+  },
+);
 const meta = JSON.parse(
   cargo([
     "metadata",
@@ -60,8 +72,11 @@ const meta = JSON.parse(
   ]),
 );
 const wasm = readFileSync(join(meta.target_directory, target, "release", "hegemon_light_client.wasm"));
+const wallet = readFileSync(join(meta.target_directory, target, "release", "hegemon_wallet_wasm.wasm"));
+assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(wallet)), []);
 for (const path of [process.cwd(), cargoHome, sysroot]) {
   assert.ok(!wasm.includes(path + "/"), "The verifier contains a local build path");
+  assert.ok(!wallet.includes(path + "/"), "The wallet contains a local build path");
 }
 const { network } = await openVerifier(wasm);
 assert.equal(
@@ -71,9 +86,9 @@ assert.equal(
     : "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3",
 );
 
-// Package only the extension, the two Latin font subsets and the verifier.
+// Package only the extension, the two Latin font subsets and the local Wasm modules.
 // Cargo crates can share license text. Collect each unique notice once.
-const files = { "verifier.wasm": wasm };
+const files = { "verifier.wasm": wasm, "wallet.wasm": wallet };
 const notices = new Map();
 for (const pkg of meta.packages) {
   if (!pkg.source) continue;
@@ -102,6 +117,12 @@ for (const font of ["jetbrains-mono", "space-grotesk"]) {
 for (const name of [
   "manifest.json",
   "worker.js",
+  "tabs.js",
+  "wallet.html",
+  "wallet.css",
+  "wallet.js",
+  "wallet-worker.js",
+  "wallet-store.js",
   "index.html",
   "style.css",
   "app.js",

@@ -31,6 +31,9 @@ test("distribution contains the checked release Wasm and no test or page integra
   }
   assert.ok(!manifest.content_security_policy.extension_pages.includes("'unsafe-eval'"));
   assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(files["verifier.wasm"])), []);
+  assert.ok(Buffer.from(files["wallet.wasm"]).equals(readFileSync("dist/chromium/wallet.wasm")));
+  assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(files["wallet.wasm"])), []);
+  assert.equal(Buffer.from(files["wallet.wasm"]).includes("disposable test passphrase"), false);
 });
 
 test("bounded transport rejects duplicate/missing response IDs and refuses redirects and credentials", async (t) => {
