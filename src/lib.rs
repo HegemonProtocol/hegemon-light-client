@@ -5,6 +5,8 @@ mod actions;
 mod body;
 #[cfg(not(feature = "native-vectors"))]
 mod checkpoint;
+#[cfg(all(feature = "validity-lab", not(feature = "native-vectors")))]
+mod validity;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
@@ -263,6 +265,8 @@ pub fn dispatch(metadata: &[u8], body: &[u8]) -> Result<Value> {
             checkpoint::verify(body, request["now"].as_u64().ok_or("Invalid time")?)
                 .map(|tip| json!(tip))
         }
+        #[cfg(all(feature = "validity-lab", not(feature = "native-vectors")))]
+        Some("labJournal" | "labVerify") => validity::check(&request, body),
         Some("inclusion") => actions::check(&request, body),
         _ => Err("Unknown verification request".into()),
     }

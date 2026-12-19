@@ -31,5 +31,6 @@ panic = "abort"
 strip = true
 
 [features]
+validity-lab = []
 # Compiled only for the separate test bundle. The distributable pins release genesis.
 native-vectors = ["consensus-light-client/smzl-cpu-test-support"]
