@@ -1,5 +1,6 @@
 // Separate opt-in service. Only public blocks go into the persistent process.
 // A scan key lives in the request and native scan call, never in a log or file.
+import { scanPool, ScanError } from "./scan-pool.mjs";
 import { spawn } from "node:child_process";
 import { gateway } from "./gateway.mjs";
 import { createInterface } from "node:readline";
@@ -77,7 +78,6 @@ export function indexProcess(path = binary) {
 }
 
 export function thinHandler(index, healthy = () => true) {
-  let active = false;
   return async function handle(req, res) {
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.setHeader("Content-Type", "application/json");
@@ -89,7 +89,7 @@ export function thinHandler(index, healthy = () => true) {
     if (req.url !== THIN_PATH) return reject(404);
     if (req.headers.origin !== undefined && !/^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin))
       return reject(403);
-    if (!healthy() || index.busy || index.stopped || active) return reject(503);
+    if (!healthy() || index.busy || index.stopped) return reject(503);
     const meta = { schema: THIN_SCHEMA, genesis: GENESIS, ...index.tip };
     if (req.method === "GET") return res.end(JSON.stringify(meta));
     if (
@@ -101,7 +101,9 @@ export function thinHandler(index, healthy = () => true) {
       Number(req.headers["content-length"]) > 4608
     )
       return reject(400);
-    active = true;
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    res.once("close", cancel);
     const body = Buffer.alloc(Number(req.headers["content-length"]));
     try {
       let offset = 0;
@@ -113,13 +115,16 @@ export function thinHandler(index, healthy = () => true) {
       const query = JSON.parse(body.toString());
       if (Object.keys(query).sort().join() !== "hash,height,key,recipient") return reject(400);
       if (query.height !== meta.height || query.hash !== meta.hash || !healthy()) return reject(409);
-      const snapshot = await index.scan(scanFields(query));
+      const fields = scanFields(query);
+      body.fill(0);
+      const snapshot = await index.scan(fields, controller.signal);
+      if (res.destroyed) return;
       res.end(JSON.stringify({ ...meta, snapshot }));
-    } catch {
-      reject(400);
+    } catch (err) {
+      if (!res.destroyed) reject(err instanceof ScanError ? err.status : 400);
     } finally {
       body.fill(0);
-      active = false;
+      res.off("close", cancel);
     }
   };
 }
@@ -132,14 +137,16 @@ export async function follower(index, batch, verifier) {
   const source = rpcSource(batch);
   let parent = network.tip,
     refreshed = 0,
+    changing = false,
     writing = false;
   return {
-    healthy: () => !writing && Date.now() - refreshed < 30000,
+    healthy: () => !changing && Date.now() - refreshed < 30000,
     async refresh() {
       if (index.busy || writing) return false;
       writing = true;
       try {
         const latest = await source.identify(network);
+        changing = parent.height !== latest.height || parent.hash !== latest.hash;
         if (
           parent.height > latest.height ||
           (parent.height && (await source.hashAt(parent.height)) !== parent.hash)
@@ -189,6 +196,7 @@ export async function follower(index, batch, verifier) {
         await index.reset();
         throw Error("Index refresh failed");
       } finally {
+        changing = false;
         writing = false;
       }
     },
@@ -203,7 +211,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.env.THIN_VERIFIER ?? new URL("../../dist/chromium/verifier.wasm", import.meta.url),
     ),
   );
-  const index = indexProcess(process.env.THIN_INDEX);
+  const index = scanPool([indexProcess(process.env.THIN_INDEX), indexProcess(process.env.THIN_INDEX)]);
   const sync = await follower(index, rpcClient(upstream), verifier);
   const server = gateway(upstream, thinHandler(index, sync.healthy));
   server.listen(Number(process.env.THIN_PORT ?? 8796), "127.0.0.1");

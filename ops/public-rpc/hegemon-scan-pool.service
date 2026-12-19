@@ -1,0 +1,33 @@
+[Unit]
+Description=Hegemon Thin wallet scanner
+After=network-online.target hegemon-rpc.service
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=6
+
+[Service]
+WorkingDirectory=/opt/hegemon-scan-pool
+DynamicUser=yes
+ExecStart=/usr/bin/node ops/public-rpc/scanner.mjs
+Restart=always
+RestartSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=768M
+MemorySwapMax=0
+CPUQuota=200%
+TasksMax=48
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
