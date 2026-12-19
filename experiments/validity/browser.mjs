@@ -3,7 +3,6 @@ import { chromium } from "playwright-core";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { labCall, wasmPath } from "./wasm.mjs";
-
 import { inputs, replay } from "./control.mjs";
 
 const prefix = process.argv[2] ?? "experiments/validity/evidence/1-2";

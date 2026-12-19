@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { openVerifier } from "../../extension/verifier.js";
 import { labCall, wasmPath } from "./wasm.mjs";
-
 import { inputs, replay } from "./control.mjs";
 
 const dir = process.argv[2] ?? "experiments/validity/evidence";
@@ -37,5 +37,19 @@ assert.throws(
     ),
   /Receipt does not match/,
 );
-assert.throws(() => verifier.checkpoint(Buffer.from(expected.slice(2), "hex")), /Unknown checkpoint/);
+const receipt = await readFile("experiments/validity/evidence/1-2.receipt");
+assert.equal(
+  createHash("sha256").update(receipt).digest("hex"),
+  "f68034a7a3c37119858120e58a5911a885dda5cbe0146679d22c413cd28d9295",
+);
+const verify = (chain, proof) => labCall(exports, { op: "labVerify", range: chain }, proof);
+assert.deepEqual(verify(range, receipt), {
+  first: 1,
+  last: 2,
+  scope: "partial-action-check",
+  spends: 0,
+});
+assert.throws(() => verify(wrong, receipt), /Receipt does not match/);
+assert.throws(() => verify(range, Buffer.concat([receipt, Buffer.of(0)])), /Malformed lab receipt/);
+assert.throws(() => verifier.checkpoint(receipt), /Unknown checkpoint/);
 console.log("Range coverage, chain continuity, counts and separation from header proofs passed.");

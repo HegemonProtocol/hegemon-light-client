@@ -1,0 +1,25 @@
+{
+  "chromium": "161.0.8219.4",
+  "receiptBytes": 223330,
+  "claim": {
+    "first": 1,
+    "last": 2,
+    "scope": "partial-action-check",
+    "spends": 0
+  },
+  "loadMs": 106.89999999850988,
+  "times": [
+    53.69999999552965,
+    57.20000000298023,
+    43.100000001490116,
+    59.600000001490116,
+    55.69999999552965,
+    42
+  ],
+  "errors": [
+    "Receipt does not match this verified range",
+    "Invalid lab proof",
+    "Expected bounded succinct STARK"
+  ],
+  "memoryBytes": 2621440
+}
