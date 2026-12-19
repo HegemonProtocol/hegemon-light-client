@@ -1,0 +1,19 @@
+location ^~ /wallet-sync/v1/ {
+    if ($request_method != GET) { return 405; }
+    limit_conn hgn_range_conn 3;
+    limit_conn_status 429;
+    limit_req zone=hgn_range burst=10 nodelay;
+    limit_req_status 429;
+    client_max_body_size 1k;
+    proxy_set_header Host localhost;
+    proxy_set_header Forwarded "";
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header X-Real-IP "";
+    proxy_set_header Authorization "";
+    proxy_set_header Cookie "";
+    proxy_pass http://127.0.0.1:19945;
+    proxy_next_upstream off;
+    proxy_buffering off;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 20s;
+}

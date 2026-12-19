@@ -70,10 +70,13 @@ export async function transact({ url, backup, address, password, payment, journa
     const remote = channel((data) => worker.postMessage(data), progress, signal);
     const read = backgroundReads(url, signal, progress);
     worker.onmessage = async ({ data, ports }) => {
-      if (!data.calls) return remote.receive(data);
+      if (!data.calls && !data.range) return remote.receive(data);
       const [port] = ports;
       try {
-        port.postMessage({ ok: await read(...data.calls) });
+        const ok = data.range
+          ? await backgroundRequest({ op: "range", url, range: data.range }, signal)
+          : await read(...data.calls);
+        port.postMessage({ ok });
       } catch (error) {
         port.postMessage({ error: error.message, code: error.code });
       } finally {

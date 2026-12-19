@@ -1,0 +1,2 @@
+limit_req_zone $binary_remote_addr zone=hgn_range:1m rate=4r/s;
+limit_conn_zone $binary_remote_addr zone=hgn_range_conn:1m;

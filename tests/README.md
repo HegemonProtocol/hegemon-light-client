@@ -63,3 +63,24 @@ One input, one recipient and one change output on a disposable synthetic history
 The first single-thread run measured the prover only. The second and the four-thread run also passed independent native verification and the full loopback test. WASM memory is the high-water size of linear memory in this worker, excluding other Chromium allocations. The public carrier was 177,065 bytes. No payment was broadcast to a live network.
 
 After installing the prerequisites in the project README, run `npm run check`. The suite checks the release pins, replay and fork ordering, header mutation rejection, RPC errors and bounds, action inclusion and absence, cache restoration, host access and tab behavior. Browser captures are written under `test-results`. Browser tests run against a temporary profile only.
+
+## Balance scan benchmark
+
+The comparison pins the public SMZL chain at [height 517](https://hegemonprotocol.com/mainnet-api/v1/block/517?limit=1). It includes 517 rewards and four private spends at heights 472, 490 and 517. The wallet is the disposable v20 fixture. All payment activity in these tests is historical. Both scans end at the same verified hash with zero available HGN.
+
+### Public endpoint
+
+The public endpoint was tested in fresh Linux Chromium profiles through the extension service worker. The harness capped the advertised tip at the captured height, hash and timestamp. Headers, action bytes and proofs came from the live service. Timing runs from starting a scan to the balance view, including browser verification, decryption and encrypted local storage. Values are single observations with one-second polling. The previous run also saved public RPC responses for replay. Browser automation, concurrent workloads and network variation affect the absolute times.
+
+| Build | Cold scan | HTTP requests | Response payload bytes |
+| --- | ---: | ---: | ---: |
+| v0.6.0 per-block RPC | 409.1 s | 1,620 | 5,829,288 |
+| v0.7.0 binary ranges | 60.7 s | 13 | 2,363,277 |
+
+The new run used three header pages, three action pages and seven ordinary RPC POSTs. That is a 6.7× speedup, 99.2% fewer requests and 59.5% fewer payload bytes. Payload counts exclude request and TLS overhead. Both builds used a first-time wallet. The binary server cache already covered the requested history. The one-time server backfill through 1,000 took roughly 115 seconds, independent of user requests. This workload has relatively few spends. Proof-heavy histories require more local computation and can hit the range byte cap sooner.
+
+### Controlled replay
+
+Run `npm run build` and install the Playwright browser as in the project README. To regenerate the input, run `node tests/capture-scan.mjs` once. This optional command makes read-only public RPC requests and refuses to overwrite `test-results/517.json`. Alternatively, use an existing capture at that path. Then run `npm run bench:scan`. The replay itself is restricted to loopback. It starts a cache over the same captured records and compares two fresh Chromium profiles with 100 ms of added delay per HTTP request. Both profiles use v0.7.0. The JSON-only server returns an error to each initial range probe, exercising automatic fallback. A second scan in each profile verifies reuse of the encrypted cursor. Cache population is excluded from the scan timings.
+
+On the same host the loopback replay took **46.784 s** over binary ranges and **289.733 s** over the JSON fallback, a 6.19× speedup. The fallback made 1,622 requests including the two unavailable-range probes. Both repeat scans used five RPC requests and fetched zero bodies. Repeat scans took 8.624 s and 13.414 s respectively. They run the same local replay work, so variation on repeats should not be attributed to the transport.

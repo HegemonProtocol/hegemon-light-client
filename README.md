@@ -39,6 +39,8 @@ Use **Lock wallet** when finished. The page locks on reload or after five minute
 
 The explorer and STARK archive cover headers. They omit the encrypted action bodies a wallet needs and provide no broadcast method. You can use a remote Hegemon **v0.12.0 SMZL** RPC without running your own full node. The default wallet RPC is `https://static.176.218.29.2.clients.your-server.de/`. It is a dedicated public-submit node. The proof publisher and its private RPC are separate.
 
+As of v0.7.0 the wallet automatically requests [cached binary ranges](ops/public-rpc/README.md#binary-wallet-cache) of up to 256 blocks from the selected RPC. The extension still verifies the headers, complete actions and spend proofs locally. Older RPCs continue to work through ordinary JSON-RPC. On a [517-block mainnet comparison](tests/README.md#balance-scan-benchmark) the first scan took 61 seconds with ranges and 409 seconds with the previous extension. Network latency, payment volume and CPU speed affect the result.
+
 1. Install the extension or rebuild `master` in the same directory and reload it in `chrome://extensions`. Complete the backup check. No separate wallet program or native messaging permission is needed.
 2. Open **Wallet → Balance & send**. Keep the prefilled public RPC or choose a custom HTTPS or loopback endpoint. To cross-check the chain, first sync the dashboard with the explorer and STARK checkpoint.
 3. Enter your passphrase and select **Scan balance**. The first scan downloads public block data from genesis. Leave the tab open. Later scans resume from your encrypted working copy. If a scan pauses after a 2,048-header page, scan again. **Lock wallet** stops the operation.
@@ -111,7 +113,7 @@ The full check runs formatting, Clippy, Rust tests, native RPC replay through We
 ## Privacy and trust
 
 - The browser stores an encrypted backup, a backup confirmation and a separate encrypted working copy with notes and payment attempts. The local wallet runs in a dedicated worker for each operation. There is no injected script, website wallet connection, analytics or remote executable code.
-- Chromium grants access to the dedicated public RPC hostname and IPv4 loopback on installation. Other hosts require explicit permission. JSON-RPC POSTs go through the Manifest V3 service worker only when you request an operation. Host grants span ports. The selected URLs are used without credentials, cookies or redirects.
+- Chromium grants access to the dedicated public RPC hostname and IPv4 loopback on installation. Other hosts require explicit permission. JSON-RPC POSTs and binary range GETs go through the Manifest V3 service worker only when you request an operation. Host grants span ports. The selected URLs are used without credentials, cookies or redirects.
 - Operators see your IP, timing, block requests and any public transaction you submit. Action lookup downloads a whole action body without sending the searched ID. Wallet scans never query by address, viewing key or note. Correlating scans with submissions can still reveal activity.
 - The extension stores endpoint URLs, the original checkpoint bytes when used as a starting point and subsequent header inputs in the browser profile. It rechecks these locally on opening. Closing the tab ends the work. There is no background polling.
 

@@ -88,7 +88,7 @@ const FIELDS = [
   "nonce",
 ];
 
-async function rpcInput(batch, height, latest, network) {
+export async function rpcInput(batch, height, latest, network) {
   const hash = await hashAt(batch, height);
   const [h, timestamps, reward] = await batch(
     ["chain_getHeader", hash],
@@ -229,7 +229,10 @@ export async function sync({ source, verifier, chain, save, signal, progress, ch
     const row = await readCandidate(source, parent, latest, verifier);
     replacement.push(row);
     parent = row.tip;
-    if ((replacement.length % 8 === 0 || height === end) && prefers(parent, chain.at(-1))) {
+    if (
+      (replacement.length % (source.saveInterval ?? 8) === 0 || height === end) &&
+      prefers(parent, chain.at(-1))
+    ) {
       if ((await source.hashAt(height)) !== parent.hash) throw new Error("Branch changed during sync");
       signal.throwIfAborted();
       const from = replacement[0].tip.height;

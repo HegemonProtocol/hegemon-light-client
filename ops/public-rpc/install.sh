@@ -68,6 +68,9 @@ install -m 644 check.mjs gateway.mjs "$root/ops/public-rpc/"
 install -m 644 hegemon-rpc-*.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now hegemon-rpc-node.service
+bash install-cache.sh
+install -m644 wallet-limits.nginx /etc/nginx/snippets/hegemon-wallet-limits.conf
+install -m644 wallet-sync.nginx /etc/nginx/snippets/hegemon-wallet-sync.conf
 systemctl enable hegemon-rpc-gateway.service
 systemctl start --no-block hegemon-rpc-gateway.service
 

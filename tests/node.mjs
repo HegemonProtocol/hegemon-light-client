@@ -50,11 +50,22 @@ export function replayRpc(rows) {
     });
 }
 
-export async function serve(rows, extra = {}) {
+export async function serve(rows, extra = {}, { ranges, latency = 0 } = {}) {
   const calls = [];
+  const metrics = { requests: 0, bytes: 0 };
   const rpc = replayRpc(rows);
   const server = createServer(async (request, response) => {
     try {
+      if (latency) await new Promise((resolve) => setTimeout(resolve, latency));
+      metrics.requests++;
+      if (request.method === "GET" && ranges) {
+        response.on(
+          "finish",
+          () => (metrics.bytes += Number(response.getHeader("content-length") ?? 0)),
+        );
+        ranges.emit("request", request, response);
+        return;
+      }
       let data = "";
       for await (const part of request) data += part;
       const requests = JSON.parse(data);
@@ -72,7 +83,9 @@ export async function serve(rows, extra = {}) {
         ? (await Promise.all(requests.map(reply))).reverse()
         : await reply(requests);
       response.writeHead(200, { "Content-Type": "application/json" });
-      response.end(JSON.stringify(result));
+      const encoded = JSON.stringify(result);
+      metrics.bytes += Buffer.byteLength(encoded);
+      response.end(encoded);
     } catch {
       response.writeHead(400);
       response.end("unexpected RPC");
@@ -83,6 +96,7 @@ export async function serve(rows, extra = {}) {
   return {
     url: "http://127.0.0.1:" + server.address().port + "/",
     calls,
+    metrics,
     close: () => {
       server.close();
       server.closeAllConnections();

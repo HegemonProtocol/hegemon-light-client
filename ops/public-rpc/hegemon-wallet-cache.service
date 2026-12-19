@@ -1,0 +1,32 @@
+[Unit]
+Description=Hegemon read-only wallet range cache
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=hegemon-wallet-cache
+StateDirectoryMode=0700
+WorkingDirectory=/opt/hegemon-wallet-cache
+Environment=RPC_PORT=9944
+EnvironmentFile=-/etc/default/hegemon-wallet-cache
+ExecStart=/usr/bin/node ops/public-rpc/ranges.mjs
+Restart=always
+RestartSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=384M
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

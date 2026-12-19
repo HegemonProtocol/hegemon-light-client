@@ -1,4 +1,5 @@
 import { openPage } from "./tabs.js";
+import { downloadRange } from "./wallet-ranges.js";
 import { endpoint, rpcClient, walletClient } from "./rpc.js";
 import { EXPLORER, explorerURL } from "./explorer.js";
 self.openDashboard = () => openPage("index.html");
@@ -17,6 +18,7 @@ async function run(message, wallet, signal) {
     message.calls.length <= 3
   )
     return rpcClient(url, signal)(...message.calls);
+  if (wallet && message.op === "range") return downloadRange(url, message.range, signal);
   if (wallet && message.op === "capabilities") return walletClient(url, signal).capabilities();
   if (wallet && message.op === "submit")
     return walletClient(url, signal).submit(message.request, message.id);

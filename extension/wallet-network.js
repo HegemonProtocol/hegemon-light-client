@@ -5,13 +5,14 @@ import { openStore } from "./store.js";
 import { chunk } from "./rpc.js";
 import { restore, rpcSource, sync } from "./chain.js";
 import { verifyProof } from "./proofs.js";
+import { hex, paged, PAGE } from "./wallet-ranges.js";
 
 let chain, source, verifier, snapshot, signal;
 const limit = 1024 * 1024;
 
 // Dedicated workers do not have the extension runtime API. Ask the wallet
 // tab to relay read calls to the background service worker on a one-shot port.
-function batch(...calls) {
+function request(message) {
   return new Promise((resolve, reject) => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = ({ data }) => {
@@ -19,13 +20,30 @@ function batch(...calls) {
       if (data.error) reject(Object.assign(Error(data.error), { code: data.code }));
       else resolve(data.ok);
     };
-    self.postMessage({ calls }, [port2]);
+    self.postMessage(message, [port2]);
   });
 }
+const batch = (...calls) => request({ calls });
+const range = (query) => request({ range: query });
+const publicHeader = paged("headers", range);
+const publicBody = paged("actions", range);
 async function start() {
   if (source) throw Error("Already connected");
   signal = new AbortController().signal;
-  source = rpcSource(batch, signal);
+  const rpc = rpcSource(batch, signal);
+  source = {
+    ...rpc,
+    async *candidates(height, latest, network) {
+      const row = await publicHeader(height, latest.height);
+      if (!row) {
+        source.saveInterval = 8;
+        yield* rpc.candidates(height, latest, network);
+        return;
+      }
+      source.saveInterval = PAGE;
+      yield { ...row, rawStateRoot: latest.state_root };
+    },
+  };
   const file = await fetch(new URL("verifier.wasm", import.meta.url));
   verifier = await openVerifier(await file.arrayBuffer());
   const genesis = verifier.network.tip.hash;
@@ -71,6 +89,26 @@ async function start() {
 async function part(height, index) {
   const tip = chain[height];
   if (!tip || !height) throw Error("Missing verified wallet header.");
+  if (index === 0) {
+    const row = await publicBody(height, snapshot.height);
+    if (row && row.hash !== tip.hash) throw Error("Wallet range changed branches. Scan again.");
+    if (row?.body.length) {
+      return {
+        header: {
+          height,
+          hash: tip.hash,
+          parent: tip.parentHash,
+          root: tip.actionRoot,
+          count: tip.txCount,
+          size: row.body.length,
+          digest: row.digest,
+        },
+        index,
+        data: hex(row.body),
+        last: true,
+      };
+    }
+  }
   const c = await chunk(batch, tip.hash, height, index, signal);
   if (
     c.parent_hash !== tip.parentHash ||

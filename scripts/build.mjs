@@ -128,6 +128,7 @@ for (const name of [
   "wallet-worker.js",
   "wallet-store.js",
   "wallet-network.js",
+  "wallet-ranges.js",
   "wallet-engine.js",
   "wallet-local.js",
   "wallet-thread.js",

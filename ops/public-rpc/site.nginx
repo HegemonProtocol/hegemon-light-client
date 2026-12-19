@@ -1,3 +1,4 @@
+include /etc/nginx/snippets/hegemon-wallet-limits.conf;
 limit_req_zone $binary_remote_addr zone=wallet:10m rate=24r/s;
 limit_conn_zone $binary_remote_addr zone=wallet_conn:10m;
 server {
@@ -26,5 +27,6 @@ server {
         proxy_buffering off;
         proxy_read_timeout 115s;
     }
+    include /etc/nginx/snippets/hegemon-wallet-sync.conf;
     location / { return 404; }
 }

@@ -38,5 +38,31 @@ Use that exact URL in **Wallet → Balance & send** only after the check returns
 ## Public limits
 
 - Native `public-submit` binds to IPv4 loopback on 9944. The allowlist gateway binds to loopback on 19944. nginx terminates TLS, overwrites the client IP header, disables access logging and never retries upstream submissions. The operator can still observe IP, timing and any submitted public action.
-- Only JSON POST to the root, with no browser origin or a Chromium extension origin, is accepted. Origin filtering prevents ambient website access. It provides no authentication. Requests are capped at 256 KiB, read batches at three calls, timestamps at one height and action data at one chunk per call. The only allowed write is one standalone ordinary-format private-spend envelope. Native validation decides whether it is admissible.
+- The JSON-RPC gateway accepts POST to the root, with no browser origin or a Chromium extension origin. Origin filtering prevents ambient website access. It provides no authentication. Requests are capped at 256 KiB, read batches at three calls, timestamps at one height and action data at one chunk per call. The only allowed write is one standalone ordinary-format private-spend envelope. Native validation decides whether it is admissible.
 - Read methods are the six [header and action methods](../../docs/verification.md) plus `rpc_methods`, `hegemon_nodeConfig` and `hegemon_privateSpendParameters`. Limits are 2,400 method calls and three submissions per IP per minute. The node adds global backstops of 6,000 calls and 12 submissions per minute with one submission verification at a time. Check resource use and transfer charges before scaling up.
+
+## Binary wallet cache
+
+The public hostname serves a separate read-only service for the extension. The service binds to `127.0.0.1:19945` and reads the local public-submit listener on port 9944. No wallet state or addresses are needed. A single background loop follows the chain regardless of demand. It checks the network and the saved block hash, rewinds in 32-block steps on a fork, checks parent links and rechecks the last hash before advancing the on-disk cursor. Each block and cursor update uses an atomic rename. Restarting rechecks the saved tip before serving. An HTTP request only reads the published prefix from disk.
+
+The initial fill reads up to 32 blocks per pass with 100 ms pacing per block and a short break between passes. After catching up, the service polls every ten seconds. The files live under `/var/lib/hegemon-wallet-cache`. Allow for one file per block and monitor free space and inodes as history grows. New writes pause below 2 GiB free. Public API traffic, cache fill and other local reads share the native RPC budget.
+
+### Add to an existing dedicated public RPC host
+
+The fresh-server recipe already installs the cache. For an existing Linux host with systemd and Node.js 18.17 or newer at `/usr/bin/node`, run only the following command from the checkout as root.
+
+```sh
+bash ops/public-rpc/install-cache.sh
+```
+
+For another local RPC port set `RPC_PORT` in `/etc/default/hegemon-wallet-cache`. Keep the upstream on IPv4 loopback. The service unit denies remote network access. Install `wallet-limits.nginx` once in the nginx HTTP context and `wallet-sync.nginx` inside the public hostname's TLS server. The example in `site.nginx` uses includes. Preserve existing TLS, root JSON-RPC and submission policy. Check `nginx -t` before a graceful reload. Disable access logs for this location to avoid retaining scan histories.
+
+Check `journalctl -u hegemon-wallet-cache` and compare its published height with the node. Request the first header page with `curl -fSs https://HOST/wallet-sync/v1/headers/1/1 -o header.bin`. It should contain 548 bytes beginning with HGH1. Confirm the root still answers JSON-RPC and the two local listeners are closed to external access. To roll back, remove the location and limits includes, validate and reload nginx, then stop and disable only `hegemon-wallet-cache`. Clients automatically fall back to ordinary reads.
+
+### Range protocol v1
+
+- Use GET `/wallet-sync/v1/headers/{start}/{count}` or `/wallet-sync/v1/actions/{start}/{count}`. Start is a positive height. Count is 1 to 256. There are no parameters for an address, transaction, URL or arbitrary method. The nginx route limits request rate, concurrency and request size.
+- A successful response has type `application/octet-stream`. The 12-byte prefix carries four ASCII magic bytes (HGH1 or HGA1), a u32 first height and a u32 actual count. All integers are unsigned little endian. Heights are consecutive. A response can be shorter than requested when reaching the published cursor or 4 MiB. Continue from the next height. A missing range returns 404.
+- Each 536-byte header record contains the block hash, timestamp in milliseconds and two gross issued amounts as u64 values, then action count, message count, target bits and mining version as u32 values. The remaining fixed-width fields follow [headerFields](../../extension/wallet-ranges.js). The height and header history length are implicit. The wallet checks the full state-root preimage against the RPC view and verifies every reconstructed header.
+- Each action record carries a 32-byte block hash, 48-byte body digest, u32 length and canonical SCALE body. A length of zero directs the wallet to the existing hash-addressed 1 MiB chunk API for oversized blocks. Hashes must match verified headers. The wallet enforces body, ID, count and ordered root checks before scanning.
+- Cache entries are untrusted. Clients read the current tip directly from RPC, reject invalid frames, and stop on a branch mismatch. After a fork, allow the writer to catch up before rescanning. An unavailable cache or unsupported node leaves the original RPC path available. A server can still withhold data or hide a stronger chain.
