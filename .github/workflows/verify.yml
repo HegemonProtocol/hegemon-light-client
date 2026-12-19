@@ -11,7 +11,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
     steps:
@@ -39,7 +39,7 @@ jobs:
 
   wallet:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 65
     env:
       CARGO_NET_GIT_FETCH_WITH_CLI: "true"
     steps:
@@ -51,5 +51,4 @@ jobs:
           node-version: 24
       - run: npm ci --ignore-scripts
       - run: npm exec -- playwright-core install --with-deps --no-shell chromium
-      - run: npm run build
-      - run: npm run test:host
+      - run: npm run bench:wallet

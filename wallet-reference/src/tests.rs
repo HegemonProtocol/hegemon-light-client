@@ -75,7 +75,7 @@ fn open(dir: &Path, h: u64) -> Option<Session> {
     handle(dir, &mut s, req).unwrap();
     s
 }
-fn block(h: u64, actions: Vec<Vec<u8>>) -> Request {
+fn fixture(h: u64, actions: Vec<Vec<u8>>) -> Value {
     let body = actions.encode();
     let ids = actions
         .iter()
@@ -83,12 +83,49 @@ fn block(h: u64, actions: Vec<Vec<u8>>) -> Request {
         .collect::<Vec<_>>();
     let root = protocol_kernel::compute_native_action_root_v1(&ids);
     let digest = digest(domains::NATIVE_ACTION_BODY_V3, [body.as_slice()]);
-    serde_json::from_value(
-        json!({"op":"chunk","index":0,"data":format!("0x{}",hex::encode(&body)),
+    json!({"op":"chunk","index":0,"data":format!("0x{}",hex::encode(&body)),
         "header":{"height":h,"hash":hash(h),"parent":hash(h-1),"count":ids.len(),"size":body.len(),
-        "root":format!("0x{}",hex::encode(root)),"digest":format!("0x{}",hex::encode(digest))}}),
-    )
-    .unwrap()
+        "root":format!("0x{}",hex::encode(root)),"digest":format!("0x{}",hex::encode(digest))}})
+}
+fn block(h: u64, actions: Vec<Vec<u8>>) -> Request {
+    serde_json::from_value(fixture(h, actions)).unwrap()
+}
+
+// Invoked only by the offline Chromium benchmark. Create the encrypted
+// reward, or independently validate the browser proof and its change.
+#[test]
+#[ignore]
+fn browser_fixture() {
+    let out = std::path::PathBuf::from(std::env::var_os("HGN_TEST_DIR").unwrap());
+    let carrier = out.join("public-carrier.bin");
+    let mut blocks: Vec<_> = (1..=121)
+        .map(|h| fixture(h, if h == 1 { vec![reward()] } else { vec![] }))
+        .collect();
+    let mut receipt = None;
+    if carrier.exists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let mut state = open(dir, 122);
+        let action = encode_private_spend_candidate_action(
+            state.as_ref().unwrap().authority.context(),
+            &std::fs::read(carrier).unwrap(),
+        )
+        .unwrap();
+        receipt = Some(format!("0x{}", hex::encode(&action[..48])));
+        blocks.push(fixture(122, vec![action]));
+        for row in &blocks {
+            handle(
+                dir,
+                &mut state,
+                serde_json::from_value(row.clone()).unwrap(),
+            )
+            .unwrap();
+        }
+        let after = handle(dir, &mut state, Request::Balance).unwrap();
+        assert_eq!(after["available"], "299995000");
+    }
+    let data = json!({"blocks":blocks,"recipient":address(53).encode().unwrap(),"receipt":receipt});
+    std::fs::write(out.join("inputs.json"), serde_json::to_vec(&data).unwrap()).unwrap();
 }
 
 #[test]
@@ -96,7 +133,10 @@ fn offline_spend_and_change() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path();
     let mut s = open(dir, 1);
-    assert!(handle(dir, &mut s, Request::Balance).is_err());
+    assert_eq!(
+        handle(dir, &mut s, Request::Balance).unwrap_err().0,
+        "incomplete"
+    );
     let mut invalid = block(1, vec![reward()]);
     if let Request::Chunk { ref mut data, .. } = invalid {
         data.replace_range(2..4, "ff");
@@ -121,7 +161,13 @@ fn offline_spend_and_change() {
         amount: "100000000".into(),
         fee: "5000".into(),
     };
+    let started = std::time::Instant::now();
     let public = handle(dir, &mut s, payment()).unwrap();
+    println!(
+        "Native proof {} ms, payment {} ms",
+        public["proofMs"],
+        started.elapsed().as_millis()
+    );
     let pending = handle(dir, &mut s, Request::Balance).unwrap();
     assert_eq!(pending["uncertain"], 1);
     assert_eq!(pending["attempt"], public["attempt"]);

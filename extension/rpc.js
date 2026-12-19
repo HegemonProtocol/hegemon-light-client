@@ -60,7 +60,7 @@ export function rpcClient(input, signal) {
   return transport(input, signal, METHODS);
 }
 
-// Rebuild the exact public v0.12 PrivateSpend envelope. The local helper
+// Rebuild the exact public v0.12 PrivateSpend envelope. The wallet worker
 // never selects the RPC method or adds fields to the public request.
 export function spendEnvelope(request) {
   const body = request?.public_args;

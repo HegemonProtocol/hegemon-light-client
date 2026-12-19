@@ -7,4 +7,6 @@
 *.db.lock
 .DS_Store
 
-/wallet-host/target/
+/wallet-reference/target/
+
+/wallet-browser/target/

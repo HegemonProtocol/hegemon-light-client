@@ -40,6 +40,7 @@ const payments = initPayments({
   wallet: () => ({ backup: record.backup, address }),
   feedback,
   resetTimer,
+  download,
   receive: () => show("receive"),
 });
 function feedback(message = "", error = false) {

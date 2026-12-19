@@ -1,5 +1,5 @@
-// Separate from the header cache. Only a single authenticated encrypted
-// wallet file and its backup-check flag are stored in this database.
+// Separate from the header cache. Keep the original encrypted backup
+// immutable. The encrypted working copy includes the submission journal.
 export const FILE_SIZE = 948;
 
 export function sameFile(a, b) {
@@ -40,8 +40,45 @@ export function confirmBackup(backup) {
     const current = store.get("primary");
     current.onsuccess = () => {
       if (!sameFile(current.result?.backup, backup)) return tx.abort();
-      store.put({ backup, verified: true }, "primary");
+      store.put({ ...current.result, verified: true }, "primary");
     };
     return current;
+  });
+}
+
+// Never silently start over if a previously committed journal is missing.
+// Recheck the revision at commit even though the tab holds the sync lock.
+export function workingCopy(backup, expected, snapshot) {
+  const write = snapshot !== undefined;
+  return transaction(write, (store, tx) => {
+    const primary = store.get("primary");
+    const copy = store.get("working");
+    copy.onsuccess = () => {
+      const record = primary.result;
+      const version = record?.revision ?? 0;
+      if (
+        !record?.verified ||
+        !sameFile(record.backup, backup) ||
+        !Number.isSafeInteger(version) ||
+        version < 0 ||
+        (version === 0
+          ? copy.result !== undefined
+          : copy.result?.revision !== version ||
+            !(copy.result.bytes instanceof Uint8Array) ||
+            !copy.result.bytes.length)
+      )
+        return tx.abort();
+      if (!write) return;
+      if (
+        version !== expected ||
+        !(snapshot instanceof Uint8Array) ||
+        !snapshot.length ||
+        snapshot.byteLength !== snapshot.buffer.byteLength
+      )
+        return tx.abort();
+      store.put({ ...record, revision: version + 1 }, "primary");
+      store.put({ bytes: snapshot, revision: version + 1 }, "working");
+    };
+    return copy;
   });
 }

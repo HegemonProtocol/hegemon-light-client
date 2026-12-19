@@ -101,8 +101,8 @@
             <h2>Shielded wallet</h2>
             <p>Keys are generated and encrypted on this device. Wallet setup works offline.</p>
             <p>
-              Scanning and sending use the local Hegemon wallet helper. The RPC receives public requests
-              and completed transactions.
+              Your browser scans notes and creates private spend proofs. Your keys and passphrase stay on
+              this device.
             </p>
           </div>
         </aside>
@@ -170,6 +170,19 @@
                 submission.
                 <button type="button" id="wallet-public">Use public RPC</button>
               </p>
+              <details id="previous" hidden>
+                <summary>Move an existing payment history</summary>
+                <p>
+                  If you have pending payments, select the latest encrypted working .db for this backup
+                  before scanning. Close the old wallet first. This is a one-time import.
+                </p>
+                <label for="journal">Encrypted working copy</label>
+                <input type="file" id="journal" accept=".db" />
+                <label id="legacy" hidden>
+                  <input type="checkbox" id="settled" /> I have no outstanding payments in the old
+                  wallet.
+                </label>
+              </details>
               <label for="scan-password">Wallet passphrase</label>
               <input id="scan-password" type="password" autocomplete="off" required />
               <button class="primary" id="scan">Scan balance</button>
@@ -188,6 +201,7 @@
               <p id="sent" role="status"></p>
               <button class="primary" id="send">Send HGN</button>
               <button id="again">Rescan</button>
+              <button id="save-journal">Download encrypted working copy</button>
             </div>
             <form id="compose" hidden autocomplete="off">
               <label for="destination">Recipient <span>Full shca1 address</span></label>
@@ -231,13 +245,12 @@
             </form>
             <button id="back">Back to receive</button>
             <details id="setup">
-              <summary>Set up the local helper</summary>
+              <summary>Privacy and storage</summary>
               <p>
-                From your trusted light-client checkout, run the command for this extension ID. The
-                helper keeps an encrypted working copy on this computer. It has access to your wallet
-                while scanning or proving.
+                Chromium stores your scan progress and pending payments in an encrypted working copy.
+                Your backup restores keys. It does not include pending payments. Use one wallet at a
+                time.
               </p>
-              <code id="install-command"></code>
               <p>
                 The explorer and header proofs alone cannot scan notes. Your RPC sees your IP, requested
                 blocks and submissions. This experimental wallet has not been audited.

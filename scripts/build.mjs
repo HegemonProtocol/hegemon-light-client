@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
 import { openVerifier } from "../extension/verifier.js";
+import { browserWallet } from "./browser-wallet.mjs";
 
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const vectors = process.argv.includes("--vectors");
@@ -31,17 +32,16 @@ const revision = /^commit-hash: ([0-9a-f]{40})$/m.exec(version)?.[1];
 assert.ok(revision, "Use the pinned Rust release toolchain");
 const rustSource = join(sysroot, "lib", "rustlib", "src", "rust");
 const cargoHome = resolve(process.env.CARGO_HOME || join(homedir(), ".cargo"));
+const flags = [
+  "--remap-path-prefix=" + process.cwd() + "=/client",
+  "--remap-path-prefix=" + cargoHome + "=/cargo",
+  "--remap-path-prefix=" + sysroot + "=/rust",
+  "--remap-path-prefix=" + rustSource + "=/rustc/" + revision,
+];
 const env = {
   ...process.env,
   CARGO_NET_GIT_FETCH_WITH_CLI: "true",
-  CARGO_ENCODED_RUSTFLAGS: [
-    "--remap-path-prefix=" + process.cwd() + "=/client",
-    "--remap-path-prefix=" + cargoHome + "=/cargo",
-    "--remap-path-prefix=" + sysroot + "=/rust",
-    "--remap-path-prefix=" + rustSource + "=/rustc/" + revision,
-    "-C",
-    "link-arg=--max-memory=268435456",
-  ].join("\x1f"),
+  CARGO_ENCODED_RUSTFLAGS: [...flags, "-C", "link-arg=--max-memory=268435456"].join("\x1f"),
 };
 const cargo = (args, opts) => execFileSync("cargo", args, { env, maxBuffer: 16 * 1024 * 1024, ...opts });
 cargo(
@@ -73,10 +73,12 @@ const meta = JSON.parse(
 );
 const wasm = readFileSync(join(meta.target_directory, target, "release", "hegemon_light_client.wasm"));
 const wallet = readFileSync(join(meta.target_directory, target, "release", "hegemon_wallet_wasm.wasm"));
+const engine = browserWallet(meta, env, flags);
 assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(wallet)), []);
 for (const path of [process.cwd(), cargoHome, sysroot]) {
   assert.ok(!wasm.includes(path + "/"), "The verifier contains a local build path");
   assert.ok(!wallet.includes(path + "/"), "The wallet contains a local build path");
+  assert.ok(!engine.wasm.includes(path + "/"), "The wallet engine contains a local build path");
 }
 const { network } = await openVerifier(wasm);
 assert.equal(
@@ -88,9 +90,10 @@ assert.equal(
 
 // Package only the extension, the two Latin font subsets and the local Wasm modules.
 // Cargo crates can share license text. Collect each unique notice once.
-const files = { "verifier.wasm": wasm, "wallet.wasm": wallet };
+const files = { "verifier.wasm": wasm, "wallet.wasm": wallet, "wallet-engine.wasm": engine.wasm };
 const notices = new Map();
-for (const pkg of meta.packages) {
+const dependencies = new Map([...meta.packages, ...engine.packages].map((pkg) => [pkg.id, pkg]));
+for (const pkg of dependencies.values()) {
   if (!pkg.source) continue;
   let dir = dirname(pkg.manifest_path);
   if (pkg.source.startsWith("git+")) {
@@ -125,6 +128,9 @@ for (const name of [
   "wallet-worker.js",
   "wallet-store.js",
   "wallet-network.js",
+  "wallet-engine.js",
+  "wallet-local.js",
+  "wallet-thread.js",
   "wallet-session.js",
   "payments.js",
   "index.html",

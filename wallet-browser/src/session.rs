@@ -1,16 +1,37 @@
-//! The host has no HTTP client. Chrome supplies public data and the pinned
+//! The engine has no HTTP client. Chrome supplies public data and the pinned
 //! verifier's header fields. Never accept filenames, arbitrary RPC or shell commands.
-use crate::{body::checked_actions, spend, Error, Result};
+use crate::{body::checked_actions, spend};
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::Deserialize;
 use serde_json::{json, Value};
+#[cfg(not(target_family = "wasm"))]
 use sha2::{Digest, Sha256};
+#[cfg(not(target_family = "wasm"))]
 use std::{io::Write, path::Path};
 use wallet::{
     private_spend_rpc::SourcePrivateSpendAuthority, store::PrivateSpendAttemptStatus,
     Poseidon2V8CanonicalBlock, WalletStore,
 };
 use zeroize::Zeroizing;
+
+#[derive(Debug)]
+pub struct Error(pub &'static str);
+impl From<&'static str> for Error {
+    fn from(code: &'static str) -> Self {
+        Self(code)
+    }
+}
+impl From<wallet::WalletError> for Error {
+    fn from(_: wallet::WalletError) -> Self {
+        Self("wallet")
+    }
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[cfg(not(target_family = "wasm"))]
+type Storage = Path;
+#[cfg(target_family = "wasm")]
+type Storage = [u8];
 
 pub const GENESIS: &str = "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3";
 const MANIFEST: &[u8] = include_bytes!("../smzl.json");
@@ -74,7 +95,12 @@ pub struct Session {
     pub sent: Option<([u8; 32], [u8; 48])>,
 }
 
-fn open_store(dir: &Path, backup: &str, password: &[u8], address: &str) -> Result<WalletStore> {
+fn open_store(
+    source: &Storage,
+    backup: &str,
+    password: &[u8],
+    address: &str,
+) -> Result<WalletStore> {
     let pass = std::str::from_utf8(password).map_err(|_| "password")?;
     if pass.is_empty() || pass.len() > 1024 || backup.len() != 1264 {
         return Err(Error("invalid"));
@@ -83,12 +109,32 @@ fn open_store(dir: &Path, backup: &str, password: &[u8], address: &str) -> Resul
     if bytes.len() != 948 {
         return Err(Error("invalid"));
     }
-    let path = dir.join(format!("{:x}.db", Sha256::digest(&bytes)));
+    #[cfg(target_family = "wasm")]
+    let store = {
+        let data = if source.is_empty() { &bytes } else { source };
+        // v20 version + bincode byte count + 16-byte salt. Require the same
+        // backup lineage as well as AEAD authentication and address equality.
+        if !data.starts_with(&bytes[..28]) {
+            return Err(Error("identity"));
+        }
+        WalletStore::open_browser(data, pass).map_err(|_| "password")?
+    };
+    #[cfg(not(target_family = "wasm"))]
+    let store = native_store(source, &bytes, pass, address)?;
+    if store.primary_address()?.encode()? != address {
+        return Err(Error("identity"));
+    }
+    Ok(store)
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn native_store(dir: &Path, bytes: &[u8], pass: &str, address: &str) -> Result<WalletStore> {
+    let path = dir.join(format!("{:x}.db", Sha256::digest(bytes)));
     if !path.try_exists().map_err(|_| "storage")? {
         // Authenticate and check the wallet identity before publishing a new
         // working copy. Only encrypted WalletStore bytes ever touch disk.
         let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|_| "storage")?;
-        tmp.write_all(&bytes)
+        tmp.write_all(bytes)
             .and_then(|_| tmp.as_file().sync_all())
             .map_err(|_| "storage")?;
         let fresh = WalletStore::open_read_only(tmp.path(), pass).map_err(|_| "password")?;
@@ -101,11 +147,7 @@ fn open_store(dir: &Path, backup: &str, password: &[u8], address: &str) -> Resul
     if path.is_symlink() {
         return Err(Error("storage"));
     }
-    let store = WalletStore::open(path, pass).map_err(|_| "password")?;
-    if store.primary_address()?.encode()? != address {
-        return Err(Error("identity"));
-    }
-    Ok(store)
+    WalletStore::open(path, pass).map_err(|_| Error("password"))
 }
 
 impl Session {
@@ -198,7 +240,7 @@ impl Session {
     }
 }
 
-pub fn handle(dir: &Path, session: &mut Option<Session>, req: Request) -> Result<Value> {
+pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Result<Value> {
     match req {
         Request::Hello => Ok(json!({"protocol":1})),
         Request::Open {

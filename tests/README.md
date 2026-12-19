@@ -46,8 +46,20 @@ Repeat with `fork.json` as the destination for the second capture. Run with no i
 
 ## Checks
 
-`npm run test:host` runs the native tests followed by Chromium on Linux after the release build. The Rust test supplies synthetic action bodies, hashes and a disposable encrypted reward to the pinned wallet. It checks tamper rejection, maturity, a real proof, exact acknowledgement, change, inclusion and rollback. It never broadcasts. The synthetic headers in this test do not exercise proof of work.
+The browser scan tests use `fixtures/wallet-identity.json` from an isolated v0.12.0 node and `fixtures/wallet-blocks.json` captured with the Hegemon v0.12 public RPC. For heights 1 and 2 in the explorer fixture, the capture includes the header, the single-height timestamp range, block reward and the first (only) action chunk. The test advertises that historical tip with the shared raw state root. It verifies the actual PoW headers in Chromium, rejects a changed ciphertext body and resumes at the missing height. It checks encrypted storage, a stale write, export, import and a mock payment sent to loopback only.
 
-`fixtures/wallet-identity.json` contains public fields from an isolated v0.12.0 node's configuration and private-spend parameter replies. `host-browser.mjs` registers the real helper in an isolated home and pre-grants native messaging in a temporary extension copy to avoid the OS prompt. It uses a loopback fixture by default. For a real isolated genesis node set `HGN_LOCAL_WALLET_RPC` to its 127.0.0.1 URL. A separate payment UI rehearsal simulates funds and proof framing. It sends the test envelope through the actual service worker only to a loopback fixture. The dashboard test checks that its requests cannot access the wallet submission method. `payments.test.mjs` checks the HTTP allowlist and acknowledgement handling with an inert carrier and mock upstream.
+`npm run bench:wallet` builds the extension and runs the native reference test and a separate real Chromium proof with a temporary profile. Set `RAYON_NUM_THREADS=1` to measure single-threaded native performance. The test-only Rust crate generates a disposable encrypted 4 HGN reward and synthetic blocks through maturity. The benchmark substitutes those blocks for the network worker's output. This part exercises no proof of work. A transfer of 1 HGN with a 0.00005 HGN fee runs the release prover and local self-check. Only loopback receives the resulting carrier. The native wallet independently verifies the browser action and checks the 2.99995 HGN change. The browser checks acknowledgement, persistence across workers, inclusion, rollback and no replay. The test keys are public. Never fund them.
+
+### Proof benchmark
+
+One input, one recipient and one change output on a disposable synthetic history. Timings cover `PreparedPrivateSpend::prove_authorized`, including its local proof check and encoding. They exclude sync, RPC time and a second verification by the independent receiver. The Rust baseline used the same wallet and test case. The browser used headless Linux Chromium 161.0.8219.4 on an Intel Xeon Platinum 8573C cloud machine with four CPUs of quota, five reported logical cores and 16 GiB of memory. The machine also ran builds and a read-only sync. These are observed samples, not throughput or hardware requirements.
+
+| Implementation | Proof and self-check | WASM memory after proving |
+| --- | ---: | ---: |
+| Native Rust, one Rayon thread | 246.404 s | — |
+| Chromium, initial single-thread WASI build | 481.619 s and 592.184 s | 1,659,961,344 bytes |
+| Chromium, four-thread WASI reactor | 281.822 s | 1,697,972,224 bytes |
+
+The first single-thread run measured the prover only. The second and the four-thread run also passed independent native verification and the full loopback test. WASM memory is the high-water size of linear memory in this worker, excluding other Chromium allocations. The public carrier was 177,065 bytes. No payment was broadcast to a live network.
 
 After installing the prerequisites in the project README, run `npm run check`. The suite checks the release pins, replay and fork ordering, header mutation rejection, RPC errors and bounds, action inclusion and absence, cache restoration, host access and tab behavior. Browser captures are written under `test-results`. Browser tests run against a temporary profile only.

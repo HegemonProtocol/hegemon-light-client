@@ -1,0 +1,28 @@
+[workspace]
+
+[package]
+name = "hegemon-wallet-browser"
+version = "0.6.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rayon = "1.12"
+wallet = { path = "port", default-features = false }
+synthetic-crypto = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
+hegemon-hash384 = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
+protocol-kernel = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+hex = "0.4"
+zeroize = "1"
+base64 = "0.22"
+codec = { package = "parity-scale-codec", version = "3" }
+
+[profile.release]
+opt-level = 3
+panic = "abort"
+strip = true

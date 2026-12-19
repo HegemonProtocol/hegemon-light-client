@@ -33,15 +33,6 @@
 #payments details {
   margin-top: 18px;
 }
-#install-command {
-  display: block;
-  padding: 12px;
-  margin-top: 12px;
-  background: var(--bg);
-  border-radius: 8px;
-  font: 13px/1.6 var(--mono);
-  user-select: all;
-}
 #account {
   color: #93ebff;
   border-color: #297996;
@@ -64,13 +55,17 @@
 }
 #sent,
 #feedback,
-#install-command,
 #lead,
 #payments dd {
   overflow-wrap: anywhere;
 }
 #payments textarea {
   word-break: break-all;
+}
+#settled {
+  width: auto;
+  margin: 0 6px 0 0;
+  vertical-align: middle;
 }
 .amounts {
   display: grid;

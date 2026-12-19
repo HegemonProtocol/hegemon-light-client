@@ -1,25 +1,26 @@
 import { backgroundRequest, backgroundReads } from "./background-rpc.js";
 import { spendEnvelope } from "./rpc.js";
-// One explicitly requested operation per port. Never pass a native request
+// One explicitly requested operation per worker. Never pass a private request
 // or result wholesale to the network worker.
 const errors = {
-  password: "Check the passphrase and close any other session using this wallet.",
-  network: "The RPC failed the native Hegemon v0.12 release identity checks.",
-  storage: "Cannot open the local helper’s encrypted working copy.",
+  password: "Check the passphrase and the encrypted wallet in this profile.",
+  network: "The RPC failed the Hegemon v0.12 release identity checks.",
+  storage: "Could not read or save the encrypted wallet. Check browser storage before retrying.",
+  engine: "The wallet worker stopped. Check available memory and rescan before retrying.",
   identity: "Working copy and original wallet do not match.",
+  existing: "This profile already has a working copy. Rescan without importing a file.",
   block: "A block body failed authentication. Balance unavailable.",
-  scan: "The native wallet rejected block data. Balance unavailable.",
+  scan: "The wallet rejected block data. Balance unavailable.",
   address: "Invalid shielded address or checksum.",
   pending: "A payment is still pending. Scan again after it is included.",
   funds: "Insufficient available HGN for the amount and fee.",
   fragmented: "A transfer can use at most two notes. Choose a smaller amount.",
   proof: "Local proof generation failed. Nothing was broadcast.",
-  wallet:
-    "The native wallet refused this operation. Rescan and check the local journal before retrying.",
+  wallet: "The wallet refused this operation. Check pending payments and rescan before retrying.",
   witness: "Could not reconstruct a spending witness. Verify your sources and rescan.",
   incomplete: "Scan interrupted. Resume to obtain a balance.",
 };
-const unavailable = "Wallet helper unavailable. Follow the setup instructions below, then try again.";
+const unavailable = "Could not load the bundled wallet. Check the extension installation.";
 
 function channel(send, progress, signal) {
   let pending, stopped;
@@ -47,17 +48,24 @@ function channel(send, progress, signal) {
   };
 }
 
-export async function transact({ url, backup, address, password, payment, progress, signal }) {
-  const port = chrome.runtime.connectNative("com.hegemon.light_wallet");
+export async function transact({ url, backup, address, password, payment, journal, progress, signal }) {
+  const port = new Worker("wallet-local.js", { type: "module" });
   const local = channel((data) => port.postMessage(data), progress, signal);
-  port.onMessage.addListener(local.receive);
-  port.onDisconnect.addListener(() => {
-    void chrome.runtime.lastError;
-    local.stop(unavailable);
-  });
+  const faults = [];
+  port.onmessage = ({ data, ports }) => {
+    if (!data.watchThread) return local.receive(data);
+    const [fault] = ports;
+    faults.push(fault);
+    fault.onmessage = () => local.stop(errors.engine);
+  };
+  port.onmessageerror = port.onerror = () => local.stop(unavailable);
   let worker;
   try {
-    if ((await local.call({ op: "hello" })).protocol !== 1) throw Error(unavailable);
+    const startup = setTimeout(() => local.stop(unavailable), 30000);
+    const hello = await local
+      .call({ op: "hello", proving: Boolean(payment) })
+      .finally(() => clearTimeout(startup));
+    if (hello.protocol !== 1) throw Error(unavailable);
     worker = new Worker("wallet-network.js", { type: "module" });
     const remote = channel((data) => worker.postMessage(data), progress, signal);
     const read = backgroundReads(url, signal, progress);
@@ -84,7 +92,8 @@ export async function transact({ url, backup, address, password, payment, progre
     progress("Opening the encrypted working copy…");
     let cursor = await local.call({
       op: "open",
-      backup: btoa(String.fromCharCode(...backup)),
+      backup,
+      journal,
       password: Array.from(password),
       address,
       config,
@@ -118,16 +127,33 @@ export async function transact({ url, backup, address, password, payment, progre
       balance.reserved !== "0"
     )
       throw Error("Your balance changed. Scan again and review the payment.");
-    progress("Generating and checking a private spend proof locally…");
-    const { id, request, attempt } = await local.call({
-      op: "pay",
-      recipient: payment.recipient,
-      amount: payment.amount,
-      fee: payment.fee,
-    });
+    const started = performance.now();
+    const report = () => {
+      const elapsed = Math.floor((performance.now() - started) / 1000);
+      progress(
+        "Proving this payment in Chromium · " +
+          Math.floor(elapsed / 60) +
+          "m " +
+          (elapsed % 60) +
+          "s · Keep this tab open.",
+      );
+    };
+    report();
+    const timer = setInterval(report, 1000);
+    const proof = await local
+      .call({
+        op: "pay",
+        recipient: payment.recipient,
+        amount: payment.amount,
+        fee: payment.fee,
+      })
+      .finally(() => clearInterval(timer));
+    if (!proof?.ready) throw Error(errors.proof);
+    progress("Checking the payment reference…");
+    await remote.call({ op: "check", sending: true });
+    const { id, request, attempt } = await local.call({ op: "release" });
     try {
       progress("Submitting the proved transaction once…");
-      await remote.call({ op: "check", sending: true });
       const ack = await backgroundRequest(
         { op: "submit", url, request: spendEnvelope(request), id },
         signal,
@@ -144,7 +170,8 @@ export async function transact({ url, backup, address, password, payment, progre
     }
   } finally {
     password.fill(0);
-    port.disconnect();
+    port.terminate();
+    for (const fault of faults) fault.close();
     worker?.terminate();
   }
 }

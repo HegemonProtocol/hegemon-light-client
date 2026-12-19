@@ -2,6 +2,7 @@ import { PUBLIC_RPC } from "./background-rpc.js";
 import { transact } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
 import { EXPLORER, explorerURL } from "./explorer.js";
+import { loadWallet, workingCopy } from "./wallet-store.js";
 
 const $ = (id) => document.getElementById(id);
 const text = (id, value) => {
@@ -20,13 +21,12 @@ export function hgn(value) {
   return String(n / unit) + "." + String(n % unit).padStart(8, "0");
 }
 
-export function initPayments({ wallet, feedback, resetTimer, receive }) {
+export function initPayments({ wallet, feedback, resetTimer, receive, download }) {
   let controller, balance, payment, screen;
-  text("install-command", "npm run wallet:install -- " + chrome.runtime.id);
   const screens = {
     "scan-form": [
       "Scan balance",
-      "Your passphrase and encrypted backup go to the installed local helper. Only public block data is requested from the node.",
+      "Your browser checks encrypted outputs locally. The first scan downloads block data from genesis. Later scans resume from your last saved block.",
     ],
     inventory: [
       "Wallet balance",
@@ -83,7 +83,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
           : "",
     );
     const reason = data.uncertain
-      ? "Submission unconfirmed. Do not send again. Check inclusion or use the native journal."
+      ? "Submission unconfirmed. Do not send again. Scan for inclusion before taking further action."
       : data.pending || data.reserved !== "0"
         ? "Inputs are reserved. Scan again after inclusion."
         : !data.canSubmit
@@ -120,11 +120,33 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
       text(id, "");
     $("pay-to").value = "";
   }
-  function scan() {
-    $("setup").open = !localStorage.getItem("walletRPC");
-    $("wallet-url").value = localStorage.getItem("walletRPC") || PUBLIC_RPC;
+  async function scan() {
+    const saved = localStorage.getItem("walletRPC");
+    $("wallet-url").value = saved || PUBLIC_RPC;
+    $("journal").value = "";
+    $("settled").checked = false;
+    $("previous").hidden = true;
     change("scan-form");
+    $("scan").disabled = true;
+    try {
+      const record = await loadWallet();
+      if (screen !== "scan-form") return;
+      $("previous").hidden = Boolean(record?.revision);
+      $("previous").open = Boolean(saved) && !record?.revision;
+      $("legacy").hidden = !saved;
+      $("scan").disabled = false;
+    } catch {
+      feedback("Unable to read the encrypted working copy.", true);
+    }
   }
+  $("save-journal").onclick = async () => {
+    try {
+      const { bytes } = await workingCopy(wallet().backup);
+      if (screen === "inventory") download(bytes, "application/octet-stream", "hegemon-working.db");
+    } catch {
+      if (screen === "inventory") feedback("Unable to read the encrypted working copy.", true);
+    }
+  };
   $("wallet-public").onclick = () => {
     $("wallet-url").value = PUBLIC_RPC;
   };
@@ -170,7 +192,16 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
   async function run(event) {
     event.preventDefault();
     if (controller) return;
+    feedback();
     const sending = screen === "review";
+    const journal = sending || $("previous").hidden ? null : $("journal").files[0];
+    if (!sending && !$("previous").hidden && !$("legacy").hidden && !journal && !$("settled").checked) {
+      $("previous").open = true;
+      return feedback(
+        "Import your previous working copy or confirm that no payments are pending.",
+        true,
+      );
+    }
     const input = $(sending ? "pay-password" : "scan-password");
     if (!input.value.isWellFormed()) return feedback("Invalid text in passphrase.", true);
     const password = new TextEncoder().encode(input.value);
@@ -183,10 +214,8 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
       if (explorerURL(url) === EXPLORER)
         throw Error("The explorer does not serve encrypted wallet data. Use a wallet RPC.");
       disable(true);
-      if (
-        !(await chrome.permissions.request({ permissions: ["nativeMessaging"], origins: [permission] }))
-      )
-        throw Error("Allow access to the selected RPC and the installed wallet helper to continue.");
+      if (!(await chrome.permissions.request({ origins: [permission] })))
+        throw Error("Allow access to the selected wallet RPC to continue.");
       signal.throwIfAborted();
       const result = await navigator.locks.request("sync", { ifAvailable: true }, async (lock) => {
         signal.throwIfAborted();
@@ -195,6 +224,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
           url,
           ...wallet(),
           password,
+          journal,
           payment: sending ? payment : null,
           progress: (msg) => feedback(msg),
           signal,
@@ -202,6 +232,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
       });
       signal.throwIfAborted();
       localStorage.setItem("walletRPC", url);
+      $("journal").value = "";
       payment = undefined;
       $("compose").reset();
       $("pay-to").value = "";
@@ -211,10 +242,9 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
       if (signal.aborted) return;
       if (sending) {
         payment = undefined;
-        scan();
+        await scan();
       }
       feedback(error.message || "Unable to complete wallet operation. Scan before retrying.", true);
-      if (error.message?.includes("helper unavailable")) $("setup").open = true;
     } finally {
       password.fill(0);
       if (controller === current) {

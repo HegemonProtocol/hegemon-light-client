@@ -24,6 +24,7 @@ test("distribution contains the checked release Wasm and no test or page integra
   assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*", PUBLIC_RPC + "*"]);
   for (const key of [
     "permissions",
+    "optional_permissions",
     "content_scripts",
     "web_accessible_resources",
     "externally_connectable",
@@ -35,6 +36,31 @@ test("distribution contains the checked release Wasm and no test or page integra
   assert.ok(Buffer.from(files["wallet.wasm"]).equals(readFileSync("dist/chromium/wallet.wasm")));
   assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(files["wallet.wasm"])), []);
   assert.equal(Buffer.from(files["wallet.wasm"]).includes("disposable test passphrase"), false);
+  const engine = files["wallet-engine.wasm"];
+  assert.ok(Buffer.from(engine).equals(readFileSync("dist/chromium/wallet-engine.wasm")));
+  assert.equal(Buffer.from(engine).includes("disposable test passphrase"), false);
+  const imports = WebAssembly.Module.imports(new WebAssembly.Module(engine));
+  assert.deepEqual(
+    imports.filter((i) => i.module !== "wasi_snapshot_preview1"),
+    [
+      { module: "env", name: "memory", kind: "memory" },
+      { module: "wasi", name: "thread-spawn", kind: "function" },
+    ],
+  );
+  const wasi = imports.filter((i) => i.module === "wasi_snapshot_preview1");
+  assert.ok(wasi.every((i) => i.kind === "function"));
+  assert.deepEqual(wasi.map((i) => i.name).sort(), [
+    "clock_time_get",
+    "environ_get",
+    "environ_sizes_get",
+    "fd_close",
+    "fd_prestat_dir_name",
+    "fd_prestat_get",
+    "fd_write",
+    "proc_exit",
+    "random_get",
+    "sched_yield",
+  ]);
 });
 
 test("bounded transport rejects duplicate/missing response IDs and refuses redirects and credentials", async (t) => {

@@ -1,5 +1,5 @@
 [toolchain]
 channel = "1.91.1"
 profile = "minimal"
-targets = ["wasm32-unknown-unknown"]
+targets = ["wasm32-unknown-unknown", "wasm32-wasip1-threads"]
 components = ["clippy", "rustfmt"]

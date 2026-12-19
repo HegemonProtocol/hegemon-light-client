@@ -146,24 +146,27 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
         SpendOperation::Ordinary,
     )?;
     let id = store.reserve_private_spend(context, &prepared)?;
-    let retain = || -> Result<()> {
+    let retain = || -> Result<u64> {
+        let started = std::time::Instant::now();
         let carrier = prepared.prove_authorized(context)?;
+        let elapsed_ms = started.elapsed().as_millis() as u64;
         let action = encode_private_spend_candidate_action(context, &carrier)?;
         store.retain_private_spend_action(context, id, &action)?;
-        Ok(())
+        Ok(elapsed_ms)
     };
-    if retain().is_err() {
+    let Ok(proof_ms) = retain() else {
         store.cancel_private_spend_preparation(id)?;
         return Err(Error("proof"));
-    }
-    // Upstream fsyncs SubmissionUncertain before exporting any proof. Only
-    // an exact RPC acknowledgement can subsequently mark it submitted.
+    };
+    // Mark SubmissionUncertain before export. The browser worker must also
+    // commit the sealed state to IndexedDB before releasing this reply.
     let action = store.private_spend_submission_bytes(context, id)?;
     let (expected, carrier) = project_private_spend_candidate_action(&action)?;
     let request = prepare_submit_request(context, tip.height + 1, &carrier)?;
     s.sent = Some((id, expected));
     Ok(
-        json!({"id":format!("0x{}",hex::encode(expected)),"request":request,"attempt":hex::encode(id)}),
+        json!({"id":format!("0x{}",hex::encode(expected)),"request":request,"attempt":hex::encode(id),
+        "proofMs":proof_ms}),
     )
 }
 
