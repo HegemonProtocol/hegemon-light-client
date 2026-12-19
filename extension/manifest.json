@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hegemon Light Client",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "minimum_chrome_version": "120",
   "description": "Verify Hegemon headers and STARK checkpoints. Create a wallet offline, scan notes and prove HGN payments in Chromium.",
   "cross_origin_embedder_policy": { "value": "require-corp" },

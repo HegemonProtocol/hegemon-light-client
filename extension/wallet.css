@@ -1,3 +1,42 @@
+#scan-modes {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  margin: 18px 0 0;
+  min-width: 0;
+}
+#scan-modes legend {
+  font-size: 14px;
+  margin-bottom: 7px;
+}
+#scan-modes label {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #304969;
+  margin: 0;
+  line-height: 1.4;
+  cursor: pointer;
+}
+#scan-modes label:has(:checked) {
+  background: #0c3047;
+  border-color: #20cde8;
+}
+#scan-modes strong {
+  display: block;
+  color: #e5f8ff;
+  margin-bottom: 2px;
+}
+#scan-modes input {
+  margin: 2px 0 0;
+  height: 17px;
+  width: 17px;
+  padding: 0;
+  accent-color: #22ddf7;
+}
 #wallet-public {
   display: block;
   color: #95f4ff;

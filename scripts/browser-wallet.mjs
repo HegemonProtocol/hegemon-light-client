@@ -59,14 +59,24 @@ function prepareWallet(meta, dir) {
     `fn open_inner(_: &Path, _: &str, _: bool) -> Result<Self, WalletError> {
         Err(WalletError::InvalidState("no filesystem"))
     }
-    pub fn open_browser(bytes: &[u8], passphrase: &str) -> Result<Self, WalletError> {
+    fn browser_aad(salt: &[u8], observer: bool) -> Vec<u8> {
+        if observer { [b"hegemon/observer/v1".as_slice(), salt].concat() } else { salt.to_vec() }
+    }
+    pub fn open_browser(bytes: &[u8], passphrase: &str, observer: bool, resume_observer: bool) -> Result<Self, WalletError> {
         let path = PathBuf::new();
         let file_lock = None;
         let read_only = false;
-        if !bytes.starts_with(&FILE_VERSION.to_le_bytes()) {
+        if (resume_observer && !observer) || !bytes.starts_with(&FILE_VERSION.to_le_bytes()) {
             return Err(WalletError::InvalidState("unsupported wallet version"));
         }`,
   );
+  // An observer may start from a normal journal, but can only seal observer
+  // snapshots. Relabelling one as a v20 journal must fail AEAD authentication.
+  replace("source_file_version: u32,", "source_file_version: u32, observer: bool,");
+  replace("source_file_version: FILE_VERSION,", "source_file_version: FILE_VERSION, observer: false,");
+  replace("source_file_version: file.version,", "source_file_version: file.version, observer,");
+  replace("aad: &file.salt,", "aad: &Self::browser_aad(&file.salt, resume_observer),");
+  replace("aad: &self.salt,", "aad: &Self::browser_aad(&self.salt, self.observer),");
   replace("write_private_file(&self.path, &bytes)?;", "SNAPSHOT.set(Some(bytes));");
   writeFileSync(path, source);
   // The launch tree has 2^32 leaves. Its capacity must be represented in

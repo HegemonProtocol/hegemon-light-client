@@ -26,7 +26,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
   const screens = {
     "scan-form": [
       "Scan balance",
-      "Your browser checks encrypted outputs locally. The first scan downloads block data from genesis. Later scans resume from your last saved block.",
+      "Both modes check headers and action commitments, then decrypt notes and track spends locally.",
     ],
     inventory: [
       "Wallet balance",
@@ -60,6 +60,15 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
   function showBalance(data) {
     balance = data;
     change("inventory");
+    const standard = data.mode === "standard";
+    text("balance-label", standard ? "Estimated HGN · Standard" : "Available HGN · Enhanced");
+    if (standard)
+      text(
+        "lead",
+        "View only. Full nodes check PrivateSpend proofs. Switch to Enhanced to verify them locally before sending.",
+      );
+    $("verify-balance").hidden = !standard;
+    $("send").hidden = $("save-journal").hidden = standard;
     text("available", hgn(data.available));
     text(
       "at-block",
@@ -86,14 +95,16 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
       ? "Submission unconfirmed. Do not send again. Scan for inclusion before taking further action."
       : data.pending || data.reserved !== "0"
         ? "Inputs are reserved. Scan again after inclusion."
-        : !data.canSubmit
-          ? "This RPC is read-only. Select a public-submit node to send."
-          : data.height === 0 || Date.now() - data.timestampMs > 3600000
-            ? "The node is at genesis or more than an hour behind. Sending is disabled."
-            : data.available === "0"
-              ? "No available ordinary HGN at this block."
-              : "";
-    $("send").disabled = Boolean(reason);
+        : standard
+          ? ""
+          : !data.canSubmit
+            ? "This RPC is read-only. Select a public-submit node to send."
+            : data.height === 0 || Date.now() - data.timestampMs > 3600000
+              ? "The node is at genesis or more than an hour behind. Sending is disabled."
+              : data.available === "0"
+                ? "No available ordinary HGN at this block."
+                : "";
+    $("send").disabled = standard || Boolean(reason);
     if (reason) feedback(reason, Boolean(data.uncertain));
   }
   function disable(active) {
@@ -122,7 +133,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
   }
   async function scan() {
     const saved = localStorage.getItem("walletRPC");
-    $("wallet-url").value = saved || PUBLIC_RPC;
+    $("wallet-url").value = localStorage.getItem("scanRPC") || saved || PUBLIC_RPC;
     $("journal").value = "";
     $("settled").checked = false;
     $("previous").hidden = true;
@@ -140,6 +151,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     }
   }
   $("save-journal").onclick = async () => {
+    if (balance?.mode !== "enhanced") return;
     try {
       const { bytes } = await workingCopy(wallet().backup);
       if (screen === "inventory") download(bytes, "application/octet-stream", "hegemon-working.db");
@@ -151,6 +163,10 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     $("wallet-url").value = PUBLIC_RPC;
   };
   $("account").onclick = $("again").onclick = scan;
+  $("verify-balance").onclick = () => {
+    $("enhanced").checked = true;
+    scan();
+  };
   $("back").onclick = () => {
     if (screen === "review") {
       $("pay-password").value = "";
@@ -160,6 +176,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     else receive();
   };
   $("send").onclick = () => {
+    if (balance?.mode !== "enhanced") return;
     $("compose").reset();
     change("compose");
   };
@@ -194,7 +211,10 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     if (controller) return;
     feedback();
     const sending = screen === "review";
+    const mode = sending ? balance.mode : $("scan-form").elements.mode.value;
     const journal = sending || $("previous").hidden ? null : $("journal").files[0];
+    if (mode === "standard" && journal)
+      return feedback("Select Enhanced to import a working copy.", true);
     if (!sending && !$("previous").hidden && !$("legacy").hidden && !journal && !$("settled").checked) {
       $("previous").open = true;
       return feedback(
@@ -222,6 +242,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
         if (!lock) throw Error("A sync or wallet operation is already running in another tab.");
         return transact({
           url,
+          mode,
           ...wallet(),
           password,
           journal,
@@ -231,7 +252,8 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
         });
       });
       signal.throwIfAborted();
-      localStorage.setItem("walletRPC", url);
+      localStorage.setItem("scanRPC", url);
+      if (mode === "enhanced") localStorage.setItem("walletRPC", url);
       $("journal").value = "";
       payment = undefined;
       $("compose").reset();

@@ -155,9 +155,14 @@ try {
     await inventory();
   }
   const start = performance.now();
+  await page.check("#standard");
   await scan();
   assert.equal(await page.textContent("#available"), "4.00000000");
-  console.log("121 synthetic blocks scanned in", Math.round(performance.now() - start), "ms");
+  assert(await page.isHidden("#send"));
+  await page.click("#verify-balance");
+  await scan();
+  assert.equal(await page.textContent("#available"), "4.00000000");
+  console.log("121 synthetic blocks in both modes in", Math.round(performance.now() - start), "ms");
   await page.click("#send");
   await page.fill("#destination", recipient);
   await page.fill("#amount", "1");
@@ -184,10 +189,19 @@ try {
   assert.equal(await page.isDisabled("#send"), true);
   assert.ok((await page.textContent("#sent")).endsWith(receipt));
   await page.click("#again");
+  await page.check("#standard");
+  await scan();
+  assert.equal(await page.textContent("#reserved"), "4.00000000");
+  await page.click("#verify-balance");
   await scan();
   assert.equal(await page.textContent("#reserved"), "4.00000000");
   await page.evaluate((row) => window.historyRows.push(row), included);
   await page.click("#again");
+  await page.check("#standard");
+  await scan();
+  assert.equal(await page.textContent("#available"), "2.99995000");
+  assert.match(await page.textContent("#attempts"), /1 included/);
+  await page.click("#verify-balance");
   await scan();
   assert.equal(await page.textContent("#available"), "2.99995000");
   assert.match(await page.textContent("#attempts"), /1 included/);

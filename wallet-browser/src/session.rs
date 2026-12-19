@@ -44,11 +44,24 @@ pub fn hex_bytes<const N: usize>(s: &str) -> Result<[u8; N]> {
     Ok(out)
 }
 
+#[derive(Clone, Copy, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanMode {
+    #[default]
+    Enhanced,
+    #[cfg(target_family = "wasm")]
+    Standard,
+    #[cfg(target_family = "wasm")]
+    ResumeStandard,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
     Hello,
     Open {
+        #[serde(default)]
+        mode: ScanMode,
         backup: String,
         password: Vec<u8>,
         address: String,
@@ -88,6 +101,7 @@ pub struct Header {
 }
 
 pub struct Session {
+    mode: ScanMode,
     pub store: WalletStore,
     pub authority: SourcePrivateSpendAuthority,
     target: (u64, [u8; 32]),
@@ -97,6 +111,7 @@ pub struct Session {
 
 fn open_store(
     source: &Storage,
+    _mode: ScanMode,
     backup: &str,
     password: &[u8],
     address: &str,
@@ -117,7 +132,13 @@ fn open_store(
         if !data.starts_with(&bytes[..28]) {
             return Err(Error("identity"));
         }
-        WalletStore::open_browser(data, pass).map_err(|_| "password")?
+        WalletStore::open_browser(
+            data,
+            pass,
+            !matches!(_mode, ScanMode::Enhanced),
+            matches!(_mode, ScanMode::ResumeStandard),
+        )
+        .map_err(|_| "password")?
     };
     #[cfg(not(target_family = "wasm"))]
     let store = native_store(source, &bytes, pass, address)?;
@@ -208,9 +229,30 @@ impl Session {
             parent_hash: t.block_hash,
             action_bytes: actions.into_iter().map(<[u8]>::to_vec).collect(),
         };
-        self.store
-            .apply_private_spend_source_block(&block, &self.authority)
-            .map_err(|_| "scan")?;
+        match self.mode {
+            ScanMode::Enhanced => self
+                .store
+                .apply_private_spend_source_block(&block, &self.authority),
+            #[cfg(target_family = "wasm")]
+            ScanMode::Standard | ScanMode::ResumeStandard => {
+                // The launch projection supports additional routes. Restrict it to
+                // SMZL rewards and PrivateSpend, as in the source verifier. SCALE
+                // prefix: 48-byte ID, two u16 versions, u16 family and u16 route.
+                if !block
+                    .action_bytes
+                    .iter()
+                    .all(|a| matches!(a.get(52..56), Some([1, 0, 12 | 15, 0])))
+                {
+                    return Err(Error("scan"));
+                }
+                self.authority
+                    .authorize_current(block.height)
+                    .map_err(|_| "scan")?;
+                self.store
+                    .apply_poseidon2_v8_launch_canonical_block(&block, self.authority.context())
+            }
+        }
+        .map_err(|_| "scan")?;
         self.cursor()
     }
 
@@ -244,6 +286,7 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
     match req {
         Request::Hello => Ok(json!({"protocol":1})),
         Request::Open {
+            mode,
             backup,
             password,
             address,
@@ -266,7 +309,7 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                 height,
             )
             .map_err(|_| "network")?;
-            let store = open_store(dir, &backup, &password, &address)?;
+            let store = open_store(dir, mode, &backup, &password, &address)?;
             store.initialize_private_spend_source_context(&authority)?;
             // A previous process could have stopped while proving. Only
             // unexportable preparations may be cancelled under the writer lock.
@@ -276,6 +319,7 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                 }
             }
             let s = Session {
+                mode,
                 store,
                 authority,
                 target: (height, hex_bytes(&hash)?),
@@ -313,7 +357,9 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                     recipient,
                     amount,
                     fee,
-                } if s.sent.is_none() => spend::pay(s, &recipient, &amount, &fee),
+                } if s.sent.is_none() && matches!(s.mode, ScanMode::Enhanced) => {
+                    spend::pay(s, &recipient, &amount, &fee)
+                }
                 Request::Ack { hash } => {
                     let (id, expected) = s.sent.ok_or("invalid")?;
                     if hex_bytes::<48>(&hash)? != expected {

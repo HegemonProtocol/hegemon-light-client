@@ -84,3 +84,26 @@ The new run used three header pages, three action pages and seven ordinary RPC P
 Run `npm run build` and install the Playwright browser as in the project README. To regenerate the input, run `node tests/capture-scan.mjs` once. This optional command makes read-only public RPC requests and refuses to overwrite `test-results/517.json`. Alternatively, use an existing capture at that path. Then run `npm run bench:scan`. The replay itself is restricted to loopback. It starts a cache over the same captured records and compares two fresh Chromium profiles with 100 ms of added delay per HTTP request. Both profiles use v0.7.0. The JSON-only server returns an error to each initial range probe, exercising automatic fallback. A second scan in each profile verifies reuse of the encrypted cursor. Cache population is excluded from the scan timings.
 
 On the same host the loopback replay took **46.784 s** over binary ranges and **289.733 s** over the JSON fallback, a 6.19× speedup. The fallback made 1,622 requests including the two unavailable-range probes. Both repeat scans used five RPC requests and fetched zero bodies. Repeat scans took 8.624 s and 13.414 s respectively. They run the same local replay work, so variation on repeats should not be attributed to the transport.
+
+## Verification modes
+
+The v0.8.0 comparison covers mainnet blocks 1 through 934, ending at `0x000000000000000024e38f8877795d9ff5082bc2b615a01971b7e7d9104aa2db`. These blocks contained 934 allocated rewards and 179 PrivateSpend actions. Both fresh Chromium 161 profiles restored the same unfunded test wallet. The live harness capped the advertised head at that block and fetched the original headers and complete actions through the public RPC. It timed each scan from the scan button to the inventory screen, including header replay, wallet unlock and encrypted storage.
+
+| Mode | First scan | Same-tip rescan | First scan requests | First scan payload |
+| --- | ---: | ---: | ---: | ---: |
+| Enhanced | 231.423 s | 22.767 s | 28 | 38,451,949 bytes |
+| Standard | 90.708 s | 19.796 s | 28 | 38,451,949 bytes |
+
+Standard took 61% less time on the first scan (2.55× speedup). Both modes reached the same balance at block 934. Each made 14 range GETs and 14 JSON-RPC POSTs, including six chunk requests for three large blocks. Both repeated scans made five POSTs and fetched no bodies. Each result is a single observation on a shared cloud host. The two live runs overlapped, and CPU load varied during the runs. The savings depend on the number of spends. The same-tip results mostly measure common work such as header replay.
+
+For a reproducible comparison without live network timing, use Node 24 and Playwright as described in the project README.
+
+```sh
+npm run build
+node tests/capture-modes.mjs
+npm run bench:modes
+```
+
+The capture command reads only public data, checks headers and body commitments against the pinned history, and creates `test-results/934.json` without overwriting an existing capture. It reconstructs the fields needed by the loopback cache from the binary pages and preserves the original large-block chunks. Keep the capture to repeat the benchmark offline. The replay times both modes in separate profiles with the same prefilled binary cache and no artificial delay. It checks the block, balance, request count, response bytes and cursor reuse. No mainnet submission is involved.
+
+The short browser tests reject altered bodies in both modes and exercise resuming a Standard scan, rejecting an observer cache as a payment journal, and switching to Enhanced from genesis. The separate `npm run bench:wallet` test uses a funded synthetic history to check both modes before and after a loopback payment, including input reservations, nullifiers and recovered change.

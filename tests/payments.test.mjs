@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { atoms, hgn } from "../extension/payments.js";
+import { transact } from "../extension/wallet-session.js";
 import { walletClient, rpcClient, spendEnvelope } from "../extension/rpc.js";
 import { gateway } from "../ops/public-rpc/gateway.mjs";
 import { backgroundRequest } from "../extension/background-rpc.js";
@@ -18,6 +19,19 @@ const request = {
   public_args: framing.toString("base64"),
 };
 const id = "0x" + "ba".repeat(48);
+
+test("view-only scans cannot initiate payments or import a journal", async () => {
+  for (const options of [
+    { mode: "standard", payment: {} },
+    { mode: "standard", journal: {} },
+    { mode: "resumeStandard" },
+    { mode: "unknown" },
+  ]) {
+    const password = Uint8Array.of(1, 2, 3);
+    await assert.rejects(transact({ ...options, password }), /Use Enhanced/);
+    assert.deepEqual(password, new Uint8Array(3));
+  }
+});
 
 test("background transport resumes throttled reads and never retries a submission", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

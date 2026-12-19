@@ -43,7 +43,7 @@ export function replayRpc(rows) {
         case "hegemon_blockTimestamps":
           return rows[arg].timestamp;
         case "chain_getBlockActionsChunk":
-          return index === 0 ? byHash.chunk : null;
+          return index === 0 ? byHash.chunk : (byHash.remaining?.[index - 1] ?? null);
         default:
           throw new Error("Unexpected method " + method);
       }

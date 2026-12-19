@@ -48,7 +48,21 @@ function channel(send, progress, signal) {
   };
 }
 
-export async function transact({ url, backup, address, password, payment, journal, progress, signal }) {
+export async function transact({
+  url,
+  backup,
+  address,
+  password,
+  payment,
+  journal,
+  progress,
+  signal,
+  mode = "enhanced",
+}) {
+  if (mode !== "enhanced" && (mode !== "standard" || payment || journal)) {
+    password.fill(0);
+    throw Error("Use Enhanced verification for payments and working copy imports.");
+  }
   const port = new Worker("wallet-local.js", { type: "module" });
   const local = channel((data) => port.postMessage(data), progress, signal);
   const faults = [];
@@ -92,9 +106,10 @@ export async function transact({ url, backup, address, password, payment, journa
     );
     const { height, hash, genesis, checkpoint, timestampMs } = await remote.call({ op: "start" });
     if (payment && !canSubmit) throw Error("This node does not allow public submission.");
-    progress("Opening the encrypted working copy…");
+    progress(mode === "standard" ? "Opening the balance cache…" : "Opening the encrypted working copy…");
     let cursor = await local.call({
       op: "open",
+      mode,
       backup,
       journal,
       password: Array.from(password),
@@ -120,7 +135,16 @@ export async function transact({ url, backup, address, password, payment, journa
       if (cursor.height !== h) throw Error("Interrupted wallet scan.");
     }
     const { behind } = await remote.call({ op: "check", sending: Boolean(payment) });
-    const snapshot = { height, hash, checkpoint, canSubmit, timestampMs, behind, url };
+    const snapshot = {
+      height,
+      hash,
+      checkpoint,
+      canSubmit: canSubmit && mode === "enhanced",
+      timestampMs,
+      behind,
+      url,
+      mode,
+    };
     const balance = await local.call({ op: "balance" });
     if (!payment) return { ...snapshot, ...balance };
     if (

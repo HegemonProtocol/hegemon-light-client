@@ -78,6 +78,37 @@ export function workingCopy(backup, expected, snapshot) {
         return tx.abort();
       store.put({ ...record, revision: version + 1 }, "primary");
       store.put({ bytes: snapshot, revision: version + 1 }, "working");
+      // The observer must pick up new reservations, receipts and reorgs.
+      store.delete("observer");
+    };
+    return copy;
+  });
+}
+
+// Called under the same sync lock, after workingCopy checks the journal.
+// The observer is disposable and never advances the journal revision.
+export function observerCopy(backup, revision, snapshot) {
+  return transaction(snapshot !== undefined, (store, tx) => {
+    const primary = store.get("primary");
+    const copy = store.get("observer");
+    copy.onsuccess = () => {
+      const record = primary.result;
+      if (
+        !record?.verified ||
+        !sameFile(record.backup, backup) ||
+        (record.revision ?? 0) !== revision ||
+        (copy.result !== undefined && copy.result?.revision !== revision)
+      )
+        return tx.abort();
+      if (snapshot !== undefined) {
+        if (
+          !(snapshot instanceof Uint8Array) ||
+          !snapshot.length ||
+          snapshot.byteLength !== snapshot.buffer.byteLength
+        )
+          return tx.abort();
+        store.put({ bytes: snapshot, revision }, "observer");
+      }
     };
     return copy;
   });

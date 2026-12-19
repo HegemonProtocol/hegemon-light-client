@@ -163,6 +163,23 @@
           </section>
           <section id="payments" hidden>
             <form id="scan-form" autocomplete="off">
+              <fieldset id="scan-modes">
+                <legend>Verification</legend>
+                <label>
+                  <input type="radio" name="mode" id="enhanced" value="enhanced" checked />
+                  <span
+                    ><strong>Enhanced</strong>Checks every PrivateSpend proof locally. Required to
+                    send.</span
+                  >
+                </label>
+                <label>
+                  <input type="radio" name="mode" id="standard" value="standard" />
+                  <span
+                    ><strong>Standard · View only</strong>Relies on full nodes to validate PrivateSpend
+                    proofs. Keeps a separate balance cache.</span
+                  >
+                </label>
+              </fieldset>
               <label for="wallet-url">Wallet RPC</label>
               <input id="wallet-url" type="url" placeholder="HTTPS or local RPC endpoint" required />
               <p id="connection">
@@ -188,7 +205,7 @@
               <button class="primary" id="scan">Scan balance</button>
             </form>
             <div id="inventory" hidden>
-              <div class="eyebrow">Available HGN</div>
+              <div class="eyebrow" id="balance-label">Available HGN</div>
               <strong id="available"></strong>
               <p id="at-block"></p>
               <dl>
@@ -200,6 +217,7 @@
               <p id="attempts"></p>
               <p id="sent" role="status"></p>
               <button class="primary" id="send">Send HGN</button>
+              <button class="primary" id="verify-balance" hidden>Switch to Enhanced</button>
               <button id="again">Rescan</button>
               <button id="save-journal">Download encrypted working copy</button>
             </div>
@@ -247,9 +265,9 @@
             <details id="setup">
               <summary>Privacy and storage</summary>
               <p>
-                Chromium stores your scan progress and pending payments in an encrypted working copy.
-                Your backup restores keys. It does not include pending payments. Use one wallet at a
-                time.
+                Enhanced stores scan progress and pending payments in an encrypted working copy. Standard
+                keeps a separate encrypted balance cache. Both modes unlock your wallet locally. Your
+                original backup restores keys but omits pending payments. Use one wallet at a time.
               </p>
               <p>
                 The explorer and header proofs alone cannot scan notes. Your RPC sees your IP, requested

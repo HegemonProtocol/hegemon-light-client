@@ -1,4 +1,4 @@
-import { workingCopy } from "./wallet-store.js";
+import { workingCopy, observerCopy } from "./wallet-store.js";
 import { instantiateWallet } from "./wallet-engine.js";
 
 // One private worker per operation. The tab owns the cross-tab sync lock.
@@ -6,6 +6,7 @@ import { instantiateWallet } from "./wallet-engine.js";
 let engine,
   backup,
   staged,
+  observer,
   busy,
   revision = 0;
 
@@ -20,9 +21,19 @@ async function handle(message) {
   if (message.op === "open") {
     if (backup) throw Error();
     backup = message.backup;
+    if (!["standard", "enhanced"].includes(message.mode ?? "enhanced")) throw Error();
+    observer = message.mode === "standard";
+    if (observer && message.journal) throw Error();
     const current = await workingCopy(backup);
     revision = current?.revision ?? 0;
     previous = current?.bytes;
+    if (observer) {
+      const cached = await observerCopy(backup, revision);
+      if (cached) {
+        message.mode = "resumeStandard";
+        previous = cached.bytes;
+      }
+    }
     if (message.journal) {
       if (current) return { error: "existing" };
       if (message.journal.size <= backup.length || message.journal.size > 120 * 1024 * 1024)
@@ -33,6 +44,7 @@ async function handle(message) {
     delete message.journal;
     message.backup = btoa(String.fromCharCode(...backup));
   }
+  if (observer && ["pay", "ack", "release"].includes(message.op)) return { error: "invalid" };
   let result;
   if (message.op === "release") {
     if (!staged) throw Error();
@@ -63,7 +75,9 @@ async function handle(message) {
       },
     };
   }
-  if (sealed.length) {
+  if (sealed.length && observer) {
+    await observerCopy(backup, revision, sealed);
+  } else if (sealed.length) {
     await workingCopy(backup, revision, sealed);
     revision++;
   }
