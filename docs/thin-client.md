@@ -1,0 +1,55 @@
+# Thin wallet experiment
+
+Thin delegates note discovery and chain history to a trusted server. You keep custody and generate each payment proof in Chromium. **Anyone who receives your primary address decryption key can read past and future incoming notes and change for that address.** Switching modes, changing your passphrase or deleting the server cannot revoke a copy. Try this branch with a separate disposable wallet and browser profile.
+
+The trust model resembles a self-custodial wallet using a remote RPC for balances and broadcast. There is an extra privacy cost here. Hegemon normally hides incoming transfers from an RPC operator. A Thin scanner can associate your IP, recipient, incoming values, timing and change. It may infer outgoing activity by correlating that information with submissions. Treat the scanner, its TLS terminator and anyone with access to their memory as recipients of the key.
+
+## Why the server returns candidates
+
+An unspent note already has a deterministically computable nullifier. Spending publishes that nullifier. A node can check whether a specific nullifier has appeared. To connect an ordinary note to a nullifier, the v0.12 wallet uses secret spending-key material, the note's position and its `rho`.
+
+- [SpendKey](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/wallet/src/keys.rs#L126-L155) derives the secret field elements and a separate public authorization digest.
+- [The wallet](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/wallet/src/private_spend.rs#L200-L230) selects the secret input for ordinary notes. Other note types have different rules.
+- [The circuit helper](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/circuits/transaction/src/private_spend/helpers.rs#L94-L103) computes the real nullifier.
+
+The public authorization key and the address decryption key are insufficient for that calculation. Exporting the secret field elements would disclose spending authority. Instead the scanner returns matching outputs (including already spent ones), witness paths and the public spend history. Chromium derives the nullifiers privately and removes spent notes. No lookup reveals the wallet's future nullifiers. The normal public payment envelope discloses nullifiers when the user spends.
+
+## Try it on loopback
+
+Use [the branch build](../README.md#build-from-thin-client). For the end-to-end test no node or funded account is needed.
+
+```sh
+npm ci --ignore-scripts
+npm exec -- playwright-core install --no-shell chromium
+npm run test:thin
+```
+
+This builds both components and runs a disposable wallet against a synthetic chain on loopback. The real WASM prover can take several minutes and substantial memory. The harness uses a native reference wallet to check the completed payment and change. It never submits to mainnet.
+
+To run your own scanner, start a synced Hegemon v0.12 SMZL node with historical action chunks available. Run these commands from the repository root with Node.js 24 and the pinned Rust toolchain.
+
+```sh
+npm run build
+cargo build --release --locked --manifest-path wallet-reference/Cargo.toml --bin thin-index
+THIN_NODE=http://127.0.0.1:9944/ THIN_PORT=8796 node ops/public-rpc/thin.mjs
+```
+
+The service listens on IPv4 loopback. Check readiness from a second terminal with `curl --fail http://127.0.0.1:8796/wallet-sync/v1/thin`. A 503 during rebuild means the scanner is unavailable. A successful response shows the schema, genesis, height and hash. The root serves the restricted wallet RPC. Only a node supporting public submission can relay a payment.
+
+1. Load `dist/chromium` in a disposable Chromium profile. Create or restore a test wallet, verify its backup, then open **Wallet → Balance & send → Thin**.
+2. Enter `http://127.0.0.1:8796/` as the root URL. For a scanner on a machine you administer, you can forward that loopback port through SSH. A remote service requires a trusted HTTPS origin serving both routes. Keep request bodies out of logs, traces, caches, retries, temporary files and crash dumps. Restrict access and bound request rates. This prototype is intended for a private test environment.
+3. Check the exact destination displayed in the warning, consent to sharing the key, enter the passphrase and scan. Editing the RPC clears consent. The first Thin scan starts with a blank destination. Only a successful scan saves the chosen URL.
+4. Review the estimated ordinary HGN balance. To pay, check the complete recipient, amount, fee and server. Confirm a second key disclosure for the fresh scan. Keep the tab open while the extension builds and checks your proof. Treat acceptance and inclusion as claims by this server. Independently verify receipt before relying on it.
+
+The existing public RPC, explorer, STARK publisher and node software require no modifications. Installing the regular gateway or binary cache does not start a scanner. The extension keeps Enhanced as its default. Its existing local modes do not share this key.
+
+## Data flow and limits
+
+1. The [follower](../ops/public-rpc/thin.mjs) checks release identity, replays headers, checks action bodies and builds an in-memory [index](../wallet-reference/src/bin/thin-index.rs) of public ciphertexts, reward openings, spend IDs, nullifiers and the note tree. It obtains history from the configured loopback full node, relies on that node for execution and rebuilds on restart or fork. No wallet registration is needed.
+2. The extension checks the RPC's release and advertised tip and makes a key-free GET to `/wallet-sync/v1/thin`. An incompatible response stops the scan. A successful preflight only establishes protocol compatibility. A dishonest service can pass it.
+3. With consent, the extension service worker makes a single JSON POST to that same URL. The four fields are `height`, `hash`, the primary address ML-KEM secret `key` (3,168 bytes, base64 encoded) and the public reward `recipient` tag. The normal JSON-RPC channel never carries these requests. The wallet root, passphrase, backup, spending key and derived spending secrets stay on the device. The scanner does no intentional key storage or logging. JavaScript, OS buffers and intermediaries cannot guarantee erasure.
+4. The scanner trial-decrypts transfer outputs and filters public rewards. It returns a base64 [SCALE snapshot](../src/thin_wire.rs) bound to the requested height and hash. Each spend contributes 160 bytes before encoding. Each mature matching note has a 32-level path. The 8 MiB binary limit fails closed. CPU cost scales with all transfer outputs and response size grows with every spend. The service processes one scan at a time.
+5. The [private worker](../wallet-browser/src/thin.rs) independently decrypts and checks ownership, note commitments, path consistency, maturity and spent status. A malicious scanner can omit notes or spends, supply a false root or report a stale fork. Agreement with a server-supplied root does not authenticate history. Thin skips local header replay and verification of other people's proofs. It never advances the dashboard, Standard or Enhanced cursors. The header STARK system is unchanged.
+6. Thin supports ordinary HGN at address zero, including ordinary change and direct rewards. Solo mining child addresses, other address indices and specialized notes are outside this balance. A payment uses at most two notes. The wallet rechecks the reference before releasing a proof and records encrypted reservations in IndexedDB first. The service receives the completed public transaction through `hegemon_submitAction`. It cannot authorize another payment with the scan key.
+
+**Pending payments are profile-local.** A separate authenticated, encrypted record retains Thin attempts across reloads. A scan reconciles each action ID and its nullifiers, reserving the inputs again if inclusion disappears. Unresolved attempts prevent further payments, including across modes. A failed or withheld submission can leave a reservation indefinitely. Backups and Enhanced working-copy exports omit Thin reservations. Keep the original profile and independently check uncertain transactions before moving wallets, using another build or attempting to pay again.

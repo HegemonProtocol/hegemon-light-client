@@ -592,14 +592,19 @@ name = "hegemon-wallet-browser"
 version = "0.8.0"
 dependencies = [
  "base64",
+ "blake3",
+ "chacha20poly1305",
  "hegemon-hash384",
  "hex",
  "parity-scale-codec",
  "protocol-kernel",
+ "protocol-shielded-pool",
+ "protocol-versioning",
  "rayon",
  "serde",
  "serde_json",
  "synthetic-crypto",
+ "transaction-circuit",
  "wallet",
  "zeroize",
 ]

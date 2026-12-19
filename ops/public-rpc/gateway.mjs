@@ -68,13 +68,16 @@ function limits() {
 
 // The TLS proxy must overwrite X-Real-IP with the TCP peer. The gateway
 // has no public listener. The native node also enforces global admission.
-export function gateway(upstream = endpoint) {
+export function gateway(upstream = endpoint, sidecar) {
   const admit = limits();
   const server = createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
     const fail = (status) => {
       res.writeHead(status, { Connection: "close" });
       res.end();
     };
+    // Only the standalone Thin process supplies a sidecar. Never relay a
+    // scan POST (or any other non-root route) to the full node.
+    if (sidecar && req.url !== "/") return sidecar(req, res);
     const origin = req.headers.origin;
     if (req.url !== "/" || !["POST", "OPTIONS"].includes(req.method)) return fail(404);
     if (origin !== undefined) {

@@ -13,7 +13,7 @@ use wallet::{
     ShieldedAddress,
 };
 
-fn atoms(s: &str) -> Result<u64> {
+pub(super) fn atoms(s: &str) -> Result<u64> {
     let n = s.parse::<u64>().map_err(|_| "amount")?;
     if n.to_string() != s || n > 2_100_000_000_000_000 {
         return Err(Error("amount"));
@@ -23,7 +23,7 @@ fn atoms(s: &str) -> Result<u64> {
 
 // The common circuit has exactly two slots. Prefer the smallest sufficient
 // single note, then the smallest pair. No implicit multi-transaction sends.
-fn select(values: &[u64], needed: u64) -> Result<(usize, Option<usize>, u64)> {
+pub(super) fn select(values: &[u64], needed: u64) -> Result<(usize, Option<usize>, u64)> {
     let mut order: Vec<_> = (0..values.len()).collect();
     order.sort_by_key(|&i| values[i]);
     if let Some(&i) = order.iter().find(|&&i| values[i] >= needed) {
@@ -49,6 +49,10 @@ fn select(values: &[u64], needed: u64) -> Result<(usize, Option<usize>, u64)> {
 
 pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<Value> {
     s.complete()?;
+    #[cfg(target_family = "wasm")]
+    if s.thin.blocks_local_send(&s.store)? {
+        return Err(Error("pending"));
+    }
     let (amount, fee) = (atoms(amount)?, atoms(fee)?);
     let needed = amount.checked_add(fee).ok_or("amount")?;
     if amount == 0 {

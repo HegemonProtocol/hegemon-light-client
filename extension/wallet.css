@@ -311,3 +311,38 @@ input::file-selector-button {
     column-gap: 6px;
   }
 }
+.thin-notice {
+  margin: 16px 0;
+  padding: 15px;
+  border: 1px solid #936938;
+  border-radius: 10px;
+  background: #2b241e;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #ffe2b7;
+}
+.thin-notice p {
+  margin: 8px 0;
+  color: #f2dabe;
+}
+.thin-notice code {
+  display: block;
+  overflow-wrap: anywhere;
+  font: 13px var(--mono);
+  color: #ffd089;
+  margin: 8px 0;
+}
+.thin-notice label {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 10px;
+  margin: 12px 0 0;
+  color: #fff1dd;
+  cursor: pointer;
+}
+.thin-notice input {
+  margin: 2px 0;
+  width: 17px;
+  height: 17px;
+  accent-color: #ffd089;
+}

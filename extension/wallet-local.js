@@ -1,4 +1,4 @@
-import { workingCopy, observerCopy } from "./wallet-store.js";
+import { workingCopy, observerCopy, thinCopy } from "./wallet-store.js";
 import { instantiateWallet } from "./wallet-engine.js";
 
 // One private worker per operation. The tab owns the cross-tab sync lock.
@@ -7,6 +7,8 @@ let engine,
   backup,
   staged,
   observer,
+  thin,
+  thinRevision = 0,
   busy,
   revision = 0;
 
@@ -21,9 +23,13 @@ async function handle(message) {
   if (message.op === "open") {
     if (backup) throw Error();
     backup = message.backup;
-    if (!["standard", "enhanced"].includes(message.mode ?? "enhanced")) throw Error();
+    if (!["standard", "enhanced", "thin"].includes(message.mode ?? "enhanced")) throw Error();
     observer = message.mode === "standard";
-    if (observer && message.journal) throw Error();
+    thin = message.mode === "thin";
+    const saved = await thinCopy(backup);
+    thinRevision = saved?.revision ?? 0;
+    message.ledger = saved?.ledger ?? null;
+    if ((thin || observer) && message.journal) throw Error();
     const current = await workingCopy(backup);
     revision = current?.revision ?? 0;
     previous = current?.bytes;
@@ -57,6 +63,7 @@ async function handle(message) {
   const { reply, sealed } = result;
   if (reply.error) return reply;
   if (
+    !thin &&
     !sealed.length &&
     (["open", "pay", "ack", "rewind"].includes(message.op) ||
       (message.op === "chunk" && !reply.ok?.more))
@@ -74,6 +81,17 @@ async function handle(message) {
         memoryBytes: engine.memory.buffer.byteLength,
       },
     };
+  }
+  if (thin) {
+    // Only the sealed local reservation journal persists. A server result
+    // cannot become an Enhanced or Standard wallet snapshot.
+    if (message.op === "release" || message.op === "ack") {
+      if (!reply.ok?.ledger) throw Error();
+      await thinCopy(backup, thinRevision, reply.ok.ledger);
+      thinRevision++;
+      delete reply.ok.ledger;
+    }
+    return reply;
   }
   if (sealed.length && observer) {
     await observerCopy(backup, revision, sealed);

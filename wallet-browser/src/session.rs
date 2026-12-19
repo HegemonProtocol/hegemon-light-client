@@ -53,6 +53,8 @@ pub enum ScanMode {
     Standard,
     #[cfg(target_family = "wasm")]
     ResumeStandard,
+    #[cfg(target_family = "wasm")]
+    Thin,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +64,8 @@ pub enum Request {
     Open {
         #[serde(default)]
         mode: ScanMode,
+        #[cfg(target_family = "wasm")]
+        ledger: Option<String>,
         backup: String,
         password: Vec<u8>,
         address: String,
@@ -70,6 +74,12 @@ pub enum Request {
         genesis: String,
         height: u64,
         hash: String,
+    },
+    #[cfg(target_family = "wasm")]
+    ScanKey,
+    #[cfg(target_family = "wasm")]
+    ThinSnapshot {
+        snapshot: String,
     },
     Rewind,
     Chunk {
@@ -104,7 +114,9 @@ pub struct Session {
     mode: ScanMode,
     pub store: WalletStore,
     pub authority: SourcePrivateSpendAuthority,
-    target: (u64, [u8; 32]),
+    pub(super) target: (u64, [u8; 32]),
+    #[cfg(target_family = "wasm")]
+    pub(super) thin: crate::thin::State,
     partial: Option<(Header, Vec<u8>)>,
     pub sent: Option<([u8; 32], [u8; 48])>,
 }
@@ -230,6 +242,8 @@ impl Session {
             action_bytes: actions.into_iter().map(<[u8]>::to_vec).collect(),
         };
         match self.mode {
+            #[cfg(target_family = "wasm")]
+            ScanMode::Thin => return Err(Error("invalid")),
             ScanMode::Enhanced => self
                 .store
                 .apply_private_spend_source_block(&block, &self.authority),
@@ -287,6 +301,8 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
         Request::Hello => Ok(json!({"protocol":1})),
         Request::Open {
             mode,
+            #[cfg(target_family = "wasm")]
+            ledger,
             backup,
             password,
             address,
@@ -318,7 +334,11 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                     store.cancel_private_spend_preparation(attempt.id)?;
                 }
             }
+            #[cfg(target_family = "wasm")]
+            let thin = crate::thin::State::open(&store, ledger)?;
             let s = Session {
+                #[cfg(target_family = "wasm")]
+                thin,
                 mode,
                 store,
                 authority,
@@ -332,6 +352,29 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
         }
         command => {
             let s = session.as_mut().ok_or("locked")?;
+            #[cfg(target_family = "wasm")]
+            if matches!(s.mode, ScanMode::Thin) {
+                return match command {
+                    Request::ScanKey if s.sent.is_none() => crate::thin::scan_key(s),
+                    Request::ThinSnapshot { snapshot } if s.sent.is_none() => {
+                        crate::thin::accept(s, snapshot)
+                    }
+                    Request::Balance => crate::thin::balance(s),
+                    Request::Pay {
+                        recipient,
+                        amount,
+                        fee,
+                    } if s.sent.is_none() => crate::thin::pay(s, &recipient, &amount, &fee),
+                    Request::Ack { hash } => {
+                        let (_, expected) = s.sent.ok_or("invalid")?;
+                        if hex_bytes::<48>(&hash)? != expected {
+                            return Err(Error("uncertain"));
+                        }
+                        crate::thin::ack(s, expected)
+                    }
+                    _ => Err(Error("invalid")),
+                };
+            }
             match command {
                 Request::Rewind if s.sent.is_none() && s.partial.is_none() => {
                     let height = s
@@ -352,7 +395,16 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                     index,
                     data,
                 } if s.sent.is_none() => s.chunk(header, index, &data),
-                Request::Balance => s.balance(),
+                Request::Balance => {
+                    #[cfg(target_family = "wasm")]
+                    {
+                        let mut balance = s.balance()?;
+                        balance["otherPending"] = Value::Bool(s.thin.blocks_local_send(&s.store)?);
+                        Ok(balance)
+                    }
+                    #[cfg(not(target_family = "wasm"))]
+                    s.balance()
+                }
                 Request::Pay {
                     recipient,
                     amount,

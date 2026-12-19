@@ -1,3 +1,4 @@
+import { thinDestination } from "./thin.js";
 import { PUBLIC_RPC } from "./background-rpc.js";
 import { transact } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
@@ -26,7 +27,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
   const screens = {
     "scan-form": [
       "Scan balance",
-      "Both modes check headers and action commitments, then decrypt notes and track spends locally.",
+      "Enhanced and Standard scan locally. Thin shares a decryption key with your chosen server.",
     ],
     inventory: [
       "Wallet balance",
@@ -61,14 +62,26 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     balance = data;
     change("inventory");
     const standard = data.mode === "standard";
-    text("balance-label", standard ? "Estimated HGN · Standard" : "Available HGN · Enhanced");
+    const thin = data.mode === "thin";
+    text(
+      "balance-label",
+      thin ? "Estimated HGN · Thin" : standard ? "Estimated HGN · Standard" : "Available HGN · Enhanced",
+    );
     if (standard)
       text(
         "lead",
         "View only. Full nodes check PrivateSpend proofs. Switch to Enhanced to verify them locally before sending.",
       );
-    $("verify-balance").hidden = !standard;
-    $("send").hidden = $("save-journal").hidden = standard;
+    if (thin)
+      text(
+        "lead",
+        "Server-reported history from " +
+          new URL(data.url).host +
+          ". The server can omit notes and spends. Primary address only.",
+      );
+    $("verify-balance").hidden = !standard && !thin;
+    $("send").hidden = standard;
+    $("save-journal").hidden = standard || thin;
     text("available", hgn(data.available));
     text(
       "at-block",
@@ -91,19 +104,21 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
           ? "Pending attempt " + data.attempt
           : "",
     );
-    const reason = data.uncertain
-      ? "Submission unconfirmed. Do not send again. Scan for inclusion before taking further action."
-      : data.pending || data.reserved !== "0"
-        ? "Inputs are reserved. Scan again after inclusion."
-        : standard
-          ? ""
-          : !data.canSubmit
-            ? "This RPC is read-only. Select a public-submit node to send."
-            : data.height === 0 || Date.now() - data.timestampMs > 3600000
-              ? "The node is at genesis or more than an hour behind. Sending is disabled."
-              : data.available === "0"
-                ? "No available ordinary HGN at this block."
-                : "";
+    const reason = data.otherPending
+      ? "A payment in another mode is unresolved. Check its status before sending again."
+      : data.uncertain
+        ? "Submission unconfirmed. Do not send again. Scan for inclusion before taking further action."
+        : data.pending || data.reserved !== "0"
+          ? "Inputs are reserved. Scan again after inclusion."
+          : standard
+            ? ""
+            : !data.canSubmit
+              ? "This RPC is read-only. Select a public-submit node to send."
+              : data.height === 0 || Date.now() - data.timestampMs > 3600000
+                ? "The node is at genesis or more than an hour behind. Sending is disabled."
+                : data.available === "0"
+                  ? "No available ordinary HGN at this block."
+                  : "";
     $("send").disabled = standard || Boolean(reason);
     if (reason) feedback(reason, Boolean(data.uncertain));
   }
@@ -131,9 +146,39 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
       text(id, "");
     $("pay-to").value = "";
   }
+  let approved;
+  function disclosure() {
+    approved = undefined;
+    $("thin-consent").checked = false;
+    const thin = $("thin").checked;
+    $("thin-warning").hidden = !thin;
+    $("thin-consent").required = thin;
+    $("connection").hidden = thin;
+    if (thin) {
+      try {
+        text("thin-server", thinDestination($("wallet-url").value.trim()));
+      } catch {
+        text("thin-server", "Enter the root URL of your trusted RPC.");
+      }
+    }
+  }
+  function selectServer() {
+    $("wallet-url").value = $("thin").checked
+      ? localStorage.getItem("thinRPC") || ""
+      : localStorage.getItem("scanRPC") || localStorage.getItem("walletRPC") || PUBLIC_RPC;
+    disclosure();
+  }
+  $("scan-modes").onchange = () => {
+    if ($("thin").checked || !$("thin-warning").hidden) selectServer();
+    else disclosure();
+  };
+  $("wallet-url").oninput = disclosure;
+  $("thin-consent").onchange = () => {
+    approved = $("thin-consent").checked ? $("thin-server").textContent : undefined;
+  };
   async function scan() {
     const saved = localStorage.getItem("walletRPC");
-    $("wallet-url").value = localStorage.getItem("scanRPC") || saved || PUBLIC_RPC;
+    selectServer();
     $("journal").value = "";
     $("settled").checked = false;
     $("previous").hidden = true;
@@ -161,6 +206,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
   };
   $("wallet-public").onclick = () => {
     $("wallet-url").value = PUBLIC_RPC;
+    disclosure();
   };
   $("account").onclick = $("again").onclick = scan;
   $("verify-balance").onclick = () => {
@@ -176,7 +222,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     else receive();
   };
   $("send").onclick = () => {
-    if (balance?.mode !== "enhanced") return;
+    if (!["enhanced", "thin"].includes(balance?.mode) || $("send").disabled) return;
     $("compose").reset();
     change("compose");
   };
@@ -201,6 +247,11 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
       text("pay-amount", hgn(amount) + " HGN");
       text("pay-fee", hgn(fee) + " HGN");
       text("total", hgn(amount + fee) + " HGN");
+      const thin = balance.mode === "thin";
+      $("thin-review").hidden = !thin;
+      $("thin-pay-consent").required = thin;
+      $("thin-pay-consent").checked = false;
+      text("thin-pay-server", thin ? thinDestination(payment.url) : "");
       change("review");
     } catch (error) {
       feedback(error.message, true);
@@ -213,7 +264,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     const sending = screen === "review";
     const mode = sending ? balance.mode : $("scan-form").elements.mode.value;
     const journal = sending || $("previous").hidden ? null : $("journal").files[0];
-    if (mode === "standard" && journal)
+    if (mode !== "enhanced" && journal)
       return feedback("Select Enhanced to import a working copy.", true);
     if (!sending && !$("previous").hidden && !$("legacy").hidden && !journal && !$("settled").checked) {
       $("previous").open = true;
@@ -231,6 +282,17 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
     try {
       if (password.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
       const { url, permission } = endpoint(sending ? payment.url : $("wallet-url").value.trim());
+      let consent;
+      if (mode === "thin") {
+        consent = sending ? $("thin-pay-server").textContent : approved;
+        if (
+          !$("thin-" + (sending ? "pay-" : "") + "consent").checked ||
+          consent !== thinDestination(url)
+        )
+          throw Error("Confirm the exact scan server before sharing a decryption key.");
+        $("thin-pay-consent").checked = false;
+        disclosure();
+      }
       if (explorerURL(url) === EXPLORER)
         throw Error("The explorer does not serve encrypted wallet data. Use a wallet RPC.");
       disable(true);
@@ -243,6 +305,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
         return transact({
           url,
           mode,
+          consent,
           ...wallet(),
           password,
           journal,
@@ -252,7 +315,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, download }
         });
       });
       signal.throwIfAborted();
-      localStorage.setItem("scanRPC", url);
+      localStorage.setItem(mode === "thin" ? "thinRPC" : "scanRPC", url);
       if (mode === "enhanced") localStorage.setItem("walletRPC", url);
       $("journal").value = "";
       payment = undefined;

@@ -113,3 +113,35 @@ export function observerCopy(backup, revision, snapshot) {
     return copy;
   });
 }
+
+// Separate AEAD-encrypted reservations for the trusted server mode. Never
+// overwrite the v20 journal or treat a server response as verified chain state.
+export function thinCopy(backup, expected, ledger) {
+  return transaction(ledger !== undefined, (store, tx) => {
+    const wallet = store.get("primary");
+    const copy = store.get("thin");
+    copy.onsuccess = () => {
+      const record = wallet.result;
+      const version = record?.thinRevision ?? 0;
+      if (
+        !record?.verified ||
+        !sameFile(record.backup, backup) ||
+        !Number.isSafeInteger(version) ||
+        version < 0 ||
+        (version === 0
+          ? copy.result !== undefined
+          : copy.result?.revision !== version ||
+            typeof copy.result.ledger !== "string" ||
+            !copy.result.ledger ||
+            copy.result.ledger.length > 2 << 20)
+      )
+        return tx.abort();
+      if (ledger === undefined) return;
+      if (version !== expected || typeof ledger !== "string" || !ledger || ledger.length > 2 << 20)
+        return tx.abort();
+      store.put({ ...record, thinRevision: version + 1 }, "primary");
+      store.put({ ledger, revision: version + 1 }, "thin");
+    };
+    return copy;
+  });
+}

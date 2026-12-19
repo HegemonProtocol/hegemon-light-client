@@ -19,6 +19,9 @@ zeroize = "1"
 tempfile = "3"
 base64 = "0.22"
 codec = { package = "parity-scale-codec", version = "3" }
+protocol-versioning = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
+protocol-shielded-pool = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
+transaction-circuit = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
 
 [profile.release]
 opt-level = 2
@@ -27,4 +30,3 @@ strip = true
 [dev-dependencies]
 rand = "0.8"
 transaction-core = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
-protocol-versioning = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }

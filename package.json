@@ -10,6 +10,7 @@
     "build": "node scripts/build.mjs",
     "test": "cargo test --workspace --locked && npm run build && node scripts/build.mjs --vectors && node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs && node tests/wallet-browser.mjs && node tests/scan-browser.mjs && node tests/range-browser.mjs",
+    "test:thin": "cargo build --release --locked --manifest-path wallet-reference/Cargo.toml --bin thin-index && npm run build && node tests/thin-browser.mjs",
     "bench:scan": "node tests/range-browser.mjs test-results/517.json 100",
     "bench:modes": "node tests/range-browser.mjs test-results/934.json 0 modes",
     "check": "npm run lint && npm test && npm run test:browser",

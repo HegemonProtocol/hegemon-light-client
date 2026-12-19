@@ -1,0 +1,310 @@
+// Real Chromium, WASM, search index and HTTP transport. Only ever use the
+// disposable repository wallet and a fresh loopback-only browser profile.
+import { chromium } from "playwright-core";
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdir, readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
+import { resolve, join } from "node:path";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { json, load, replayRpc } from "./node.mjs";
+import { follower, indexProcess, thinHandler } from "../ops/public-rpc/thin.mjs";
+import { THIN_PATH, GENESIS } from "../extension/thin.js";
+
+const pass = "disposable test passphrase";
+const { config, parameters } = json("wallet-identity");
+const genesis = json("genesis");
+await mkdir("test-results", { recursive: true });
+const root = await mkdtemp(resolve("test-results/thin-"));
+const extension = resolve("dist/chromium");
+const capture = process.argv[2];
+async function fixture() {
+  execFileSync(
+    "cargo",
+    [
+      "test",
+      "--manifest-path",
+      "wallet-reference/Cargo.toml",
+      "--locked",
+      "--release",
+      "--lib",
+      "tests::browser_fixture",
+      "--",
+      "--exact",
+      "--ignored",
+    ],
+    { env: { ...process.env, HGN_TEST_DIR: root } },
+  );
+  return JSON.parse(await readFile(join(root, "inputs.json")));
+}
+const index = indexProcess();
+const append = ({ header, data }) => index.append(header, Buffer.from(data.slice(2), "hex"));
+let context,
+  server,
+  expectedScan,
+  payment,
+  included,
+  scans = 0,
+  responseBytes = 0,
+  corrupt = false;
+const stats = { inbound: 0, outbound: 0, count: 0 };
+const handler = thinHandler({
+  get tip() {
+    return index.tip;
+  },
+  async scan(query) {
+    scans++;
+    assert.equal(query.key.length, 4224);
+    assert.equal(query.recipient.length, 66);
+    assert.equal(query.key.includes(pass), false);
+    if (expectedScan) {
+      const hash = createHash("sha256").update(Buffer.from(query.key, "base64")).digest("hex");
+      assert.equal(hash, expectedScan.keyDigest);
+      assert.equal(query.recipient, expectedScan.tag);
+    }
+    const encoded = await index.scan(query);
+    const bytes = Buffer.from(encoded, "base64");
+    responseBytes = bytes.length;
+    if (corrupt) bytes[44] ^= 1; // root after magic, height and hash
+    return bytes.toString("base64");
+  },
+});
+const methods = {
+  rpc_methods: { methods: ["chain_getBlockActionsChunk", "hegemon_submitAction"] },
+  hegemon_nodeConfig: config,
+  hegemon_privateSpendParameters: parameters,
+};
+try {
+  let recipient, blocks, timestamp;
+  if (capture) {
+    const rows = JSON.parse(await readFile(capture));
+    assert.equal(rows.length, 934);
+    for (const row of rows) row.latest.state_root = genesis.latest.state_root;
+    const first = performance.now();
+    const local = await follower(index, replayRpc([genesis, ...rows]), await load());
+    assert(await local.refresh());
+    assert.equal(index.tip.hash, "0x000000000000000024e38f8877795d9ff5082bc2b615a01971b7e7d9104aa2db");
+    timestamp = rows.at(-1).timestamp[0].timestamp_ms;
+    console.log("Indexed 934 public blocks in", Math.round(performance.now() - first), "ms");
+  } else {
+    ({ blocks, recipient, scan: expectedScan } = await fixture());
+    assert(expectedScan?.keyDigest);
+    for (const row of blocks.slice(0, 119)) await append(row);
+  }
+  server = createServer(async (req, res) => {
+    stats.outbound += Number(req.headers["content-length"] || 0);
+    stats.count++;
+    const finish = res.end.bind(res);
+    res.end = (data, ...args) => {
+      stats.inbound += data ? Buffer.byteLength(data) : 0;
+      return finish(data, ...args);
+    };
+    if (req.url === THIN_PATH) {
+      assert(!req.headers.cookie && !req.headers.referer);
+      const end = res.end.bind(res);
+      res.end = (data, ...args) => {
+        if (req.method === "POST") stats.bytes = Buffer.byteLength(data);
+        return end(data, ...args);
+      };
+      return handler(req, res);
+    }
+    try {
+      assert.equal(req.url, "/");
+      let raw = "";
+      for await (const part of req) raw += part;
+      assert(!raw.includes(pass) && !raw.includes("shca1") && !raw.includes('"key"'));
+      async function respond(q) {
+        let result = methods[q.method];
+        if (q.method === "chain_getBlockHash")
+          result =
+            q.params[0] === 0 ? GENESIS : q.params[0] === index.tip.height ? index.tip.hash : null;
+        if (q.method === "chain_getHeader" && q.params[0] === GENESIS) result = genesis.header;
+        if (q.method === "hegemon_latestBlock")
+          result = {
+            ...genesis.latest,
+            ...index.tip,
+            timestamp: index.tip.height ? (timestamp ?? Date.now()) : genesis.latest.timestamp,
+          };
+        if (q.method === "hegemon_submitAction") {
+          assert(!capture && !payment);
+          await writeFile(
+            join(root, "public-carrier.bin"),
+            Buffer.from(q.params[0].public_args, "base64"),
+          );
+          const native = await fixture(); // Full node library verifies the exact proof and change
+          payment = native.receipt;
+          included = native.blocks.at(-1);
+          result = { success: true, tx_hash: payment };
+        }
+        assert(result, "Unexpected RPC " + q.method);
+        return { jsonrpc: "2.0", id: q.id, result };
+      }
+      const q = JSON.parse(raw);
+      const answer = Array.isArray(q) ? await Promise.all(q.map(respond)) : await respond(q);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(answer));
+    } catch {
+      res.writeHead(500);
+      res.end();
+    }
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = "http://127.0.0.1:" + server.address().port + "/";
+  context = await chromium.launchPersistentContext(join(root, "profile"), {
+    channel: "chromium",
+    headless: true,
+    ignoreDefaultArgs: ["--disable-extensions"],
+    args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension],
+  });
+  await context.route(/^https?:/, (r) =>
+    [url, new URL(THIN_PATH, url).href].includes(r.request().url()) ? r.continue() : r.abort(),
+  );
+  const service = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
+  const page = await context.newPage();
+  await page.goto(new URL("wallet.html", service.url()).href);
+  await page.click("#switch");
+  await page.setInputFiles("#file", {
+    name: "backup.db",
+    mimeType: "application/octet-stream",
+    buffer: await readFile("tests/fixtures/wallet-v20.bin"),
+  });
+  await page.fill("#password", pass);
+  await page.click("#submit");
+  await page.click("#account");
+  assert(await page.isChecked("#enhanced"));
+  await page.check("#thin");
+  assert.equal(await page.inputValue("#wallet-url"), "");
+  await page.fill("#wallet-url", url);
+  await page.check("#thin-consent");
+  await page.fill("#wallet-url", url + "other");
+  assert(!(await page.isChecked("#thin-consent")));
+  await page.fill("#wallet-url", url);
+  await page.fill("#scan-password", pass);
+  await page.click("#scan");
+  assert.equal(scans, 0);
+  assert(await page.isHidden("#inventory"));
+  if (!capture) {
+    await page.focus("#wallet-url");
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 1100 });
+      assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+      await page.screenshot({ path: "test-results/thin-" + width + ".png", fullPage: true });
+    }
+  }
+  async function result() {
+    await page.waitForFunction(
+      () =>
+        !document.getElementById("inventory").hidden ||
+        document.getElementById("feedback").classList.contains("error"),
+      undefined,
+      { timeout: 15 * 60 * 1000 },
+    );
+    if (!(await page.isVisible("#inventory"))) throw Error(await page.textContent("#feedback"));
+  }
+  async function scan() {
+    assert(!(await page.isChecked("#thin-consent")));
+    await page.fill("#scan-password", pass);
+    await page.check("#thin-consent");
+    await page.click("#scan");
+    await result();
+    assert.match(await page.textContent("#balance-label"), /Thin/);
+    assert(await page.isHidden("#save-journal"));
+  }
+  const start = performance.now();
+  await scan();
+  console.log(
+    "Thin",
+    index.tip.height,
+    "blocks",
+    Math.round(performance.now() - start),
+    "ms",
+    responseBytes,
+    "binary bytes",
+    stats.bytes,
+    "JSON bytes",
+    stats,
+  );
+  assert.equal(await page.innerText("#available"), "0.00000000");
+  if (!capture) {
+    assert.match(await page.innerText("#immature"), /4.00000000.*121/);
+    for (const row of blocks.slice(119)) await append(row);
+    await page.click("#again");
+    corrupt = true;
+    await assert.rejects(scan(), /witness/);
+    corrupt = false;
+    await scan();
+    assert.equal(await page.innerText("#available"), "4.00000000");
+    assert(!(await page.isDisabled("#send")));
+    await page.click("#send");
+    await page.fill("#destination", recipient);
+    await page.fill("#amount", "1");
+    await page.fill("#fee", "0.00005");
+    await page.click("#compose button");
+    await page.fill("#pay-password", pass);
+    const before = scans;
+    await page.click("#confirm-send");
+    assert.equal(scans, before);
+    await page.check("#thin-pay-consent");
+    const began = performance.now();
+    await page.click("#confirm-send");
+    await result();
+    assert(payment && (await page.innerText("#sent")).endsWith(payment));
+    console.log(
+      "Locally proved, independently verified and accepted on loopback in",
+      Math.round(performance.now() - began),
+      "ms",
+    );
+    assert.equal(await page.innerText("#reserved"), "4.00000000");
+    await page.reload();
+    await page.fill("#password", pass);
+    await page.click("#submit");
+    await page.click("#account");
+    await page.check("#thin");
+    await scan();
+    assert(await page.isDisabled("#send"));
+    assert.equal(await page.innerText("#reserved"), "4.00000000");
+    await append(included);
+    await page.click("#again");
+    await scan();
+    assert.equal(await page.innerText("#available"), "2.99995000");
+    assert.match(await page.textContent("#attempts"), /1 included/);
+    await index.reset();
+    for (const row of blocks) await append(row);
+    await page.click("#again");
+    await scan();
+    assert.equal(await page.innerText("#reserved"), "4.00000000");
+    assert(await page.isDisabled("#send"));
+    console.log(
+      "Consent, maturity, witness mismatch, restart, spent filtering, change and reorg passed.",
+    );
+  }
+  assert(
+    await page.evaluate(async () => {
+      const { loadWallet } = await import("./wallet-store.js");
+      return !(await loadWallet()).revision;
+    }),
+  );
+  if (!capture) {
+    // Keep the real local scanner at genesis. It must not silently forget
+    // the earlier Thin payment or send the decryption key on mode switch.
+    const count = scans;
+    await index.reset();
+    await page.click("#verify-balance");
+    assert(await page.isChecked("#enhanced"));
+    assert.notEqual(await page.inputValue("#wallet-url"), url);
+    await page.fill("#wallet-url", url);
+    await page.fill("#scan-password", pass);
+    await page.click("#scan");
+    await result();
+    assert.match(await page.textContent("#feedback"), /another mode is unresolved/);
+    assert.equal(scans, count);
+    assert(await page.isDisabled("#send"));
+    console.log("Enhanced respected the Thin reservation without disclosing a key.");
+  }
+} finally {
+  await context?.close();
+  server?.close();
+  index.stop();
+  await rm(root, { recursive: true, force: true });
+}

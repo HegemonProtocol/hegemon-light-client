@@ -1,8 +1,10 @@
 import { backgroundRequest, backgroundReads } from "./background-rpc.js";
+import { thinDestination } from "./thin.js";
 import { spendEnvelope } from "./rpc.js";
 // One explicitly requested operation per worker. Never pass a private request
 // or result wholesale to the network worker.
 const errors = {
+  thin: "The scan server sent inconsistent notes or nullifiers. Balance unavailable.",
   password: "Check the passphrase and the encrypted wallet in this profile.",
   network: "The RPC failed the Hegemon v0.12 release identity checks.",
   storage: "Could not read or save the encrypted wallet. Check browser storage before retrying.",
@@ -58,8 +60,14 @@ export async function transact({
   progress,
   signal,
   mode = "enhanced",
+  consent,
 }) {
-  if (mode !== "enhanced" && (mode !== "standard" || payment || journal)) {
+  const thin = mode === "thin";
+  if (thin && (consent !== thinDestination(url) || journal || (payment && payment.url !== url))) {
+    password.fill(0);
+    throw Error("Confirm the scan server and use Enhanced for journal imports.");
+  }
+  if (!thin && mode !== "enhanced" && (mode !== "standard" || payment || journal)) {
     password.fill(0);
     throw Error("Use Enhanced verification for payments and working copy imports.");
   }
@@ -98,14 +106,17 @@ export async function transact({
       }
     };
     worker.onerror = () => remote.stop("Could not start the wallet data worker.");
-    progress("Checking RPC and local header history…");
+    progress(thin ? "Checking the scan server and network…" : "Checking RPC and local header history…");
     const { config, parameters, canSubmit } = await backgroundRequest(
       { op: "capabilities", url },
       signal,
       progress,
     );
-    const { height, hash, genesis, checkpoint, timestampMs } = await remote.call({ op: "start" });
+    const { height, hash, genesis, checkpoint, timestampMs } = await remote.call({ op: "start", thin });
     if (payment && !canSubmit) throw Error("This node does not allow public submission.");
+    if (thin) {
+      await backgroundRequest({ op: "thinStatus", url, consent, height, hash }, signal);
+    }
     progress(mode === "standard" ? "Opening the balance cache…" : "Opening the encrypted working copy…");
     let cursor = await local.call({
       op: "open",
@@ -121,36 +132,62 @@ export async function transact({
       hash,
     });
     password.fill(0);
-    while (!(await remote.call({ op: "matches", height: cursor.height, hash: cursor.hash }))) {
-      cursor = await local.call({ op: "rewind" });
-    }
-    for (let h = cursor.height + 1; h <= height; h++) {
-      progress("Scanning encrypted outputs · " + h + " of " + height);
-      for (let index = 0; ; index++) {
-        const { header, data, last } = await remote.call({ op: "chunk", height: h, index });
-        cursor = await local.call({ op: "chunk", header, data, index });
-        if (last) break;
-        if (!cursor.more) throw Error("Incomplete wallet block.");
+    let balance;
+    if (thin) {
+      signal.throwIfAborted();
+      progress("Finding matching notes on the trusted server…");
+      const scan = await local.call({ op: "scanKey" });
+      try {
+        const data = await backgroundRequest(
+          {
+            op: "thinScan",
+            url,
+            consent,
+            height,
+            hash,
+            key: scan.key,
+            recipient: scan.recipient,
+          },
+          signal,
+        );
+        progress("Checking note ownership, witnesses and nullifiers locally…");
+        balance = await local.call({ op: "thinSnapshot", snapshot: data });
+      } finally {
+        delete scan.key;
       }
-      if (cursor.height !== h) throw Error("Interrupted wallet scan.");
+    } else {
+      while (!(await remote.call({ op: "matches", height: cursor.height, hash: cursor.hash }))) {
+        cursor = await local.call({ op: "rewind" });
+      }
+      for (let h = cursor.height + 1; h <= height; h++) {
+        progress("Scanning encrypted outputs · " + h + " of " + height);
+        for (let index = 0; ; index++) {
+          const { header, data, last } = await remote.call({ op: "chunk", height: h, index });
+          cursor = await local.call({ op: "chunk", header, data, index });
+          if (last) break;
+          if (!cursor.more) throw Error("Incomplete wallet block.");
+        }
+        if (cursor.height !== h) throw Error("Interrupted wallet scan.");
+      }
+      balance = await local.call({ op: "balance" });
     }
     const { behind } = await remote.call({ op: "check", sending: Boolean(payment) });
     const snapshot = {
       height,
       hash,
       checkpoint,
-      canSubmit: canSubmit && mode === "enhanced",
+      canSubmit: canSubmit && mode !== "standard",
       timestampMs,
       behind,
       url,
       mode,
     };
-    const balance = await local.call({ op: "balance" });
     if (!payment) return { ...snapshot, ...balance };
     if (
       payment.available !== balance.available ||
       payment.url !== url ||
       balance.pending ||
+      balance.otherPending ||
       balance.reserved !== "0"
     )
       throw Error("Your balance changed. Scan again and review the payment.");

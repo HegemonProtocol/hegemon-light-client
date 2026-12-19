@@ -133,6 +133,7 @@ for (const name of [
   "wallet-local.js",
   "wallet-thread.js",
   "wallet-session.js",
+  "thin.js",
   "payments.js",
   "index.html",
   "style.css",

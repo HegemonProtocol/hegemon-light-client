@@ -125,7 +125,16 @@ fn browser_fixture() {
         let after = handle(dir, &mut state, Request::Balance).unwrap();
         assert_eq!(after["available"], "299995000");
     }
-    let data = json!({"blocks":blocks,"recipient":address(53).encode().unwrap(),"receipt":receipt});
+    // Compare the complete wire disclosure with the independent native
+    // address-zero key. Never write the key itself to the test directory.
+    use sha2::{Digest, Sha256};
+    let keys = RootSecret::from_bytes([42; 32]).derive();
+    let primary = keys.poseidon2_v8_address(0).unwrap();
+    let scan = json!({
+        "keyDigest":hex::encode(Sha256::digest(primary.secret_key().to_bytes())),
+        "tag":format!("0x{}",hex::encode(keys.poseidon2_v8_recipient_words(0).unwrap().encode()))
+    });
+    let data = json!({"blocks":blocks,"recipient":address(53).encode().unwrap(),"receipt":receipt, "scan":scan});
     std::fs::write(out.join("inputs.json"), serde_json::to_vec(&data).unwrap()).unwrap();
 }
 

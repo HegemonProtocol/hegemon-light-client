@@ -8,7 +8,9 @@ A Chromium extension for **Hegemon v0.12.0 SMZL**. Create a shielded wallet offl
 
 ## Try it
 
-1. Extract **hegemon-light-client.zip**. To get it from [GitHub Actions](https://github.com/willpiam/hegemon-light-client/actions/workflows/verify.yml?query=branch%3Amaster+event%3Apush), select a successful push to `master` and download **hegemon-light-client** under **Artifacts**. Extract the outer archive, then the ZIP inside it. Alternatively, [build from source](#build-from-master).
+This branch includes **[Thin mode](docs/thin-client.md)**, an opt-in experiment. Use the [branch build instructions](#build-from-thin-client) and a separate test wallet. The release ZIP on master lacks this mode. A Thin scanner receives an address decryption key and can read past and future incoming notes and change. Enhanced remains the default.
+
+1. [Build this branch from source](#build-from-thin-client). Load the generated directory directly or extract the ZIP in a separate test profile.
 2. Open `chrome://extensions` in a desktop Chromium browser. Enable **Developer mode**, select **Load unpacked**, and choose the directory containing `manifest.json`, `verifier.wasm`, `wallet.wasm` and `wallet-engine.wasm`. For a local build, that directory is `dist/chromium`. Managed browsers may prohibit unpacked extensions.
 3. Open **Hegemon Light Client** from the extensions menu. A fresh installation shows **Ready to sync** and height **0** even with the node offline. This is the bundled genesis checkpoint.
 4. New installs use the [public mainnet RPC](https://static.176.218.29.2.clients.your-server.de/) for manual header sync and action lookup. Upgrades keep saved settings. Choose **RPC nodes → Use public RPC → Save nodes** to switch. To use the explorer and STARK archive, select **Use public explorer**, keep **Use STARK checkpoints with the explorer** checked and grant access when saving.
@@ -24,7 +26,7 @@ An RPC node must serve the [v0.12.0 chain](https://github.com/Pauli-Group/Hegemo
 
 ## Create a wallet
 
-Wallet setup works offline as of v0.4.0. You can skip header sync and RPC permissions. If you already load `dist/chromium`, build the updated `master` in the same directory and click **Reload** in `chrome://extensions`. Reopen the dashboard.
+Wallet setup works offline as of v0.4.0. You can skip header sync and RPC permissions. Use a separate path and test profile for this experiment. After rebuilding the experiment in that path, click **Reload** in `chrome://extensions` and reopen the dashboard.
 
 1. Select **Wallet** in the top bar. Use a trusted browser profile and a long, unique passphrase of at least 12 characters. Confirm it and select **Create wallet**.
 2. Choose **Download encrypted backup**. Store `hegemon-wallet.db` outside the project and keep a separate offline copy. The build replaces `dist/chromium`. Keep the passphrase in a different safe place. **Recovery requires both the file and passphrase. There is no seed phrase or password reset.**
@@ -39,28 +41,31 @@ Use **Lock wallet** when finished. The page locks on reload or after five minute
 
 The explorer and STARK archive cover headers. They omit the encrypted action bodies a wallet needs and provide no broadcast method. You can use a remote Hegemon **v0.12.0 SMZL** RPC without running your own full node. The default wallet RPC is `https://static.176.218.29.2.clients.your-server.de/`. It is a dedicated public-submit node. The proof publisher and its private RPC are separate.
 
-Choose a verification mode in **Wallet → Balance & send**. Both check proof of work, the header chain and the complete ordered actions. Both decrypt notes locally, track nullifiers and enforce reward maturity in the displayed balance.
+Choose a verification mode in **Wallet → Balance & send**. Enhanced and Standard check proof of work, the header chain and the complete ordered actions. Thin trusts a chosen server for history and note discovery. All three use local nullifier matching and enforce reward maturity.
 
 | Mode | What checks PrivateSpend proofs | Best use |
 | --- | --- | --- |
 | **Enhanced** (default) | Your browser independently checks each proof | Sending, importing payment history or checking a payment you received |
 | **Standard** (view only) | You rely on full nodes to reject invalid spends | Quickly checking an estimated balance |
+| **[Thin](docs/thin-client.md)** (experimental) | Full nodes validate history. Chromium proves and verifies your own spend. | Scanning and sending with a trusted scanner and reduced privacy |
 
-**Switch to Enhanced** and scan before relying on a Standard estimate. A chain with valid work could contain invalid transactions. The current STARK checkpoints cover headers only. Enhanced resumes from the last Enhanced scan, or from genesis if necessary. Standard never advances that cursor. If you intend to send immediately, start with Enhanced to avoid scanning the same history twice.
+For Thin, follow the [separate setup](docs/thin-client.md#try-it-on-loopback). The default public RPC has no scanner configured by this branch. The instructions below cover local scanning.
 
-Both modes use [cached binary ranges](ops/public-rpc/README.md#binary-wallet-cache) of up to 256 blocks with JSON-RPC fallback. The action IDs commit to the full inline proofs, so both download the same bytes. The [scan benchmark](tests/README.md#verification-modes) compares local verification time.
+**Switch to Enhanced** and scan before relying on a Standard estimate. A chain with valid work could contain invalid transactions. The current STARK checkpoints cover headers only. Enhanced resumes from the last Enhanced scan, or from genesis if necessary. Standard and Thin never advance that cursor. If you intend to send immediately, start with Enhanced to avoid scanning the same history twice.
 
-1. Install the extension or rebuild `master` in the same directory and reload it in `chrome://extensions`. Complete the backup check. No separate wallet program or native messaging permission is needed.
+Enhanced and Standard use [cached binary ranges](ops/public-rpc/README.md#binary-wallet-cache) of up to 256 blocks with JSON-RPC fallback. The action IDs commit to the full inline proofs, so both download the same bytes. The [scan benchmark](tests/README.md#verification-modes) compares local verification time.
+
+1. Install the extension or rebuild this branch in the same directory and reload it in `chrome://extensions`. Complete the backup check. No separate wallet program or native messaging permission is needed.
 2. Open **Wallet → Balance & send**. Keep the prefilled public RPC or choose a custom HTTPS or loopback endpoint. To cross-check the chain, first sync the dashboard with the explorer and STARK checkpoint.
 3. Enter your passphrase and select **Scan balance**. The first scan downloads public block data from genesis. Leave the tab open. Later scans resume from the saved history for that mode. If a scan pauses after a 2,048-header page, scan again. **Lock wallet** stops the operation.
 4. Check the scanned block, available HGN, immature rewards and reserved amounts. **Send HGN** requires a current public-submit endpoint. Enter the full shielded address, amount and fee with up to eight decimal places. A payment can spend one or two ordinary notes. Change goes back to address zero.
 5. Check the recipient, RPC, amount, fee and total. Confirm with your passphrase and **Prove and send**. Keep the tab open. Proving can take several minutes and substantial RAM. The wallet rechecks the chain before submission and discards an unsubmitted proof if its reference has expired. **Rescan** to check inclusion after RPC acceptance.
 
-**What is the proof for?** HGN is held in encrypted notes. To spend them, the browser constructs a PrivateSpend proof that the inputs belong to the committed note tree, the spender is authorized and the input value covers the recipient, change and public fee exactly. Public nullifiers let the network detect a second spend of the same note. The private openings, keys and plaintext transfer amount stay on your machine. Scanning decrypts notes locally and checks observed spends. It does not generate a payment proof. The public STARK checkpoints cover header history separately.
+**What is the proof for?** HGN is held in encrypted notes. To spend them, the browser constructs a PrivateSpend proof that the inputs belong to the committed note tree, the spender is authorized and the input value covers the recipient, change and public fee exactly. Public nullifiers let the network detect a second spend of the same note. The spending key stays on your machine. Enhanced and Standard keep note decryption local. In Thin, the scanner can see incoming amounts and change. Chromium checks the returned notes and observed spends. It does not generate a payment proof. The public STARK checkpoints cover header history separately.
 
 On our [offline test](tests/README.md#proof-benchmark), one browser proof with four workers took **4 minutes 42 seconds** and grew WASM memory to **1.58 GiB**. Budget additional RAM for Chromium. The v0.12 node permits up to 12 newer blocks at the inclusion parent. Slow devices, suspended tabs or a fast chain can make a payment expire. There is no remote proving fallback.
 
-**If a payment is interrupted or unconfirmed**, avoid paying again from another copy. The browser records the reservation before releasing a completed transaction. There is no automatic resend. Rescan against a current source and preserve the encrypted working copy. If needed, inspect a private copy with the v0.12 `private-spend --wallet /path/to/working.db attempts` command. A rejected transaction can leave a reservation outstanding. The original backup can recover keys and confirmed notes, but lacks pending-payment history.
+**If a payment is interrupted or unconfirmed**, avoid paying again from another copy. The browser records the reservation before releasing a completed transaction. There is no automatic resend. Rescan against a current source and preserve the encrypted working copy. If needed, inspect a private copy with the v0.12 `private-spend --wallet /path/to/working.db attempts` command. A rejected transaction can leave a reservation outstanding. The original backup can recover keys and confirmed notes, but lacks pending-payment history. Thin reservations live only in the current profile. Wait for independent confirmation of any Thin payment before switching profiles or versions.
 
 ### Moving from v0.5 or another profile
 
@@ -96,24 +101,25 @@ Compare the entire returned address with the saved text. After using the native 
 | Included | The ID appears in the ordered action list committed by that header. |
 | ID absent | The entire authenticated list for that block excludes this ID. A failed download never counts as absence. |
 
-The bundled wallet checks its own spend proof and reconstructs the wallet's inventory from authenticated action data. The client does **not** execute every block, independently validate all transactions and rewards, or guarantee finality. A valid header can commit to invalid state. A malicious source can hide a stronger branch.
+The bundled wallet checks its own spend proof. Enhanced and Standard reconstruct inventory from authenticated action data. Thin displays a server-dependent estimate. The client does **not** execute every block, independently validate all transactions and rewards, or guarantee finality. A valid header can commit to invalid state. A malicious source can hide a stronger branch.
 
-## Build from master
+## Build from thin-client
 
 Use Git, tar, a native C compiler, Node.js 24, npm and rustup. The toolchain file pins Rust 1.91.1 and both WebAssembly targets. The initial Cargo build downloads the upstream Hegemon repository at a fixed commit.
 
 ```sh
-git clone --branch master https://github.com/willpiam/hegemon-light-client.git
+git clone --branch thin-client https://github.com/willpiam/hegemon-light-client.git
 cd hegemon-light-client
 npm ci --ignore-scripts
 npm run build
 ```
 
-Load `dist/chromium` or extract `dist/hegemon-light-client.zip`. The build checks the compiled genesis, remaps local Rust paths and writes a SHA-256 checksum beside the archive. On Linux with Node.js 24, compare the result of `sha256sum dist/hegemon-light-client.zip` with the build log for the same commit in [GitHub Actions](https://github.com/willpiam/hegemon-light-client/actions/workflows/verify.yml). The Actions artifact wraps the extension ZIP and its checksum in an outer archive. Extract the outer archive first.
+Load `dist/chromium` or extract `dist/hegemon-light-client.zip`. The build checks the compiled genesis, remaps local Rust paths and writes a SHA-256 checksum beside the archive. On Linux, run `(cd dist && sha256sum --check hegemon-light-client.zip.sha256)` to check the archive against that local build.
 
 ```sh
 npm exec -- playwright-core install --no-shell chromium
 npm run check
+npm run test:thin     # optional, exercises the scanner and a loopback payment
 npm run bench:wallet  # optional, builds and checks real offline Rust and Chromium proofs
 ```
 
@@ -121,9 +127,9 @@ The full check runs formatting, Clippy, Rust tests, native RPC replay through We
 
 ## Privacy and trust
 
-- The browser stores an encrypted backup, a backup confirmation and a separate encrypted working copy with notes and payment attempts. Standard uses an additional encrypted balance cache. The local wallet runs in a dedicated worker for each operation. There is no injected script, website wallet connection, analytics or remote executable code.
-- Chromium grants access to the dedicated public RPC hostname and IPv4 loopback on installation. Other hosts require explicit permission. JSON-RPC POSTs and binary range GETs go through the Manifest V3 service worker only when you request an operation. Host grants span ports. The selected URLs are used without credentials, cookies or redirects.
-- Operators see your IP, timing, block requests and any public transaction you submit. Action lookup downloads a whole action body without sending the searched ID. Wallet scans never query by address, viewing key or note. Correlating scans with submissions can still reveal activity.
+- The browser stores an encrypted backup, a backup confirmation and a separate encrypted working copy with notes and payment attempts. Standard uses an additional encrypted balance cache. Thin uses a separate encrypted payment log. The local wallet runs in a dedicated worker for each operation. There is no injected script, website wallet connection, analytics or remote executable code.
+- Chromium grants access to the dedicated public RPC hostname and IPv4 loopback on installation. Other hosts require explicit permission. JSON-RPC POSTs, binary range GETs and opt-in Thin requests go through the Manifest V3 service worker only when you request an operation. Host grants span ports. The selected URLs are used without credentials, cookies or redirects.
+- Operators see your IP, timing, block requests and any public transaction you submit. Action lookup downloads a whole action body without sending the searched ID. Enhanced and Standard never query by address, viewing key or note. Each approved Thin scan discloses the primary address decryption key and recipient tag to the server displayed in the wallet. Correlating scans with submissions can still reveal activity.
 - The extension stores endpoint URLs, the original checkpoint bytes when used as a starting point and subsequent header inputs in the browser profile. It rechecks these locally on opening. Closing the tab ends the work. There is no background polling.
 
 See [Verification](docs/verification.md) for the proof format, trust assumptions and wallet limitations. [Publisher operations](ops/README.md) covers the separate, outbound-only archive updater.

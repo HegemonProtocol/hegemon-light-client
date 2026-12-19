@@ -22,6 +22,13 @@ zeroize = "1"
 base64 = "0.22"
 codec = { package = "parity-scale-codec", version = "3" }
 
+protocol-versioning = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
+protocol-shielded-pool = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
+transaction-circuit = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
+
+blake3 = { version = "1", features = ["pure"] }
+chacha20poly1305 = "0.10"
+
 [profile.release]
 opt-level = 3
 panic = "abort"

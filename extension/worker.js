@@ -1,3 +1,4 @@
+import { thinRequest } from "./thin.js";
 import { openPage } from "./tabs.js";
 import { downloadRange } from "./wallet-ranges.js";
 import { endpoint, rpcClient, walletClient } from "./rpc.js";
@@ -18,6 +19,7 @@ async function run(message, wallet, signal) {
     message.calls.length <= 3
   )
     return rpcClient(url, signal)(...message.calls);
+  if (wallet && ["thinStatus", "thinScan"].includes(message.op)) return thinRequest(message, signal);
   if (wallet && message.op === "range") return downloadRange(url, message.range, signal);
   if (wallet && message.op === "capabilities") return walletClient(url, signal).capabilities();
   if (wallet && message.op === "submit")

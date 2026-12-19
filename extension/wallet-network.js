@@ -27,7 +27,7 @@ const batch = (...calls) => request({ calls });
 const range = (query) => request({ range: query });
 const publicHeader = paged("headers", range);
 const publicBody = paged("actions", range);
-async function start() {
+async function start(thin) {
   if (source) throw Error("Already connected");
   signal = new AbortController().signal;
   const rpc = rpcSource(batch, signal);
@@ -47,6 +47,14 @@ async function start() {
   const file = await fetch(new URL("verifier.wasm", import.meta.url));
   verifier = await openVerifier(await file.arrayBuffer());
   const genesis = verifier.network.tip.hash;
+  if (thin) {
+    // Explicitly trust this node's history. Do not advance either verified cache.
+    const latest = await source.identify(verifier.network);
+    if (latest.timestamp <= 0 || latest.timestamp > Date.now() + 90000)
+      throw Error("Invalid server tip timestamp.");
+    snapshot = { height: latest.height, hash: latest.hash, timestampMs: latest.timestamp };
+    return { genesis, ...snapshot, checkpoint: 0 };
+  }
   const dashboard = await openStore(genesis);
   const saved = await dashboard.load();
   const known = await restore(verifier, saved, verifyProof, signal);
@@ -144,7 +152,7 @@ async function checkTip(sending) {
 async function handle(message) {
   switch (message.op) {
     case "start":
-      return start();
+      return start(message.thin === true);
     case "matches":
       return chain[message.height]?.hash === message.hash;
     case "chunk":

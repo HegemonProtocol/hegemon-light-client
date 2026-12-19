@@ -6,6 +6,10 @@ Use a **new, empty, dedicated Ubuntu 24.04 x86-64 server** with a public IPv4 ad
 
 The node uses the [v0.12.0 release](https://github.com/Pauli-Group/Hegemon/releases/tag/v0.12.0) with its pinned Linux binary, manifest and pins. The installer checks SHA-256 and the release selection before starting. The release reports incomplete production qualification. Mining and bootstrap authoring are disabled. The two bootstrap peers are the defaults named by [the pinned node](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/node/src/native/mod.rs). Check current operator guidance if they refuse connections.
 
+## Optional Thin scanner
+
+The [Thin experiment](../../docs/thin-client.md) runs as a separate loopback service. It accepts sensitive address decryption keys. The public gateway, installer and range cache do not enable the scanner. Keep it isolated from any prover and use disposable test wallets.
+
 ## Deployment
 
 From the light-client repository, use Node.js 24 and tar. These local checks make no Hetzner changes.

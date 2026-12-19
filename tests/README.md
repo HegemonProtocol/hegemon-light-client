@@ -107,3 +107,17 @@ npm run bench:modes
 The capture command reads only public data, checks headers and body commitments against the pinned history, and creates `test-results/934.json` without overwriting an existing capture. It reconstructs the fields needed by the loopback cache from the binary pages and preserves the original large-block chunks. Keep the capture to repeat the benchmark offline. The replay times both modes in separate profiles with the same prefilled binary cache and no artificial delay. It checks the block, balance, request count, response bytes and cursor reuse. No mainnet submission is involved.
 
 The short browser tests reject altered bodies in both modes and exercise resuming a Standard scan, rejecting an observer cache as a payment journal, and switching to Enhanced from genesis. The separate `npm run bench:wallet` test uses a funded synthetic history to check both modes before and after a loopback payment, including input reservations, nullifiers and recovered change.
+
+## Thin mode
+
+Run `npm run test:thin` after installing the build tools and Chromium as in the project README. This builds the native index and the extension. A new browser profile restores the disposable fixture, rejects an unapproved disclosure, verifies reward maturity, rejects a damaged path and proves an ordinary payment in the actual wallet worker. The loopback RPC passes the public carrier to the pinned native wallet for an independent proof and balance check. The test also checks a restart, the spent input, received change, rollback, and isolation from Enhanced. No mainnet transaction or personal key is involved.
+
+To measure a first scan, build both components, obtain the public capture described under [Verification modes](#verification-modes) and run the following from the repository root.
+
+```sh
+node tests/thin-browser.mjs test-results/934.json
+```
+
+In a loopback replay of the same 934 blocks, the scanner populated its public index in 4.37 s. A fresh Chrome wallet displayed the estimated zero balance in 2.30 s after the index was ready. The timer includes filling the disposable passphrase, checking consent, unlocking, the server search and local processing. The six HTTP requests carried 5,218 bytes upstream and 46,408 bytes downstream in total, excluding headers. Of those response bytes, the snapshot used 28,751 binary bytes, or 38,551 bytes in its JSON envelope. The wallet matched no outputs and received the 179 public spend records. Matching notes add ciphertexts or reward openings and membership paths.
+
+The earlier local-scanning modes each downloaded 38,451,949 bytes for the same history. The Thin replay used about 99.88% fewer response bytes. The earlier wall times include live network latency, so they cannot establish a timing speedup against this loopback run. The smaller download depends on trusting the scanner for completeness and sharing a long-lived decryption key. Proof generation when spending remains local.
