@@ -29,7 +29,13 @@ use wallet::poseidon2_v8_sync::{
 use wire::{Candidate, Output, Snapshot, FORMAT, MAX_BYTES};
 use zeroize::Zeroizing;
 
+#[cfg(feature = "testnet")]
+const GENESIS: &str = "0x4a815cc3651a6c042e6b088b7aaeba73eb9328792cd8bb242a909e1eab99c279";
+#[cfg(feature = "testnet")]
+const CHAIN: &str = "0xc76f13d908fd004f83314f759ac46ac5cb8ecb66a558fdc8d4d2f013e87bfe86";
+#[cfg(not(feature = "testnet"))]
 const GENESIS: &str = "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3";
+#[cfg(not(feature = "testnet"))]
 const CHAIN: &str = "0x6ff3d5d269d67175f7572bda1ee0e12bd3c3e2859f6a57a8f6688e52f9a8f11c";
 type Result<T> = std::result::Result<T, ()>;
 fn bytes<const N: usize>(s: &str) -> Result<[u8; N]> {

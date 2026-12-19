@@ -9,6 +9,7 @@ publish = false
 path = "../../target/browser-wallet/wallet/src/lib.rs"
 
 [dependencies]
+consensus-light-client = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false, optional = true }
 anyhow = "1"
 argon2 = "0.5"
 base64 = "0.22"
@@ -46,4 +47,4 @@ rpc-client = []
 poseidon2-v8-retained-test-support = []
 prospective-full-m4 = []
 hx512-working-proof = []
-private-spend-dev-artifacts = []
+private-spend-dev-artifacts = ["dep:consensus-light-client","transaction-circuit/private-spend-dev-artifacts"]

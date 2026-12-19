@@ -6,6 +6,9 @@ version = "0.8.0"
 edition = "2021"
 publish = false
 
+[features]
+testnet = []
+
 [dependencies]
 wallet = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
 synthetic-crypto = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }

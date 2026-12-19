@@ -28,14 +28,39 @@
           <img src="mark.svg" alt="" width="38" height="38" />HEGEMON<span>Wallet</span>
         </div>
         <div class="tools">
-          <span class="network">SMZL Mainnet</span>
-          <button id="lock" hidden>
-            <svg aria-hidden="true"><use href="#lockIcon" /></svg>Lock wallet
+          <button
+            type="button"
+            class="network"
+            id="settings"
+            aria-haspopup="dialog"
+            title="Network settings"
+            disabled
+          >
+            <span id="network-name">Mainnet</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          <button id="lock" aria-label="Lock wallet" hidden>
+            <svg aria-hidden="true"><use href="#lockIcon" /></svg><span>Lock wallet</span>
           </button>
         </div>
       </div>
     </header>
+    <dialog id="networks" aria-labelledby="settings-title">
+      <div class="settings-heading">
+        <h2 id="settings-title">Network settings</h2>
+        <button type="button" id="dismiss" aria-label="Close settings">×</button>
+      </div>
+      <p>Switching locks this wallet. Each network has its own address, backup and balance.</p>
+      <button type="button" data-network="mainnet">
+        <span>Mainnet<small>Real HGN · SMZL</small></span>
+      </button>
+      <button type="button" data-network="testnet">
+        <span>Testnet<small>Test HGN · No monetary value</small></span>
+      </button>
+      <p>Both networks use the same address format. Check the recipient’s network before sending.</p>
+    </dialog>
     <main class="wrap">
+      <p hidden id="test-warning">Testnet · Use test HGN only. Never import a mainnet backup here.</p>
       <div class="wallet-panel">
         <aside id="scene" aria-label="Space courier">
           <!-- courier.svg -->

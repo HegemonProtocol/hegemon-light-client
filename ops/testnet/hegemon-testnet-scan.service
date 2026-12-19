@@ -1,0 +1,25 @@
+[Unit]
+Description=Isolated Hegemon testnet wallet RPC and delegated scanner
+After=hegemon-testnet.service
+Wants=hegemon-testnet.service
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/hgn-test/scan
+ExecStart=/usr/bin/node ops/testnet/server.mjs
+Restart=on-failure
+RestartSec=5
+Environment=RAYON_NUM_THREADS=1
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+LimitCORE=0
+MemoryMax=850M
+
+[Install]
+WantedBy=multi-user.target

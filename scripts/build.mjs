@@ -96,13 +96,23 @@ if (vectors) process.exit(0);
 for (const key of ["chainId", "rulesHash"]) assert.equal(SMZL[key], network[key]);
 for (const key of Object.keys(SMZL.tip)) assert.equal(SMZL.tip[key], network.tip[key]);
 const engine = browserWallet(meta, env, flags);
+const testnet = browserWallet(meta, env, flags, true);
 for (const path of [process.cwd(), cargoHome, sysroot])
-  assert.ok(!engine.wasm.includes(path + "/"), "The wallet engine contains a local build path");
+  assert.ok(
+    !engine.wasm.includes(path + "/") && !testnet.wasm.includes(path + "/"),
+    "The wallet engine contains a local build path",
+  );
 
 // Cargo crates can share license text. Collect each unique notice once.
-const files = { "wallet.wasm": wallet, "wallet-engine.wasm": engine.wasm };
+const files = {
+  "wallet.wasm": wallet,
+  "wallet-engine.wasm": engine.wasm,
+  "testnet-engine.wasm": testnet.wasm,
+};
 const notices = new Map();
-const dependencies = new Map([...meta.packages, ...engine.packages].map((pkg) => [pkg.id, pkg]));
+const dependencies = new Map(
+  [...meta.packages, ...engine.packages, ...testnet.packages].map((pkg) => [pkg.id, pkg]),
+);
 for (const pkg of dependencies.values()) {
   if (!pkg.source) continue;
   let dir = dirname(pkg.manifest_path);

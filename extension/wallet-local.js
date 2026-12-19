@@ -4,6 +4,7 @@ import { instantiateWallet } from "./wallet-engine.js";
 // One private worker per operation. The tab owns the cross-tab sync lock.
 // Never hand an action to the caller before the strict IDB commit completes.
 let engine,
+  network,
   backup,
   staged,
   busy,
@@ -11,7 +12,11 @@ let engine,
 async function handle(message) {
   if (!engine) {
     if (message.op !== "hello") throw Error();
-    const file = await fetch(new URL("wallet-engine.wasm", import.meta.url));
+    network = message.network;
+    delete message.network;
+    if (!["mainnet", "testnet"].includes(network)) throw Error();
+    const name = network === "testnet" ? "testnet-engine.wasm" : "wallet-engine.wasm";
+    const file = await fetch(new URL(name, import.meta.url));
     engine = await instantiateWallet(await file.arrayBuffer(), message.proving);
     delete message.proving;
   }
@@ -19,10 +24,10 @@ async function handle(message) {
   if (message.op === "open") {
     if (backup) throw Error();
     backup = message.backup;
-    const saved = await thinCopy(backup);
+    const saved = await thinCopy(backup, network);
     revision = saved?.revision ?? 0;
     message.ledger = saved?.ledger ?? null;
-    previous = (await legacyCopy(backup))?.bytes;
+    previous = (await legacyCopy(backup, network))?.bytes;
     message.backup = btoa(String.fromCharCode(...backup));
   }
   let reply;
@@ -43,7 +48,7 @@ async function handle(message) {
   }
   if (message.op === "release" || message.op === "ack") {
     if (!reply.ok?.ledger) throw Error();
-    await thinCopy(backup, revision, reply.ok.ledger);
+    await thinCopy(backup, network, revision, reply.ok.ledger);
     revision++;
     delete reply.ok.ledger;
   }

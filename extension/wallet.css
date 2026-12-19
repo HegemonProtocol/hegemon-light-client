@@ -116,8 +116,95 @@ footer,
   height: 7px;
   border-radius: 50%;
   background: #4de9c5;
-  margin: 0 10px 1px 0;
+  margin: 0;
 }
+#settings {
+  padding: 8px 13px;
+  min-height: 38px;
+  gap: 8px;
+  background: #0e2135;
+  border-radius: 22px;
+}
+#settings svg {
+  width: 16px;
+  height: 16px;
+}
+.testnet #settings {
+  color: #ffdb98;
+  border-color: #876742;
+  background: #34281f;
+}
+.testnet .network:before {
+  background: #ffbf60;
+}
+#test-warning {
+  text-align: center;
+  font-size: 14px;
+  color: #ffdc9e;
+  margin: 0 auto 16px;
+}
+#networks {
+  width: min(410px, calc(100% - 32px));
+  padding: 24px;
+  border: 1px solid #345276;
+  border-radius: 20px;
+  background: #0e1b31;
+  color: #f4f8ff;
+  box-shadow: 0 22px 80px #010818aa;
+}
+#networks::backdrop {
+  background: #010919bd;
+}
+.settings-heading,
+#networks button[data-network] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+#settings-title {
+  font-size: 23px;
+  margin: 0;
+}
+#dismiss {
+  font-size: 22px;
+  padding: 0;
+  width: 36px;
+  min-height: 36px;
+}
+#networks p,
+#networks small {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+#networks p {
+  margin: 14px 0 0;
+}
+#networks p:first-of-type {
+  margin-bottom: 20px;
+}
+#networks small {
+  display: block;
+}
+#networks button[data-network] {
+  width: 100%;
+  text-align: left;
+  padding: 13px 16px;
+  margin-top: 10px;
+}
+#networks [aria-pressed="true"] {
+  border-color: var(--teal);
+  color: var(--teal);
+}
+#networks [aria-pressed="true"]::after {
+  content: "✓";
+  font-size: 20px;
+}
+#networks [data-network="testnet"][aria-pressed="true"] {
+  color: #ffce85;
+  border-color: #ffbe65;
+}
+
 main {
   padding: clamp(32px, 7vh, 86px) 0;
 }
@@ -769,8 +856,27 @@ footer svg,
     font-size: 13px;
     padding: 7px;
   }
-  .tools:has(#lock:not([hidden])) .network {
+  #settings {
+    gap: 4px;
+    padding: 7px;
+    font-size: 12px;
+  }
+  #lock span {
     display: none;
+  }
+  #lock {
+    min-width: 36px;
+  }
+  .brand {
+    letter-spacing: 0.08em;
+  }
+  @media (max-width: 375px) {
+    .tools:has(#lock:not([hidden])) {
+      gap: 4px;
+    }
+    .nav:has(#lock:not([hidden])) .brand {
+      font-size: 0;
+    }
   }
   main {
     padding: 18px 0;

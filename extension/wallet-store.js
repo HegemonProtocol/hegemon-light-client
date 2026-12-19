@@ -10,9 +10,13 @@ export function sameFile(a, b) {
   );
 }
 
-function transaction(write, action) {
+// The original database belongs to mainnet. A worker never follows a
+// changing preference while it has a payment or reservation in flight.
+function transaction(network, write, action) {
+  if (!["mainnet", "testnet"].includes(network)) throw Error("Unknown wallet network");
+  const name = network === "testnet" ? "hegemon-testnet-4a815cc3" : "hegemon-wallet";
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open("hegemon-wallet", 1);
+    const request = indexedDB.open(name, 1);
     request.onupgradeneeded = () => request.result.createObjectStore("wallet");
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
@@ -26,15 +30,16 @@ function transaction(write, action) {
   });
 }
 
-export const loadWallet = () => transaction(false, (store) => store.get("primary"));
+export const loadWallet = (network = "mainnet") =>
+  transaction(network, false, (store) => store.get("primary"));
 
 // add() enforces the one-wallet limit even if two tabs race. Never replace
 // the user's wallet on initialization or on failure to read an existing one.
-export const saveWallet = (backup, verified, birthday = null) =>
-  transaction(true, (store) => store.add({ backup, verified, birthday }, "primary"));
+export const saveWallet = (backup, verified, birthday = null, network = "mainnet") =>
+  transaction(network, true, (store) => store.add({ backup, verified, birthday }, "primary"));
 
-export function confirmBackup(backup) {
-  return transaction(true, (store, tx) => {
+export function confirmBackup(backup, network = "mainnet") {
+  return transaction(network, true, (store, tx) => {
     const current = store.get("primary");
     current.onsuccess = () => {
       if (!sameFile(current.result?.backup, backup)) return tx.abort();
@@ -46,8 +51,8 @@ export function confirmBackup(backup) {
 
 // Read a pre-upgrade working copy solely to detect outstanding payments.
 // Missing or inconsistent versions must never release reserved inputs.
-export function legacyCopy(backup) {
-  return transaction(false, (store, tx) => {
+export function legacyCopy(backup, network = "mainnet") {
+  return transaction(network, false, (store, tx) => {
     const primary = store.get("primary");
     const copy = store.get("working");
     copy.onsuccess = () => {
@@ -72,8 +77,8 @@ export function legacyCopy(backup) {
 
 // Separate AEAD-encrypted reservations for the trusted server mode. Never
 // overwrite the v20 journal or treat a server response as verified chain state.
-export function thinCopy(backup, expected, ledger) {
-  return transaction(ledger !== undefined, (store, tx) => {
+export function thinCopy(backup, network, expected, ledger) {
+  return transaction(network, ledger !== undefined, (store, tx) => {
     const wallet = store.get("primary");
     const copy = store.get("thin");
     copy.onsuccess = () => {

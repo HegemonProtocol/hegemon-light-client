@@ -232,6 +232,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "consensus-light-client"
+version = "0.1.0"
+source = "git+https://github.com/Pauli-Group/Hegemon.git?rev=539c6c30def0f287e53eba093bc313dddbd3da48#539c6c30def0f287e53eba093bc313dddbd3da48"
+dependencies = [
+ "blake3",
+ "hegemon-hash384",
+ "parity-scale-codec",
+ "protocol-kernel",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1638,6 +1650,7 @@ dependencies = [
  "bs58",
  "chacha20poly1305",
  "chrono",
+ "consensus-light-client",
  "futures",
  "hegemon-field",
  "hegemon-hash384",

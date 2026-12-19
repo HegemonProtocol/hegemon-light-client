@@ -104,6 +104,7 @@ test("The public follower stops serving on inconsistent data and rebuilds on rol
   for (const row of rows) row.latest.state_root = genesis.latest.state_root;
   const blocks = [];
   const index = {
+    tip: { height: 0, hash: GENESIS },
     reset: async () => (blocks.length = 0),
     append: async (header, body) => {
       assert.equal(header.height, blocks.length + 1);
@@ -128,4 +129,34 @@ test("The public follower stops serving on inconsistent data and rebuilds on rol
   await sync.refresh();
   assert(sync.healthy());
   assert.equal(blocks.length, 2);
+});
+
+test("Testnet checks the scanner identity before disclosing any key", async (t) => {
+  const { TESTNET } = await import("../extension/rpc.js");
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (_, options) => {
+    calls++;
+    assert.equal(options.body, undefined);
+    return Response.json({
+      schema: "hegemon.smzl.thin.v1",
+      supportsFromHeight: true,
+      genesis: GENESIS,
+      height: 0,
+      hash: TESTNET.tip.hash,
+    });
+  });
+  const message = {
+    op: "thinStatus",
+    network: "testnet",
+    height: 0,
+    hash: TESTNET.tip.hash,
+    url,
+    consent,
+  };
+  await assert.rejects(thinRequest(message, controller.signal), /No key was sent/);
+  await assert.rejects(
+    thinRequest({ ...message, network: "other" }, controller.signal),
+    /Unknown wallet network/,
+  );
+  assert.equal(calls, 1);
 });

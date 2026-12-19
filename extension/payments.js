@@ -1,5 +1,5 @@
 import { thinDestination } from "./thin.js";
-import { PUBLIC_RPC } from "./background-rpc.js";
+import { defaultRPC } from "./background-rpc.js";
 import { transact } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
 import { setupJourney } from "./journey.js";
@@ -21,7 +21,10 @@ export function hgn(value) {
   return String(n / unit) + "." + String(n % unit).padStart(8, "0");
 }
 
-export function initPayments({ wallet, feedback, resetTimer, receive }) {
+export function initPayments({ wallet, feedback, resetTimer, receive, network }) {
+  const rpcKey = network === "testnet" ? "testnetRPC" : "thinRPC";
+  const rpc = defaultRPC(network);
+  const currency = network === "testnet" ? "Test HGN" : "HGN";
   const journey = setupJourney();
   const confirmLeave = (event) => {
     event.preventDefault();
@@ -35,8 +38,8 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
   const screens = {
     "scan-form": ["Scan balance", "Find ordinary HGN at your primary address."],
     inventory: ["Wallet balance", ""],
-    compose: ["Send HGN", ""],
-    review: ["Review payment", ""],
+    compose: ["Send " + currency, ""],
+    review: [network === "testnet" ? "Review test payment" : "Review payment", ""],
   };
   function change(next) {
     screen = next;
@@ -48,7 +51,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
     text(
       "lead",
       next === "compose"
-        ? hgn(balance.available) + " HGN available"
+        ? hgn(balance.available) + " " + currency + " available"
         : next === "review"
           ? "Verify the amount, fee and recipient before sending."
           : screens[next][1],
@@ -63,7 +66,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
   function showBalance(data) {
     balance = data;
     change("inventory");
-    text("balance-label", "Estimated HGN");
+    text("balance-label", "Estimated " + currency);
     text("lead", "Reported by " + new URL(data.url).host + ". The server can omit notes and spends.");
     text("available", hgn(data.available));
     text(
@@ -144,12 +147,12 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
   };
   function scan() {
     $("thin-from").value = String(balance?.fromHeight ?? wallet().birthday?.height ?? 0);
-    $("wallet-url").value = balance?.url || localStorage.getItem("thinRPC") || PUBLIC_RPC;
+    $("wallet-url").value = balance?.url || localStorage.getItem(rpcKey) || rpc;
     disclosure();
     change("scan-form");
   }
   $("wallet-public").onclick = () => {
-    $("wallet-url").value = PUBLIC_RPC;
+    $("wallet-url").value = rpc;
     disclosure();
   };
   $("account").onclick = $("again").onclick = scan;
@@ -184,9 +187,9 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
         available: balance.available,
       });
       $("pay-to").value = recipient;
-      text("pay-amount", hgn(amount) + " HGN");
-      text("pay-fee", hgn(fee) + " HGN");
-      text("total", hgn(amount + fee) + " HGN");
+      text("pay-amount", hgn(amount) + " " + currency);
+      text("pay-fee", hgn(fee) + " " + currency);
+      text("total", hgn(amount + fee) + " " + currency);
       $("thin-pay-consent").checked = false;
       text("thin-pay-server", thinDestination(payment.url));
       change("review");
@@ -205,6 +208,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
     input.value = "";
     const current = (controller = new AbortController());
     const { signal } = current;
+    $("settings").disabled = true;
     try {
       if (password.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
       const { url, permission } = endpoint(sending ? payment.url : $("wallet-url").value.trim());
@@ -222,6 +226,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
         if (!lock) throw Error("A wallet operation is already running in another tab.");
         if (sending) window.addEventListener("beforeunload", confirmLeave);
         return transact({
+          network,
           url,
           consent,
           ...wallet(),
@@ -236,7 +241,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
       signal.throwIfAborted();
       finishPayment();
       try {
-        localStorage.setItem("thinRPC", url);
+        localStorage.setItem(rpcKey, url);
       } catch {
         // Remembering an endpoint is optional. A submission is still valid.
       }
@@ -254,6 +259,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
       }
       feedback(error.message || "Unable to complete wallet operation. Scan before retrying.", true);
     } finally {
+      $("settings").disabled = false;
       password.fill(0);
       if (controller === current) {
         controller = undefined;

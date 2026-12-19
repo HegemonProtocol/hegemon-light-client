@@ -1,6 +1,6 @@
 # Hegemon Wallet
 
-A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet v0.12.0**. Open the extension to create or restore a wallet, receive HGN, check an estimated balance, or prove and submit a payment. No local node, wallet helper or SSH tunnel is needed.
+A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet v0.12.0** and the **Hegemon wallet testnet**. Open the extension to create or restore a wallet, receive HGN, check an estimated balance, or prove and submit a payment. No local node, wallet helper or SSH tunnel is needed.
 
 **Experimental and unaudited.** Use a disposable wallet for testing. The [upstream release](https://github.com/Pauli-Group/Hegemon/releases/tag/v0.12.0) reports incomplete production qualification. Avoid significant funds.
 
@@ -21,12 +21,20 @@ Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** 
 
 [Watch the chalkboard animation](docs/scientist.webp) or [see the courier](docs/courier.webp). For an interactive demo, run `npm run preview` after building and open `test-results/Hegemon-Scientist.html`. Use **Next step** to simulate the payment stages. This offline page has no wallet forms and makes no network requests.
 
+## Choose a network
+
+Select **Mainnet** or **Testnet** in the top right to open **Network settings**. Mainnet is the initial default. Switching locks the current wallet and opens the selected network. New tabs remember the selection. Other open tabs keep their own network, and switching is disabled during scans and payments.
+
+**Use a separate testnet wallet.** Create it while the amber Testnet indicator is visible. Save and verify `hegemon-testnet-wallet.db`. The mainnet wallet, scan start, server preference and payment reservations stay separate. Both networks use the same address format. Never import a mainnet backup on testnet or assume a pasted address identifies the correct chain.
+
+For test funds, send the operator your full **testnet receiving address** and requested amount. You can attach the file from **Save .txt**. Keep your backup and passphrase private. Test HGN has no monetary value. Once the payment is mined, select **Balance & send** and approve a scan. The [testnet scanner status](https://static.77.36.222.5.clients.your-server.de/wallet-sync/v1/thin) shows its current block. See [operator notes](ops/testnet/README.md).
+
 ## Receive and check funds
 
 1. Choose a long, unique passphrase. By default a new wallet asks the public RPC for the current block before revealing the address. Uncheck this option for offline creation. Restoring a backup always defaults to full history.
-2. Download the encrypted `hegemon-wallet.db` and select it again to verify the file. Keep the file outside the project, with an offline copy. Store the passphrase separately. You need both to recover funds.
+2. Download the encrypted backup (`hegemon-wallet.db` on mainnet) and select it again to verify the file. Keep the file outside the project, with an offline copy. Store the passphrase separately. You need both to recover funds.
 3. Share only the complete 2,672-character `shca1` address. Use **Copy address** or **Save .txt**. Confirm the full address independently before receiving funds.
-4. Select **Balance & send**. Review the scan server, first block and disclosure before scanning. The default is the [dedicated Hegemon RPC](https://static.176.218.29.2.clients.your-server.de/) with the scanner at `/wallet-sync/v1/thin`. Use block 0 for full history. Setting the height too late can hide funds.
+4. Select **Balance & send**. Review the scan server, first block and disclosure before scanning. The mainnet default is the [dedicated Hegemon RPC](https://static.176.218.29.2.clients.your-server.de/) with the scanner at `/wallet-sync/v1/thin`. Use block 0 for full history. Setting the height too late can hide funds.
 
 **The scanner receives a long-lived address decryption key.** It can read and link past and future incoming notes and change, including after you switch servers. It can hide notes or spends and report a false balance. Consent is required for every scan and again for the refresh before a payment. Your wallet root, spending key and passphrase stay on your device. The scanner cannot authorize a payment. See [what the wallet checks](docs/verification.md).
 

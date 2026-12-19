@@ -1,6 +1,12 @@
 // One MV3 port per JSON-RPC operation. Disconnecting cancels in-flight
 // downloads. A stopped worker cannot silently replay a submission.
 export const PUBLIC_RPC = "https://static.176.218.29.2.clients.your-server.de/";
+export const TESTNET_RPC = "https://static.77.36.222.5.clients.your-server.de/";
+export function defaultRPC(network) {
+  if (network === "mainnet") return PUBLIC_RPC;
+  if (network === "testnet") return TESTNET_RPC;
+  throw Error("Unknown wallet network.");
+}
 function once(message, signal) {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();

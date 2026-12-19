@@ -1,5 +1,5 @@
 // Separate transport. The normal RPC client has no method for disclosing keys.
-import { endpoint, readJson, GENESIS } from "./rpc.js";
+import { endpoint, readJson, GENESIS, networkFor } from "./rpc.js";
 
 export const THIN_PATH = "/wallet-sync/v1/thin";
 export const THIN_SCHEMA = "hegemon.smzl.thin.v1";
@@ -36,6 +36,7 @@ export function scanFields({ key, recipient, height, hash, fromHeight = 0 }) {
 // No redirects, cookies, referrers, automatic retries or fallback transports.
 export async function thinRequest(message, signal) {
   const dest = thinDestination(message.url);
+  const network = networkFor(message.network ?? "mainnet");
   if (dest !== message.consent) throw Error("Confirm the exact scan server first.");
   const send = message.op === "thinScan";
   const options = {
@@ -55,7 +56,7 @@ export async function thinRequest(message, signal) {
     const data = await readJson(res, send ? 12 << 20 : 1024, "Scan server");
     if (
       data?.schema !== THIN_SCHEMA ||
-      data.genesis !== GENESIS ||
+      data.genesis !== network.tip.hash ||
       data.height !== message.height ||
       data.hash !== message.hash
     )

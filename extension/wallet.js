@@ -1,4 +1,4 @@
-import { PUBLIC_RPC, backgroundRequest } from "./background-rpc.js";
+import { defaultRPC, backgroundRequest } from "./background-rpc.js";
 import { initPayments } from "./payments.js";
 import { FILE_SIZE, loadWallet, saveWallet, confirmBackup, sameFile } from "./wallet-store.js";
 
@@ -33,10 +33,26 @@ const screens = {
   ],
 };
 
+// Snapshot the network once per tab. Never retarget an unlocked wallet or
+// an active operation when another tab changes its startup preference.
+const network = localStorage.getItem("walletNetwork") ?? "mainnet";
+const rpc = defaultRPC(network);
+const testnet = network === "testnet";
+const filename = testnet ? "hegemon-testnet-" : "hegemon-";
+$("network-name").textContent = testnet ? "Testnet" : "Mainnet";
+$("test-warning").hidden = !testnet;
+document.body.classList.toggle("testnet", testnet);
+if (testnet) {
+  screens.create[0] = "Create a testnet wallet";
+  screens.receive[0] = "Receive test HGN";
+  screens.restore[1] = "Choose your testnet backup. Keep mainnet keys separate.";
+  $("send").textContent = "Send test HGN";
+}
 let screen, record, address, worker, timer, expires;
 let busy = false;
 const unlocked = () => screen === "backup" || screen === "receive";
 const payments = initPayments({
+  network,
   wallet: () => ({ backup: record.backup, address, birthday: record.birthday }),
   feedback,
   resetTimer,
@@ -110,10 +126,27 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
 $("lock").onclick = lock;
+$("settings").onclick = () => {
+  if (!busy && !payments.running()) $("networks").showModal();
+};
+$("dismiss").onclick = () => $("networks").close();
+for (const option of document.querySelectorAll("[data-network]")) {
+  const next = option.dataset.network;
+  option.setAttribute("aria-pressed", String(next === network));
+  option.onclick = () => {
+    if (busy || payments.running()) return;
+    $("networks").close();
+    if (network === next) return;
+    localStorage.setItem("walletNetwork", next);
+    if (unlocked()) lock();
+    location.reload();
+  };
+}
 $("switch").onclick = () => show(screen === "create" ? "restore" : "create");
 
 function setBusy(value) {
   busy = value;
+  $("settings").disabled = value;
 
   for (const field of document.querySelectorAll(".content button, .content input"))
     field.disabled = value;
@@ -191,7 +224,7 @@ $("access").onsubmit = async (event) => {
       if (create && $("birthday").checked) {
         try {
           const { height, hash } = await backgroundRequest(
-            { op: "tip", url: PUBLIC_RPC },
+            { op: "tip", network, url: rpc },
             AbortSignal.timeout(4000),
           );
           birthday = { height, hash };
@@ -199,7 +232,12 @@ $("access").onsubmit = async (event) => {
           // Offline or misconfigured nodes only cost scan time.
         }
       }
-      await saveWallet(result.backup, restoring, birthday);
+      if (restoring) {
+        const other = await loadWallet(testnet ? "mainnet" : "testnet");
+        if (sameFile(other?.backup, result.backup))
+          return feedback("That backup belongs to your other network. Use a separate wallet.", true);
+      }
+      await saveWallet(result.backup, restoring, birthday, network);
       record = { backup: result.backup, verified: restoring, birthday };
     }
     address = result.address;
@@ -228,7 +266,7 @@ $("check-file").onchange = async () => {
         "That file does not match this wallet. Select the encrypted backup you just downloaded.",
         true,
       );
-    await confirmBackup(record.backup);
+    await confirmBackup(record.backup, network);
     record.verified = true;
     if (screen === "backup") show("receive");
   } catch {
@@ -246,10 +284,10 @@ function download(data, type, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 $("download").onclick = $("export").onclick = () => {
-  if (unlocked()) download(record.backup, "application/octet-stream", "hegemon-wallet.db");
+  if (unlocked()) download(record.backup, "application/octet-stream", filename + "wallet.db");
 };
 $("save-address").onclick = () => {
-  if (screen === "receive") download(address, "text/plain", "hegemon-address.txt");
+  if (screen === "receive") download(address, "text/plain", filename + "address.txt");
 };
 $("copy-address").onclick = async () => {
   if (screen !== "receive") return;
@@ -264,7 +302,7 @@ $("copy-address").onclick = async () => {
 };
 
 try {
-  record = await loadWallet();
+  record = await loadWallet(network);
   if (
     record !== undefined &&
     (!(record?.backup instanceof Uint8Array) ||
@@ -275,4 +313,6 @@ try {
   show(record ? "unlock" : "create");
 } catch {
   show("unavailable");
+} finally {
+  $("settings").disabled = false;
 }

@@ -1,11 +1,11 @@
 import { backgroundRequest } from "./background-rpc.js";
 import { thinDestination } from "./thin.js";
-import { GENESIS, spendEnvelope } from "./rpc.js";
+import { networkFor, spendEnvelope } from "./rpc.js";
 // One private worker per operation. Send only explicitly allowed fields to the background transport.
 const errors = {
   thin: "The scan server sent inconsistent notes or nullifiers. Balance unavailable.",
   password: "Check the passphrase and the encrypted wallet in this profile.",
-  network: "The RPC failed the Hegemon v0.12 release identity checks.",
+  network: "The RPC failed the Hegemon v0.12 network identity checks.",
   storage: "Could not read or save the encrypted wallet. Check browser storage before retrying.",
   engine: "The wallet worker stopped. Check available memory and rescan before retrying.",
   identity: "Working copy and original wallet do not match.",
@@ -46,6 +46,7 @@ function channel(send, signal) {
 
 export async function transact({
   url,
+  network = "mainnet",
   backup,
   address,
   password,
@@ -78,12 +79,13 @@ export async function transact({
       fault.onmessage = () => local.stop(errors.engine);
     };
     port.onmessageerror = port.onerror = () => local.stop(unavailable);
-    const read = (op, fields = {}) => backgroundRequest({ op, url, ...fields }, signal, progress);
+    const read = (op, fields = {}) =>
+      backgroundRequest({ op, url, network, ...fields }, signal, progress);
     if (payment) stage(0);
     progress("Checking the scan server and network…");
     const startup = setTimeout(() => local.stop(unavailable), 30000);
     const hello = await local
-      .call({ op: "hello", proving: Boolean(payment) })
+      .call({ op: "hello", network, proving: Boolean(payment) })
       .finally(() => clearTimeout(startup));
     if (hello.protocol !== 1) throw Error(unavailable);
     const { config, parameters, canSubmit } = await read("capabilities");
@@ -116,7 +118,7 @@ export async function transact({
       address,
       config,
       parameters,
-      genesis: GENESIS,
+      genesis: networkFor(network).tip.hash,
       height,
       hash,
     });
@@ -164,7 +166,7 @@ export async function transact({
     try {
       stage(3);
       const ack = await backgroundRequest(
-        { op: "submit", url, request: spendEnvelope(request), id },
+        { op: "submit", url, network, request: spendEnvelope(request), id },
         signal,
       );
       const updated = await local.call({ op: "ack", hash: ack });

@@ -1,6 +1,12 @@
 # Test provenance
 
-The extension ZIP targets SMZL v0.12.0. The scanner has a separate release verifier in `dist/scanner` and a test-only CPU verifier in `target/vectors`. Neither ships in the extension. The build checks network pins and the tests require the release module to reject the rehearsal chain.
+The extension ZIP includes separate mainnet and testnet payment engines. Tests check their distinct genesis pins, the WASM import boundary, rejection of swapped network identities, and wallet isolation across switches. The disposable loopback test uses the mainnet payment engine. The scanner has a separate release verifier in `dist/scanner` and a test-only CPU verifier in `target/vectors`. Neither ships in the extension. The build checks network pins and the tests require the release module to reject the rehearsal chain.
+
+## Live testnet check
+
+On December 19, 2026 a disposable Chromium wallet scanned a 1.00000000 test HGN transfer from the miner at height 126. Chromium proved and submitted a return of 0.25000000 with a 0.00010000 fee. At height 134 the miner saw the new note and the wallet showed one included payment, no reservations and 0.74990000 remaining. After restarting both services the same balance was available at height 135. The browser test routed HTTPS through an SSH forward to bypass the workspace proxy, preserving the public hostname and TLS verification. The public RPC and scanner were also checked over HTTPS without that forward.
+
+This was a manual deployment test. Run `node ops/testnet/check.mjs` for the [read-only public check](../ops/testnet/README.md#operations). The automated suite makes no live payments.
 
 ## Captures
 

@@ -15,12 +15,12 @@ import { GENESIS, THIN_SCHEMA, THIN_PATH, scanFields } from "../../extension/thi
 const binary = fileURLToPath(
   new URL("../../wallet-reference/target/release/thin-index", import.meta.url),
 );
-export function indexProcess(path = binary) {
+export function indexProcess(path = binary, genesis = GENESIS) {
   const child = spawn(path, [], { stdio: ["pipe", "pipe", "ignore"] });
   const lines = createInterface({ input: child.stdout });
   let pending,
     stopped = false,
-    tip = { height: 0, hash: GENESIS };
+    tip = { height: 0, hash: genesis };
   function stop() {
     stopped = true;
     pending?.reject(Error("Index stopped"));
@@ -57,7 +57,7 @@ export function indexProcess(path = binary) {
     stop,
     async reset() {
       await run({ op: "reset" });
-      tip = { height: 0, hash: GENESIS };
+      tip = { height: 0, hash: genesis };
     },
     async append(header, bytes) {
       const { height, hash, parent, root, count, digest } = header;
@@ -77,7 +77,7 @@ export function indexProcess(path = binary) {
   };
 }
 
-export function thinHandler(index, healthy = () => true) {
+export function thinHandler(index, healthy = () => true, genesis = GENESIS) {
   return async function handle(req, res) {
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.setHeader("Content-Type", "application/json");
@@ -90,7 +90,7 @@ export function thinHandler(index, healthy = () => true) {
     if (req.headers.origin !== undefined && !/^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin))
       return reject(403);
     if (!healthy() || index.busy || index.stopped) return reject(503);
-    const meta = { supportsFromHeight: true, schema: THIN_SCHEMA, genesis: GENESIS, ...index.tip };
+    const meta = { supportsFromHeight: true, schema: THIN_SCHEMA, genesis, ...index.tip };
     if (req.method === "GET") return res.end(JSON.stringify(meta));
     if (
       req.method !== "POST" ||
@@ -136,9 +136,10 @@ export function thinHandler(index, healthy = () => true) {
 
 // Only the background follower can trigger chain RPC reads. Rebuild the
 // in-memory public index after a fork. Stop serving until caught up.
-export async function follower(index, batch, verifier) {
+export async function follower(index, batch, verifier, genesis = GENESIS) {
   const network = verifier.network;
-  if (network.tip.hash !== GENESIS) throw Error("Unexpected release identity");
+  if (network.tip.hash !== genesis || index.tip.hash !== genesis)
+    throw Error("Unexpected release identity");
   const source = rpcSource(batch);
   let parent = network.tip,
     refreshed = 0,

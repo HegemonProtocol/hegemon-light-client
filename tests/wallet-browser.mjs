@@ -1,6 +1,6 @@
 // Only disposable profiles, test credentials and test wallets. No live network.
 import { json } from "./node.mjs";
-import { PUBLIC_RPC } from "../extension/background-rpc.js";
+import { PUBLIC_RPC, TESTNET_RPC } from "../extension/background-rpc.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -241,3 +241,53 @@ await exercise(async (page) => {
   );
 });
 console.log("Offline creation skips the height lookup.");
+
+await exercise(async (page) => {
+  const choose = async (id) => {
+    await page.click("#settings");
+    await page.click('[data-network="' + id + '"]');
+    await page.locator("#submit").waitFor();
+    await page.waitForFunction(
+      (id) => document.querySelector("#network-name").textContent.toLowerCase() === id,
+      id,
+    );
+  };
+  await page.click("#switch");
+  await select(page, "#file", native);
+  await submit(page, pass);
+  const main = await ready(page);
+  await page.evaluate(() => localStorage.setItem("thinRPC", "http://127.0.0.1:9922/"));
+  await choose("testnet");
+  await page.locator("#confirmation").waitFor();
+  assert(await page.isVisible("#test-warning"));
+  await page.click("#switch");
+  await select(page, "#file", native);
+  await submit(page, pass);
+  await page.getByText(/backup belongs to your other network/).waitFor();
+  await select(page, "#file", backup);
+  await submit(page, pass);
+  const test = await ready(page);
+  assert.notEqual(main, test);
+  await responsive(page);
+  await page.click("#account");
+  assert.equal(await page.inputValue("#wallet-url"), TESTNET_RPC);
+  assert.equal(await page.inputValue("#thin-from"), "0");
+  await page.check("#thin-consent");
+  await page.click("#settings");
+  await page.screenshot({ path: output + "/network-settings.png" });
+  await page.click("#dismiss");
+  await choose("mainnet");
+  assert(await page.isHidden("#test-warning"));
+  assert(await page.isHidden("#address"));
+  await submit(page, pass);
+  assert.equal(await ready(page), main);
+  await page.click("#account");
+  assert.equal(await page.inputValue("#wallet-url"), "http://127.0.0.1:9922/");
+  assert(!(await page.isChecked("#thin-consent")));
+  await page.click("#wallet-public");
+  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
+  await choose("testnet");
+  await submit(page, pass);
+  assert.equal(await ready(page), test);
+  console.log("Network switching locks and isolates wallets, scanner consent and RPC preferences.");
+});

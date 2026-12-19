@@ -9,6 +9,9 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+testnet = ["wallet/private-spend-dev-artifacts"]
+
 [dependencies]
 rayon = "1.12"
 wallet = { path = "port", default-features = false }

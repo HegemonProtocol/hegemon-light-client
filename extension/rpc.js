@@ -23,7 +23,7 @@ export function endpoint(input) {
   return { url: url.href, permission: url.protocol + "//" + url.hostname + "/*" };
 }
 
-export async function readJson(response, limit, label = "RPC") {
+export async function readJson(response, limit, label = "RPC", reviver) {
   if (!response.ok || !response.body) {
     const error = new Error(label + " returned HTTP " + response.status);
     error.code = response.status;
@@ -42,7 +42,7 @@ export async function readJson(response, limit, label = "RPC") {
     }
     text += decoder.decode(value, { stream: true });
   }
-  return JSON.parse(text + decoder.decode());
+  return JSON.parse(text + decoder.decode(), reviver);
 }
 
 // Rebuild the exact public v0.12 PrivateSpend envelope. The wallet worker
@@ -90,7 +90,33 @@ export const SMZL = {
   tip: { hash: GENESIS, powBits: 419631887, work: "0x" + "0".repeat(96), timestampMs: 1797606000000 },
 };
 
-export function walletClient(input, signal) {
+export const TESTNET = {
+  chainId: "0xc76f13d908fd004f83314f759ac46ac5cb8ecb66a558fdc8d4d2f013e87bfe86",
+  rulesHash: SMZL.rulesHash,
+  tip: {
+    height: 0,
+    hash: "0x4a815cc3651a6c042e6b088b7aaeba73eb9328792cd8bb242a909e1eab99c279",
+    powBits: 545259519,
+    work: SMZL.tip.work,
+    timestampMs: 1797720495000,
+  },
+};
+
+export function networkFor(id) {
+  if (id === "mainnet") return SMZL;
+  if (id === "testnet") return TESTNET;
+  throw Error("Unknown wallet network.");
+}
+
+// Chromium's extension messages use JSON. Carry exact large integers to
+// Wasm as strings so the manifest can be checked without rounding any limbs.
+export function exactInteger(_key, value, context) {
+  if (!Number.isInteger(value) || Number.isSafeInteger(value)) return value;
+  if (!/^[0-9]+$/.test(context?.source)) throw Error("Invalid manifest integer");
+  return context.source;
+}
+
+export function walletClient(input, signal, network = SMZL) {
   const batch = transport(
     input,
     signal,
@@ -106,7 +132,7 @@ export function walletClient(input, signal) {
   );
   return {
     async tip() {
-      const latest = await identify(batch, SMZL);
+      const latest = await identify(batch, network);
       if (latest.timestamp <= 0 || latest.timestamp > Date.now() + 90000)
         throw Error("Invalid server tip timestamp.");
       return { height: latest.height, hash: latest.hash, timestampMs: latest.timestamp };
@@ -164,7 +190,12 @@ export function transport(input, signal, methods, limits) {
       redirect: "error",
       referrerPolicy: "no-referrer",
     });
-    const data = await readJson(response, options?.limit ?? 64 * 1024);
+    const data = await readJson(
+      response,
+      options?.limit ?? 64 * 1024,
+      "RPC",
+      requests.some((r) => r.method === "hegemon_nodeConfig") ? exactInteger : undefined,
+    );
     const replies = single ? [data] : data;
     if (!Array.isArray(replies) || replies.length !== requests.length) {
       throw new Error("Incomplete RPC reply");
@@ -204,7 +235,7 @@ export async function identify(batch, network) {
     header.powBits !== g.powBits ||
     header.cumulativeWork !== g.work
   ) {
-    throw new Error("Wrong network. Expected the pinned Hegemon v0.12.0 genesis.");
+    throw new Error("Wrong network. The node does not match the selected Hegemon genesis.");
   }
   if (
     !Number.isSafeInteger(latest?.height) ||

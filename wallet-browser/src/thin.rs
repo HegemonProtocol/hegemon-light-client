@@ -30,7 +30,6 @@ use wallet::{
     private_spend_build::{
         self as build, OutputRequest, SpendInput, SpendOperation, SpendReference,
     },
-    private_spend_rpc::prepare_submit_request,
     ShieldedAddress, WalletStore,
 };
 use zeroize::Zeroizing;
@@ -62,7 +61,10 @@ fn cipher(store: &WalletStore) -> Result<ChaCha20Poly1305> {
     let keys = store.derived_keys()?.ok_or("locked")?;
     let seed = Zeroizing::new(keys.spend.to_bytes());
     let key = Zeroizing::new(blake3::derive_key(
+        #[cfg(not(feature = "testnet"))]
         "hegemon.smzl.thin.local-reservations.v1",
+        #[cfg(feature = "testnet")]
+        "hegemon.testnet.4a815cc3.thin.local-reservations.v1",
         seed.as_slice(),
     ));
     Ok(ChaCha20Poly1305::new((&*key).into()))
@@ -386,11 +388,22 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
     }
     let start = std::time::Instant::now();
     // The pinned library generates and verifies our own proof locally.
+    #[cfg(not(feature = "testnet"))]
     let carrier = prepared.prove_authorized(context).map_err(|_| "proof")?;
+    #[cfg(feature = "testnet")]
+    let carrier = prepared.prove_local_candidate().map_err(|_| "proof")?;
     let proof_ms = start.elapsed().as_millis() as u64;
     let action = encode_private_spend_candidate_action(context, &carrier)?;
     let (id, carrier) = project_private_spend_candidate_action(&action)?;
-    let request = prepare_submit_request(context, s.target.0 + 1, &carrier)?;
+    #[cfg(not(feature = "testnet"))]
+    let request =
+        wallet::private_spend_rpc::prepare_submit_request(context, s.target.0 + 1, &carrier)?;
+    #[cfg(feature = "testnet")]
+    let request = wallet::private_spend_rpc::prepare_submit_request_local_candidate(
+        &s.authority,
+        s.target.0 + 1,
+        &carrier,
+    )?;
     s.thin.attempts.push(Attempt {
         id,
         nullifiers: nfs,

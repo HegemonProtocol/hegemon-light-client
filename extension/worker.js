@@ -1,6 +1,6 @@
 import { thinRequest } from "./thin.js";
 import { openPage } from "./tabs.js";
-import { endpoint, walletClient } from "./rpc.js";
+import { endpoint, walletClient, networkFor } from "./rpc.js";
 self.openWallet = () => openPage("wallet.html");
 chrome.action.onClicked.addListener(self.openWallet);
 
@@ -8,7 +8,7 @@ async function run(message, signal) {
   const { url, permission } = endpoint(message.url);
   if (!(await chrome.permissions.contains({ origins: [permission] })))
     throw Error("Allow access to the selected RPC in Chromium.");
-  const rpc = walletClient(url, signal);
+  const rpc = walletClient(url, signal, networkFor(message.network));
   switch (message.op) {
     case "tip":
       return rpc.tip();

@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { isIP } from "node:net";
 import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
-import { readJson, spendEnvelope } from "../../extension/rpc.js";
+import { readJson, spendEnvelope, exactInteger } from "../../extension/rpc.js";
 
 const submit = "hegemon_submitAction";
 const empty = new Set([
@@ -142,6 +142,14 @@ export function gateway(upstream = endpoint, sidecar) {
       const result = await readJson(
         response,
         q.method === "chain_getBlockActionsChunk" ? 2 * 1024 * 1024 + 4096 : 65536,
+        "RPC",
+        // Forward the original u64 values as JSON numbers, even above 2^53.
+        calls.some((c) => c.method === "hegemon_nodeConfig")
+          ? (key, value, context) => {
+              const exact = exactInteger(key, value, context);
+              return exact === value ? value : JSON.rawJSON(exact);
+            }
+          : undefined,
       );
       for (const item of Array.isArray(result) ? result : [result]) {
         if (calls.find((c) => c.id === item.id)?.method === "rpc_methods" && item.result) {

@@ -14,6 +14,10 @@ An unspent note already has a deterministically computable nullifier. Spending p
 
 The public authorization key and the address decryption key are insufficient for that calculation. Exporting the secret field elements would disclose spending authority. Instead the scanner returns matching outputs (including already spent ones), witness paths and the public spend history. Chromium derives the nullifiers privately and removes spent notes. No lookup reveals the wallet's future nullifiers. The normal public payment envelope discloses nullifiers when the user spends.
 
+## Network selection
+
+Choose the network from the wallet header before creating or unlocking a wallet. The [testnet](../ops/testnet/README.md) has its own native development manifest, RPC and scanner. It uses the same delegated scan protocol. Testnet trusts one local node for header validation and checks the canonical body commitments in the index. The loopback instructions and release verifier below describe mainnet.
+
 ## Try it on loopback
 
 Use [the branch build](../README.md#build-from-thin-client). For the end-to-end test no node or funded account is needed.
