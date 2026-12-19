@@ -53,16 +53,97 @@ export async function readJson(response, limit, label = "RPC") {
 }
 
 export function rpcClient(input, signal) {
+  return transport(input, signal, METHODS);
+}
+
+// Rebuild the exact public v0.12 PrivateSpend envelope. The local helper
+// never selects the RPC method or adds fields to the public request.
+export function spendEnvelope(request) {
+  const body = request?.public_args;
+  if (
+    request?.family_id !== 1 ||
+    request?.action_id !== 15 ||
+    request?.binding_circuit !== 12 ||
+    request?.binding_crypto !== 7 ||
+    typeof body !== "string" ||
+    body.length > 236844 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(body) ||
+    body.length % 4 !== 0
+  )
+    throw new Error("Invalid local proof carrier.");
+  const bytes = atob(body);
+  if (
+    bytes.length > 177632 ||
+    !bytes.startsWith("HGPSLC02") ||
+    bytes.slice(5784, 5788) !== "SMZL" ||
+    btoa(bytes) !== body
+  )
+    throw new Error("Invalid local proof carrier.");
+  return {
+    binding_circuit: 12,
+    binding_crypto: 7,
+    family_id: 1,
+    action_id: 15,
+    object_refs: [],
+    new_nullifiers: [],
+    public_args: body,
+    authorization_proof: null,
+    authorization_signatures: [],
+    aux_data: null,
+  };
+}
+
+// Wallet-only RPC. The dashboard transport keeps its read-only allowlist.
+export function walletClient(input, signal) {
+  const batch = transport(
+    input,
+    signal,
+    new Set([
+      "rpc_methods",
+      "hegemon_nodeConfig",
+      "hegemon_privateSpendParameters",
+      "hegemon_submitAction",
+    ]),
+  );
+  return {
+    async capabilities() {
+      const [catalog, config, parameters] = await batch(
+        ["rpc_methods"],
+        ["hegemon_nodeConfig"],
+        ["hegemon_privateSpendParameters"],
+      );
+      if (!Array.isArray(catalog?.methods) || !catalog.methods.includes("chain_getBlockActionsChunk"))
+        throw new Error("This node does not serve the encrypted block data required for a wallet scan.");
+      return { config, parameters, canSubmit: catalog.methods.includes("hegemon_submitAction") };
+    },
+    async submit(request, expected) {
+      if (!/^0x[0-9a-f]{96}$/.test(expected)) throw new Error("Invalid local action ID.");
+      const [ack] = await batch(["hegemon_submitAction", spendEnvelope(request)]);
+      const hash = ack?.tx_hash ?? ack?.tx_id;
+      if (
+        ack?.success !== true ||
+        typeof hash !== "string" ||
+        (hash.startsWith("0x") ? hash : "0x" + hash) !== expected
+      )
+        throw new Error("Missing or mismatched transaction acknowledgement.");
+      return expected;
+    },
+  };
+}
+
+function transport(input, signal, methods) {
   const { url } = endpoint(input);
   let counter = 0;
   return async function batch(...calls) {
     const requests = calls.map(([method, ...params]) => {
-      if (!METHODS.has(method)) throw new Error("Unsupported RPC method");
+      if (!methods.has(method)) throw new Error("Unsupported RPC method");
       return { jsonrpc: "2.0", method, params, id: ++counter };
     });
     const single = requests.length === 1;
     const chunk = single && requests[0].method === "chain_getBlockActionsChunk";
-    const timeout = AbortSignal.timeout(chunk ? 30000 : 15000);
+    const timeout = AbortSignal.timeout(
+      requests[0].method === "hegemon_submitAction" ? 120000 : chunk ? 30000 : 15000,
+    );
     const response = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -82,7 +163,7 @@ export function rpcClient(input, signal) {
       const r = replies.find((reply) => reply?.id === id);
       if (r?.jsonrpc !== "2.0") throw new Error("Invalid response ID for " + method);
       if (Object.hasOwn(r, "error") || !Object.hasOwn(r, "result")) {
-        const error = new Error(method + " failed. Check that this node allows read access.");
+        const error = new Error(method + " failed. Check the node's RPC access and rate limits.");
         error.code = r.error?.code;
         throw error;
       }

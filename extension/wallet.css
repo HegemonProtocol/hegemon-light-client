@@ -1,3 +1,80 @@
+#payments p {
+  margin-top: 10px;
+}
+#payments dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  margin-top: 18px;
+  gap: 10px;
+  align-items: center;
+}
+#payments dd {
+  font: 14px var(--mono);
+  text-align: right;
+}
+#payments dt {
+  margin: 0;
+}
+#payments summary {
+  cursor: pointer;
+  font-size: 14px;
+  color: #93ebff;
+}
+#payments details {
+  margin-top: 18px;
+}
+#install-command {
+  display: block;
+  padding: 12px;
+  margin-top: 12px;
+  background: var(--bg);
+  border-radius: 8px;
+  font: 13px/1.6 var(--mono);
+  user-select: all;
+}
+#account {
+  color: #93ebff;
+  border-color: #297996;
+  background: #0c3047;
+}
+#account:hover {
+  background: #174361;
+}
+#available {
+  font: 600 clamp(23px, 4vw, 35px)/1.4 var(--mono);
+  color: #92f8ff;
+  display: block;
+}
+#inventory {
+  margin-top: 20px;
+}
+#sent {
+  color: #95f4ff;
+  font: 13px/1.5 var(--mono);
+}
+#sent,
+#feedback,
+#install-command,
+#lead,
+#payments dd {
+  overflow-wrap: anywhere;
+}
+#payments textarea {
+  word-break: break-all;
+}
+.amounts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.amounts div {
+  min-width: 0;
+}
+#payments #back {
+  border: none;
+  color: #8cecff;
+  margin-top: 6px;
+}
 main.wrap {
   max-width: 970px;
   padding-top: clamp(0px, 5vh, 60px);

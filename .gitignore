@@ -6,3 +6,5 @@
 *.db
 *.db.lock
 .DS_Store
+
+/wallet-host/target/

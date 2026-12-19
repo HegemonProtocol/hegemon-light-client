@@ -1,0 +1,132 @@
+// Public data only. This worker never receives an address, spending key,
+// password, balance, note, backup or private payment instructions.
+import { openVerifier } from "./verifier.js";
+import { openStore } from "./store.js";
+import { rpcClient, walletClient, chunk } from "./rpc.js";
+import { restore, rpcSource, sync } from "./chain.js";
+import { verifyProof } from "./proofs.js";
+
+let chain, source, client, batch, verifier, snapshot, signal, canSubmit;
+const limit = 1024 * 1024;
+
+async function start(url) {
+  if (client) throw Error("Already connected");
+  signal = new AbortController().signal;
+  batch = rpcClient(url, signal);
+  client = walletClient(url, signal);
+  source = rpcSource(batch, signal);
+  const { config, parameters, canSubmit: allowed } = await client.capabilities();
+  canSubmit = allowed;
+  const file = await fetch(new URL("verifier.wasm", import.meta.url));
+  verifier = await openVerifier(await file.arrayBuffer());
+  const genesis = verifier.network.tip.hash;
+  const dashboard = await openStore(genesis);
+  const saved = await dashboard.load();
+  const known = await restore(verifier, saved, verifyProof, signal);
+  // STARK checkpoints skip the prefix for header-only sync. A private scan
+  // must still visit every earlier output. Rebuild that prefix independently.
+  const cache = await openStore("wallet-" + genesis);
+  chain = await restore(verifier, await cache.load(), verifyProof, signal);
+  if (chain[0].height !== 0) throw Error("Wallet history must begin at genesis.");
+  if (chain.length === 1 && known[0].height === 0 && known.length > 1) {
+    await cache.save(1, saved);
+    chain = [...known];
+  }
+  const result = await sync({
+    source,
+    verifier,
+    chain,
+    signal,
+    save: cache.save,
+    progress: (height, total) =>
+      self.postMessage({ progress: "Verifying headers · " + height + " of " + total }),
+  });
+  if (result.partial) throw Error("Verified another 2,048 headers. Scan again to continue.");
+  if (!result.selected || chain.at(-1).height !== result.height)
+    throw Error("Wallet RPC is behind the verified chain.");
+  for (const tip of [known[0], known.at(-1)]) {
+    if (chain[tip.height]?.hash !== tip.hash)
+      throw Error("Wallet RPC disagrees with the dashboard. Sync headers and check your sources.");
+  }
+  snapshot = chain.at(-1);
+  const { height, hash, timestampMs } = snapshot;
+  return {
+    config,
+    parameters,
+    genesis,
+    height,
+    hash,
+    timestampMs,
+    canSubmit,
+    checkpoint: known[0].height,
+  };
+}
+
+async function part(height, index) {
+  const tip = chain[height];
+  if (!tip || !height) throw Error("Missing verified wallet header.");
+  const c = await chunk(batch, tip.hash, height, index, signal);
+  if (
+    c.parent_hash !== tip.parentHash ||
+    c.extrinsics_root !== tip.actionRoot ||
+    c.tx_count !== tip.txCount
+  )
+    throw Error("Wallet body disagrees with the verified header.");
+  return {
+    header: {
+      height,
+      hash: tip.hash,
+      parent: tip.parentHash,
+      root: tip.actionRoot,
+      count: tip.txCount,
+      size: c.action_body_len,
+      digest: c.action_body_hash,
+    },
+    index,
+    data: c.chunk,
+    last: (index + 1) * limit >= c.action_body_len,
+  };
+}
+
+async function checkTip(sending) {
+  const tip = await source.identify(verifier.network);
+  if (tip.height < snapshot.height || (await source.hashAt(snapshot.height)) !== snapshot.hash)
+    throw Error("The selected chain changed. Scan again.");
+  if (sending && (tip.height - snapshot.height > 12 || Date.now() - snapshot.timestampMs > 3600000))
+    throw Error("The payment reference is too old. Scan again.");
+  return { behind: tip.height - snapshot.height };
+}
+
+async function handle(message) {
+  switch (message.op) {
+    case "start":
+      return start(message.url);
+    case "matches":
+      return chain[message.height]?.hash === message.hash;
+    case "chunk":
+      return part(message.height, message.index);
+    case "check":
+      return checkTip(message.sending);
+    case "submit": {
+      if (!canSubmit) throw Error("Node is read-only.");
+      canSubmit = false;
+      await checkTip(true);
+      return client.submit(message.request, message.id);
+    }
+    default:
+      throw Error("Unsupported operation.");
+  }
+}
+
+self.onmessage = async ({ data }) => {
+  try {
+    self.postMessage({ ok: await handle(data) });
+  } catch (error) {
+    self.postMessage({
+      error:
+        error.message === "Failed to fetch"
+          ? "Could not reach the wallet RPC. Check the endpoint and extension permissions."
+          : error.message,
+    });
+  }
+};

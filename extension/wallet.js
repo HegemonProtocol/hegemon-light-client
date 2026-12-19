@@ -1,4 +1,5 @@
 import { openPage } from "./tabs.js";
+import { initPayments } from "./payments.js";
 import { FILE_SIZE, loadWallet, saveWallet, confirmBackup, sameFile } from "./wallet-store.js";
 
 const $ = (id) => document.getElementById(id);
@@ -35,12 +36,19 @@ const screens = {
 let screen, record, address, worker, timer, expires;
 let busy = false;
 const unlocked = () => screen === "backup" || screen === "receive";
+const payments = initPayments({
+  wallet: () => ({ backup: record.backup, address }),
+  feedback,
+  resetTimer,
+  receive: () => show("receive"),
+});
 function feedback(message = "", error = false) {
   $("feedback").classList.toggle("error", error);
   $("feedback").textContent = message;
 }
 
 function show(next) {
+  payments.close();
   screen = next;
   const [title, lead, submit] = screens[screen];
   $("access").reset();
@@ -77,7 +85,7 @@ function resetTimer() {
   }
 }
 function expire() {
-  if (Date.now() < expires || busy) return;
+  if (Date.now() < expires || busy || payments.running()) return;
   if (unlocked()) lock();
   else $("access").reset();
 }

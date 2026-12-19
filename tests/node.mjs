@@ -50,7 +50,7 @@ export function replayRpc(rows) {
     });
 }
 
-export async function serve(rows) {
+export async function serve(rows, extra = {}) {
   const calls = [];
   const rpc = replayRpc(rows);
   const server = createServer(async (request, response) => {
@@ -60,7 +60,13 @@ export async function serve(rows) {
       const requests = JSON.parse(data);
       async function reply(q) {
         calls.push(q);
-        return { jsonrpc: "2.0", id: q.id, result: (await rpc([q.method, ...q.params]))[0] };
+        return {
+          jsonrpc: "2.0",
+          id: q.id,
+          result: Object.hasOwn(extra, q.method)
+            ? extra[q.method]
+            : (await rpc([q.method, ...q.params]))[0],
+        };
       }
       const result = Array.isArray(requests)
         ? (await Promise.all(requests.map(reply))).reverse()

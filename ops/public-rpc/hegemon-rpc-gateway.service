@@ -1,0 +1,26 @@
+[Unit]
+Description=Hegemon wallet RPC allowlist
+Wants=hegemon-rpc-node.service
+After=hegemon-rpc-node.service
+PartOf=hegemon-rpc-node.service
+
+[Service]
+DynamicUser=yes
+WorkingDirectory=/opt/hegemon-public-rpc/ops/public-rpc
+ExecStartPre=/usr/bin/node check.mjs
+ExecStart=/usr/bin/node gateway.mjs
+Restart=always
+RestartSec=30
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=384M
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

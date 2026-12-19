@@ -248,6 +248,8 @@ $("reset-history").onclick = async () => {
         (origin) => !permissions(nodes, false).includes(origin),
       );
       if (unused.length) await chrome.permissions.remove({ origins: unused });
+      const walletHeaders = await openStore("wallet-" + verifier.network.tip.hash);
+      await walletHeaders.save(0, []);
       await store.save(0, []);
     });
     location.reload();

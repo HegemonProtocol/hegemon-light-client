@@ -100,7 +100,10 @@
             <div class="eyebrow">Hegemon · SMZL</div>
             <h2>Shielded wallet</h2>
             <p>Keys are generated and encrypted on this device. Wallet setup works offline.</p>
-            <p>Use the native Hegemon wallet to check your balance and spend funds.</p>
+            <p>
+              Scanning and sending use the local Hegemon wallet helper. The RPC receives public requests
+              and completed transactions.
+            </p>
           </div>
         </aside>
         <div class="content">
@@ -136,6 +139,7 @@
             </p>
           </section>
           <section id="receive" hidden>
+            <button id="account">Balance &amp; send <span aria-hidden="true">→</span></button>
             <label for="address">Shielded address #0 <span>2,672 characters</span></label>
             <textarea id="address" rows="4" spellcheck="false" readonly></textarea>
             <div class="actions">
@@ -157,12 +161,93 @@
               <svg aria-hidden="true"><use href="#downloadIcon" /></svg>Download encrypted backup
             </button>
           </section>
+          <section id="payments" hidden>
+            <form id="scan-form" autocomplete="off">
+              <label for="wallet-url">Wallet RPC</label>
+              <input id="wallet-url" type="url" placeholder="HTTPS or local RPC endpoint" required />
+              <p id="connection">
+                Use a Hegemon v0.12 RPC with block data. Sending also requires public submission.
+              </p>
+              <label for="scan-password">Wallet passphrase</label>
+              <input id="scan-password" type="password" autocomplete="off" required />
+              <button class="primary" id="scan">Scan balance</button>
+            </form>
+            <div id="inventory" hidden>
+              <div class="eyebrow">Available HGN</div>
+              <strong id="available"></strong>
+              <p id="at-block"></p>
+              <dl>
+                <dt>Immature</dt>
+                <dd id="immature"></dd>
+                <dt>Reserved</dt>
+                <dd id="reserved"></dd>
+              </dl>
+              <p id="attempts"></p>
+              <p id="sent" role="status"></p>
+              <button class="primary" id="send">Send HGN</button>
+              <button id="again">Rescan</button>
+            </div>
+            <form id="compose" hidden autocomplete="off">
+              <label for="destination">Recipient <span>Full shca1 address</span></label>
+              <textarea
+                id="destination"
+                rows="3"
+                maxlength="2800"
+                spellcheck="false"
+                required
+              ></textarea>
+              <div class="amounts">
+                <div>
+                  <label for="amount">Amount (HGN)</label
+                  ><input id="amount" inputmode="decimal" placeholder="0.00" required />
+                </div>
+                <div>
+                  <label for="fee">Fee (HGN)</label
+                  ><input id="fee" inputmode="decimal" placeholder="0.00000000" required />
+                </div>
+              </div>
+              <button class="primary">Review payment</button>
+            </form>
+            <form id="review" hidden autocomplete="off">
+              <label for="pay-to">Confirm recipient</label>
+              <textarea id="pay-to" rows="3" readonly></textarea>
+              <dl>
+                <dt>Amount</dt>
+                <dd id="pay-amount"></dd>
+                <dt>Fee</dt>
+                <dd id="pay-fee"></dd>
+                <dt>Total</dt>
+                <dd id="total"></dd>
+              </dl>
+              <p class="warning">
+                Check the full address. Sending is irreversible. The network fee is public. Local proving
+                may take several minutes. Keep this tab open.
+              </p>
+              <label for="pay-password">Confirm with your wallet passphrase</label>
+              <input id="pay-password" type="password" autocomplete="off" required />
+              <button id="confirm-send" class="primary">Prove and send</button>
+            </form>
+            <button id="back">Back to receive</button>
+            <details id="setup">
+              <summary>Set up the local helper</summary>
+              <p>
+                From your trusted light-client checkout, run the command for this extension ID. The
+                helper keeps an encrypted working copy on this computer. It has access to your wallet
+                while scanning or proving.
+              </p>
+              <code id="install-command"></code>
+              <p>
+                The explorer and header proofs alone cannot scan notes. Your RPC sees your IP, requested
+                blocks and submissions. This experimental wallet has not been audited.
+              </p>
+            </details>
+          </section>
           <p id="feedback" role="status" aria-live="polite"></p>
         </div>
       </div>
       <footer>
-        <svg aria-hidden="true"><use href="#lockIcon" /></svg>Locks after 5 minutes of inactivity. Only
-        one wallet is stored per browser profile.
+        <svg aria-hidden="true"><use href="#lockIcon" /></svg>Locks after 5 idle minutes. Active scans
+        and payments keep the wallet open.
       </footer>
     </main>
   </body>

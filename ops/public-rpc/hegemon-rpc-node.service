@@ -1,0 +1,31 @@
+[Unit]
+Description=Hegemon SMZL mainnet node for the wallet RPC
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=hegemon-rpc-node
+WorkingDirectory=/opt/hegemon-public-rpc
+Environment=HEGEMON_MINE=0 HEGEMON_BOOTSTRAP_AUTHORING=0
+Environment=HEGEMON_SEEDS=hegemon.pauli.group:30333,devnet.hegemonprotocol.com:30333
+Environment=RUST_LOG=warn
+ExecStartPre=/opt/hegemon-public-rpc/hegemon-node launch-smzl --check --mode release --network-manifest smzl.json --pins smzl.pins.json
+# No --rpc-external. All native per-peer budgets are global backstops here.
+ExecStart=/opt/hegemon-public-rpc/hegemon-node --network mainnet --network-manifest smzl.json --base-path /var/lib/hegemon-rpc-node --listen-addr 0.0.0.0:30333 --port 30333 --rpc-port 9944 --rpc-methods public-submit --rpc-public-requests-per-minute 6000 --rpc-public-submissions-per-minute 12
+Restart=always
+RestartSec=15
+TimeoutStopSec=120
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+LimitCORE=0
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

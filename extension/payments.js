@@ -1,0 +1,227 @@
+import { transact } from "./wallet-session.js";
+import { endpoint } from "./rpc.js";
+import { EXPLORER, explorerURL } from "./explorer.js";
+
+const $ = (id) => document.getElementById(id);
+const text = (id, value) => {
+  $(id).textContent = value;
+};
+const unit = 100000000n;
+export function atoms(s) {
+  const match = /^(0|[1-9][0-9]{0,7})(?:\.([0-9]{1,8}))?$/.exec(s);
+  if (!match) throw Error("Use a nonnegative HGN amount with up to 8 decimal places.");
+  const value = BigInt(match[1]) * unit + BigInt((match[2] || "").padEnd(8, "0"));
+  if (value > 21000000n * unit) throw Error("Amount exceeds the HGN supply limit.");
+  return value;
+}
+export function hgn(value) {
+  const n = BigInt(value);
+  return String(n / unit) + "." + String(n % unit).padStart(8, "0");
+}
+
+export function initPayments({ wallet, feedback, resetTimer, receive }) {
+  let controller, balance, payment, screen;
+  text("install-command", "npm run wallet:install -- " + chrome.runtime.id);
+  const screens = {
+    "scan-form": [
+      "Scan balance",
+      "Your passphrase and encrypted backup go to the installed local helper. Only public block data is requested from the node.",
+    ],
+    inventory: [
+      "Wallet balance",
+      "Ordinary HGN at the scanned block. This wallet does not validate full consensus.",
+    ],
+    compose: ["Send HGN", ""],
+    review: ["Review payment", ""],
+  };
+  function change(next) {
+    screen = next;
+    feedback();
+    $("receive").hidden = true;
+    $("payments").hidden = false;
+    for (const id of Object.keys(screens)) $(id).hidden = id !== next;
+    text("title", screens[next][0]);
+    text(
+      "lead",
+      next === "compose"
+        ? hgn(balance.available) + " HGN available"
+        : next === "review"
+          ? "Submit to " + payment.url
+          : screens[next][1],
+    );
+    text(
+      "back",
+      next === "review" ? "Edit payment" : next === "compose" ? "Back to balance" : "Back to receive",
+    );
+    $("setup").hidden = next !== "scan-form";
+    $("title").focus({ preventScroll: true });
+  }
+  function showBalance(data) {
+    balance = data;
+    change("inventory");
+    text("available", hgn(data.available));
+    text(
+      "at-block",
+      "Block " +
+        data.height +
+        " · " +
+        data.notes +
+        " available notes" +
+        (data.checkpoint ? " · STARK checkpoint " + data.checkpoint : "") +
+        (data.behind ? " · " + data.behind + " new blocks since scan" : ""),
+    );
+    text("immature", hgn(data.immature) + (data.maturity ? " · next at #" + data.maturity : ""));
+    text("reserved", hgn(data.reserved));
+    text("attempts", data.pending + " pending · " + data.included + " included");
+    text(
+      "sent",
+      data.id
+        ? "Accepted by RPC. Awaiting inclusion. " + data.id
+        : data.attempt
+          ? "Pending attempt " + data.attempt
+          : "",
+    );
+    const reason = data.uncertain
+      ? "Submission unconfirmed. Do not send again. Check inclusion or use the native journal."
+      : data.pending || data.reserved !== "0"
+        ? "Inputs are reserved. Scan again after inclusion."
+        : !data.canSubmit
+          ? "This RPC is read-only. Select a public-submit node to send."
+          : data.height === 0 || Date.now() - data.timestampMs > 3600000
+            ? "The node is at genesis or more than an hour behind. Sending is disabled."
+            : data.available === "0"
+              ? "No available ordinary HGN at this block."
+              : "";
+    $("send").disabled = Boolean(reason);
+    if (reason) feedback(reason, Boolean(data.uncertain));
+  }
+  function disable(active) {
+    for (const el of $("payments").querySelectorAll("input,textarea,button")) el.disabled = active;
+    $("overview").disabled = active;
+  }
+  function close() {
+    controller?.abort();
+    controller = balance = payment = screen = undefined;
+    disable(false);
+    $("payments").hidden = true;
+    for (const id of ["scan-form", "compose", "review"]) $(id).reset();
+    for (const id of [
+      "available",
+      "at-block",
+      "immature",
+      "reserved",
+      "attempts",
+      "sent",
+      "pay-amount",
+      "pay-fee",
+      "total",
+    ])
+      text(id, "");
+    $("pay-to").value = "";
+  }
+  function scan() {
+    const configured = JSON.parse(localStorage.getItem("nodes") || "[]");
+    $("setup").open = !localStorage.getItem("walletRPC");
+    $("wallet-url").value =
+      localStorage.getItem("walletRPC") || configured.find((url) => explorerURL(url) !== EXPLORER) || "";
+    change("scan-form");
+  }
+  $("account").onclick = $("again").onclick = scan;
+  $("back").onclick = () => {
+    if (screen === "review") {
+      $("pay-password").value = "";
+      payment = undefined;
+      change("compose");
+    } else if (screen === "compose") showBalance(balance);
+    else receive();
+  };
+  $("send").onclick = () => {
+    $("compose").reset();
+    change("compose");
+  };
+  $("compose").onsubmit = (event) => {
+    event.preventDefault();
+    try {
+      const recipient = $("destination").value.trim();
+      if (!/^shca1[023456789acdefghjklmnpqrstuvwxyz]{2667}$/.test(recipient))
+        throw Error("Enter a full 2,672-character lowercase shca1 address.");
+      const amount = atoms($("amount").value);
+      const fee = atoms($("fee").value);
+      if (!amount || amount + fee > BigInt(balance.available))
+        throw Error("Enter a positive amount within your available balance, including the fee.");
+      payment = Object.freeze({
+        recipient,
+        amount: String(amount),
+        fee: String(fee),
+        url: balance.url,
+        available: balance.available,
+      });
+      $("pay-to").value = recipient;
+      text("pay-amount", hgn(amount) + " HGN");
+      text("pay-fee", hgn(fee) + " HGN");
+      text("total", hgn(amount + fee) + " HGN");
+      change("review");
+    } catch (error) {
+      feedback(error.message, true);
+    }
+  };
+  async function run(event) {
+    event.preventDefault();
+    if (controller) return;
+    const sending = screen === "review";
+    const input = $(sending ? "pay-password" : "scan-password");
+    if (!input.value.isWellFormed()) return feedback("Invalid text in passphrase.", true);
+    const password = new TextEncoder().encode(input.value);
+    input.value = "";
+    const current = (controller = new AbortController());
+    const { signal } = current;
+    try {
+      if (password.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
+      const { url, permission } = endpoint(sending ? payment.url : $("wallet-url").value.trim());
+      if (explorerURL(url) === EXPLORER)
+        throw Error("The explorer does not serve encrypted wallet data. Use a wallet RPC.");
+      disable(true);
+      if (
+        !(await chrome.permissions.request({ permissions: ["nativeMessaging"], origins: [permission] }))
+      )
+        throw Error("Allow access to the selected RPC and the installed wallet helper to continue.");
+      signal.throwIfAborted();
+      const result = await navigator.locks.request("sync", { ifAvailable: true }, async (lock) => {
+        signal.throwIfAborted();
+        if (!lock) throw Error("A sync or wallet operation is already running in another tab.");
+        return transact({
+          url,
+          ...wallet(),
+          password,
+          payment: sending ? payment : null,
+          progress: (msg) => feedback(msg),
+          signal,
+        });
+      });
+      signal.throwIfAborted();
+      localStorage.setItem("walletRPC", url);
+      payment = undefined;
+      $("compose").reset();
+      $("pay-to").value = "";
+      disable(false);
+      showBalance(result);
+    } catch (error) {
+      if (signal.aborted) return;
+      if (sending) {
+        payment = undefined;
+        scan();
+      }
+      feedback(error.message || "Unable to complete wallet operation. Scan before retrying.", true);
+      if (error.message?.includes("helper unavailable")) $("setup").open = true;
+    } finally {
+      password.fill(0);
+      if (controller === current) {
+        controller = undefined;
+        if (screen !== "inventory") disable(false);
+        resetTimer();
+      }
+    }
+  }
+  $("scan-form").onsubmit = $("review").onsubmit = run;
+  return { close, running: () => Boolean(controller) };
+}

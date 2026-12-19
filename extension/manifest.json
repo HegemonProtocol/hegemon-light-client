@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
   "name": "Hegemon Light Client",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "minimum_chrome_version": "120",
-  "description": "Verify Hegemon SMZL STARK checkpoints and headers. Create a local wallet with an encrypted backup and shielded address.",
+  "description": "Verify Hegemon headers and STARK checkpoints. Create a wallet offline. Scan and send HGN with the local wallet helper.",
+  "optional_permissions": ["nativeMessaging"],
   "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
   "action": { "default_title": "Open Hegemon Light Client" },
   "background": { "service_worker": "worker.js", "type": "module" },

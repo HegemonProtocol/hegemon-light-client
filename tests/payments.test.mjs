@@ -1,0 +1,96 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { atoms, hgn } from "../extension/payments.js";
+import { walletClient, rpcClient, spendEnvelope } from "../extension/rpc.js";
+import { gateway } from "../ops/public-rpc/gateway.mjs";
+import { serve, json } from "./node.mjs";
+
+const framing = Buffer.alloc(6300, 99);
+framing.write("HGPSLC02");
+framing.write("SMZL", 5784);
+const request = {
+  family_id: 1,
+  action_id: 15,
+  binding_circuit: 12,
+  binding_crypto: 7,
+  public_args: framing.toString("base64"),
+};
+const id = "0x" + "ba".repeat(48);
+
+test("HGN amounts and fees use eight exact decimal places", () => {
+  assert.equal(atoms("0.00000001"), 1n);
+  assert.equal(hgn(atoms("0.01") + atoms("3.00000001")), "3.01000001");
+  assert.equal(atoms("21000000"), 2100000000000000n);
+  for (const invalid of ["", " 1", "-1", "0x10", "1e4", "01", "0.000000001", "21000000.00000001", "1."])
+    assert.throws(() => atoms(invalid));
+});
+
+test("public wallet gateway limits reads and forwards only standalone v0.12 payment envelopes", async (t) => {
+  const { config, parameters } = json("wallet-identity");
+  const ack = { success: true, tx_hash: id };
+  const catalog = {
+    methods: ["chain_getBlockActionsChunk", "hegemon_submitAction", "rpc_methods", "system_peers"],
+  };
+  const rpc = await serve([json("genesis")], {
+    rpc_methods: catalog,
+    hegemon_nodeConfig: config,
+    hegemon_privateSpendParameters: parameters,
+    hegemon_submitAction: ack,
+  });
+  const server = gateway(rpc.url).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(async () => {
+    server.close();
+    await rpc.close();
+  });
+  const url = "http://127.0.0.1:" + server.address().port + "/";
+  const client = walletClient(url);
+  const batch = rpcClient(url);
+  assert.deepEqual(await client.capabilities(), { config, parameters, canSubmit: true });
+  assert.deepEqual(await batch(["chain_getBlockHash", 0]), [json("genesis").latest.hash]);
+  const calls = rpc.calls.length;
+  const q = (method, ...params) => ({ jsonrpc: "2.0", id: 1, method, params });
+  const post = (data, origin = "chrome-extension://" + "a".repeat(32)) =>
+    fetch(url, {
+      method: "POST",
+      body: JSON.stringify(data),
+      headers: { "Content-Type": "application/json", Origin: origin },
+    });
+  const payload = spendEnvelope(request);
+  const submit = q("hegemon_submitAction", payload);
+  for (const data of [
+    q("system_peers"),
+    q("hegemon_walletNotes"),
+    q("hegemon_blockTimestamps", 0, 10),
+    q("chain_getBlockActionsChunk", id, 0),
+    [submit],
+    [q("rpc_methods"), q("rpc_methods")],
+    q("hegemon_submitAction", { ...payload, action_id: 12 }),
+    q("hegemon_submitAction", { ...payload, other: "not forwarded" }),
+    q("hegemon_submitAction", { ...payload, public_args: "AA==" }),
+  ])
+    assert.equal((await post(data)).status, 400);
+  assert.equal((await post(q("rpc_methods"), "https://example.com")).status, 403);
+  assert.equal((await post("a".repeat(262145))).status, 413);
+  await assert.rejects(batch(["hegemon_submitAction", request]), /Unsupported/);
+  await assert.rejects(client.submit({ ...request, binding_crypto: 1 }, id), /carrier/);
+  assert.equal(rpc.calls.length, calls);
+  assert.deepEqual(
+    (await (await post(q("rpc_methods"))).json()).result.methods,
+    catalog.methods.slice(0, 3),
+  );
+  assert.equal(await client.submit({ ...request, private: "do not forward" }, id), id);
+  assert.deepEqual(rpc.calls.at(-1).params, [payload]);
+  ack.tx_hash = "0x" + "00".repeat(48);
+  await assert.rejects(client.submit(request, id), /mismatched/);
+  ack.success = false;
+  ack.tx_hash = id;
+  await assert.rejects(client.submit(request, id), /mismatched/);
+  assert.equal((await post(submit)).status, 429);
+  assert.equal(rpc.calls.filter((c) => c.method === "hegemon_submitAction").length, 3);
+  catalog.methods = ["chain_getBlockActionsChunk"];
+  assert.equal((await client.capabilities()).canSubmit, false);
+  catalog.methods = [];
+  await assert.rejects(client.capabilities(), /encrypted block data/);
+});

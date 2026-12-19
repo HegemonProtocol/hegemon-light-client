@@ -1,6 +1,6 @@
 {
   "name": "hegemon-light-client",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -11,8 +11,10 @@
     "test": "cargo test --workspace --locked && npm run build && node scripts/build.mjs --vectors && node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs && node tests/wallet-browser.mjs",
     "check": "npm run lint && npm test && npm run test:browser",
-    "lint": "cargo fmt --all --check && cargo clippy --workspace --locked --target wasm32-unknown-unknown --all-targets -- -D warnings && prettier --check extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs",
-    "format": "cargo fmt --all && prettier --write extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs"
+    "lint": "cargo fmt --all --check && cargo fmt --manifest-path wallet-host/Cargo.toml --check && cargo clippy --workspace --locked --target wasm32-unknown-unknown --all-targets -- -D warnings && prettier --check extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs ops/public-rpc/*.mjs",
+    "format": "cargo fmt --all && cargo fmt --manifest-path wallet-host/Cargo.toml && prettier --write extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs ops/public-rpc/*.mjs",
+    "wallet:install": "node scripts/install-wallet.mjs",
+    "test:host": "cargo test --release --locked --manifest-path wallet-host/Cargo.toml && node tests/host-browser.mjs"
   },
   "devDependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",

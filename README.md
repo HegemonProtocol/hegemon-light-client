@@ -1,8 +1,8 @@
 # Hegemon Light Client
 
-A Chromium extension for **Hegemon v0.12.0 SMZL**. Create a shielded wallet offline, verify STARK checkpoints and proof-of-work headers locally, or check if a known 48-byte action ID is included in a block.
+A Chromium extension for **Hegemon v0.12.0 SMZL**. Create a shielded wallet offline, verify STARK checkpoints and proof-of-work headers, and check action inclusion. The optional local wallet helper scans balances and proves ordinary HGN payments.
 
-**Experimental and unaudited.** The extension cannot tell you whether a payment is valid or spendable. Use Hegemon's native wallet with a validating node for scanning, balances and spending.
+**Experimental and unaudited.** The [upstream release](https://github.com/Pauli-Group/Hegemon/releases/tag/v0.12.0) reports incomplete production qualification and paid mainnet testing. A balance reflects the chain you could retrieve and check. Use a validating node for independent consensus verification. Avoid using significant funds.
 
 ![The extension showing the verified STARK checkpoint and subsequent proof-of-work headers](docs/extension.png)
 
@@ -35,6 +35,20 @@ Use **Lock wallet** when finished. The page locks on reload or after five minute
 
 ![The local wallet creation form in Chromium](docs/wallet.png)
 
+## Scan and send HGN
+
+The explorer and STARK archive cover headers. They omit the encrypted action bodies a wallet needs and provide no broadcast method. You can use a remote Hegemon **v0.12.0 SMZL** RPC without running your own full node. There is no bundled public wallet endpoint. [Operator setup](ops/public-rpc/README.md) covers a separate HTTPS service.
+
+1. Build from `master` or install the matching extension ZIP. Keep the same unpacked folder on upgrades and reload it in `chrome://extensions`. Finish the backup check before continuing.
+2. In **Wallet → Balance & send → Set up the local helper**, copy the command that includes your extension ID. Run it from this repository using the [build prerequisites](#build-from-master). For example, replace `EXTENSION_ID` in `npm run wallet:install -- EXTENSION_ID`. This separately builds and registers a native program with full access to the unlocked wallet. Install only reviewed code. Reinstall from the same checkout after updates. The ZIP alone cannot install a native messaging host.
+3. Sync the dashboard with the explorer and STARK checkpoint if you want that cross-check. In **Balance & send**, enter the wallet RPC URL. Use HTTPS or a loopback HTTP listener. Enter your wallet passphrase and select **Scan balance**. Grant access to the helper and that RPC when Chromium asks. A scan downloads public data for every missing block, including those before any checkpoint. Repeat after a 2,048-header page or an interruption. **Lock wallet** stops the operation.
+4. Check the scanned height, available HGN, immature rewards and reserved amounts. **Send HGN** requires a current `public-submit` endpoint. Enter the full recipient address, amount and fee in HGN, with at most eight decimal places. A payment uses one or two ordinary notes. Change goes to address zero. Only one outstanding payment is supported.
+5. Review the full recipient, RPC, amount, fee and total. Confirm with your passphrase and **Prove and send**. Keep the tab open while the local helper proves the spend. The fee and completed transaction are public. RPC acceptance is provisional. **Rescan** to check inclusion, which can change after a reorganization.
+
+**If a payment was interrupted or unconfirmed**, do not pay again from a different copy. The helper reserves inputs before releasing a proved transaction and never resends automatically. Rescan against a current source. If it remains pending, close the extension wallet and preserve the helper's encrypted database. Inspect attempts with the matching v0.12 `private-spend --wallet /path/to/working.db attempts` command. Only a preparation that never became exportable can be cancelled automatically. The original backup can recover keys and rescan confirmed notes. It cannot restore a pending-payment journal.
+
+The installer prints the encrypted working directory for this browser extension ID. It registers Chrome and Chromium under the current OS account. Linux desktop Chromium is the tested native integration. Nonstandard browser profiles, sandboxed browser packages and managed installations can require separate host registration. The most recent install selects which extension ID can launch the host.
+
 ### Recovery and native use
 
 On a fresh profile, select **Wallet → Restore from backup** and supply your original encrypted .db file and passphrase. This also lets you rehearse recovery without touching the first profile. The extension refuses to overwrite a wallet or import a database with transaction history.
@@ -63,7 +77,7 @@ Compare the entire returned address with the saved text. After using the native 
 | Included | The ID appears in the ordered action list committed by that header. |
 | ID absent | The entire authenticated list for that block excludes this ID. A failed download never counts as absence. |
 
-The client does **not** run the SmallWood transaction verifier, execute blocks, validate rewards, check unspent notes, reconstruct a wallet balance or guarantee finality. A valid header can commit to invalid state. A malicious source can hide a stronger branch. An inclusion result refers to one block hash and may change after a reorganization.
+The helper checks its own spend proof and reconstructs the wallet's inventory from authenticated action data. The client does **not** execute every block, independently validate all transactions and rewards, or guarantee finality. A valid header can commit to invalid state. A malicious source can hide a stronger branch.
 
 ## Build from master
 
@@ -81,15 +95,16 @@ Load `dist/chromium` or extract `dist/hegemon-light-client.zip`. The build check
 ```sh
 npm exec -- playwright-core install --no-shell chromium
 npm run check
+npm run test:host  # Linux, includes an offline proof and a disposable Chromium profile
 ```
 
 The full check runs formatting, Clippy, Rust tests, native RPC replay through WebAssembly and headless extension tests. See [test provenance](tests/README.md) for the separate CPU rehearsal build. Only the release build produces a ZIP.
 
 ## Privacy and trust
 
-- The wallet creates keys on the device and stores only the encrypted file and backup confirmation. No transaction signing, injected page scripts, website wallet connection, analytics or remote executable code.
+- The browser stores the encrypted wallet and backup confirmation. The local helper maintains an encrypted working copy with notes and payment attempts. It communicates over standard input and output and opens no port. There is no injected script, website wallet connection, analytics or remote executable code.
 - The extension can reach IPv4 loopback by default. Other supported hosts require an explicit Chromium permission. Chrome scopes those grants to the scheme and host across ports. Only the configured URLs are used.
-- Source operators see your IP, block requests and timing. The action ID stays local. A lookup downloads the whole requested action body from an RPC source.
+- Operators see your IP, timing, block requests and any public transaction you submit. Action lookup downloads a whole action body without sending the searched ID. Wallet scans never query by address, viewing key or note. Correlating scans with submissions can still reveal activity.
 - The extension stores endpoint URLs, the original checkpoint bytes when used as a starting point and subsequent header inputs in the browser profile. It rechecks these locally on opening. Closing the tab ends the work. There is no background polling.
 
 See [Verification](docs/verification.md) for the proof format, trust assumptions and wallet limitations. [Publisher operations](ops/README.md) covers the separate, outbound-only archive updater.

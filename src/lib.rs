@@ -2,6 +2,7 @@
 //! Only the local chain store supplies a parent. RPC data never supplies a checkpoint.
 
 mod actions;
+mod body;
 #[cfg(not(feature = "native-vectors"))]
 mod checkpoint;
 #[cfg(target_arch = "wasm32")]
