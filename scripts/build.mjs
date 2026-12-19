@@ -117,6 +117,7 @@ for (const font of ["jetbrains-mono", "space-grotesk"]) {
 for (const name of [
   "manifest.json",
   "worker.js",
+  "background-rpc.js",
   "tabs.js",
   "wallet.html",
   "wallet.css",

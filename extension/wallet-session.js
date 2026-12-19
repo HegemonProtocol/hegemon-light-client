@@ -1,3 +1,5 @@
+import { backgroundRequest, backgroundReads } from "./background-rpc.js";
+import { spendEnvelope } from "./rpc.js";
 // One explicitly requested operation per port. Never pass a native request
 // or result wholesale to the network worker.
 const errors = {
@@ -58,11 +60,26 @@ export async function transact({ url, backup, address, password, payment, progre
     if ((await local.call({ op: "hello" })).protocol !== 1) throw Error(unavailable);
     worker = new Worker("wallet-network.js", { type: "module" });
     const remote = channel((data) => worker.postMessage(data), progress, signal);
-    worker.onmessage = ({ data }) => remote.receive(data);
+    const read = backgroundReads(url, signal, progress);
+    worker.onmessage = async ({ data, ports }) => {
+      if (!data.calls) return remote.receive(data);
+      const [port] = ports;
+      try {
+        port.postMessage({ ok: await read(...data.calls) });
+      } catch (error) {
+        port.postMessage({ error: error.message, code: error.code });
+      } finally {
+        port.close();
+      }
+    };
     worker.onerror = () => remote.stop("Could not start the wallet data worker.");
     progress("Checking RPC and local header history…");
-    const start = await remote.call({ op: "start", url });
-    const { height, hash, genesis, config, parameters, canSubmit, checkpoint, timestampMs } = start;
+    const { config, parameters, canSubmit } = await backgroundRequest(
+      { op: "capabilities", url },
+      signal,
+      progress,
+    );
+    const { height, hash, genesis, checkpoint, timestampMs } = await remote.call({ op: "start" });
     if (payment && !canSubmit) throw Error("This node does not allow public submission.");
     progress("Opening the encrypted working copy…");
     let cursor = await local.call({
@@ -110,7 +127,11 @@ export async function transact({ url, backup, address, password, payment, progre
     });
     try {
       progress("Submitting the proved transaction once…");
-      const ack = await remote.call({ op: "submit", request, id });
+      await remote.call({ op: "check", sending: true });
+      const ack = await backgroundRequest(
+        { op: "submit", url, request: spendEnvelope(request), id },
+        signal,
+      );
       const updated = await local.call({ op: "ack", hash: ack });
       return { ...snapshot, ...updated, id };
     } catch {

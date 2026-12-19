@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { atoms, hgn } from "../extension/payments.js";
 import { walletClient, rpcClient, spendEnvelope } from "../extension/rpc.js";
 import { gateway } from "../ops/public-rpc/gateway.mjs";
+import { backgroundRequest } from "../extension/background-rpc.js";
 import { serve, json } from "./node.mjs";
 
 const framing = Buffer.alloc(6300, 99);
@@ -17,6 +18,58 @@ const request = {
   public_args: framing.toString("base64"),
 };
 const id = "0x" + "ba".repeat(48);
+
+test("background transport resumes throttled reads and never retries a submission", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const calls = [];
+  globalThis.chrome = {
+    runtime: {
+      connect() {
+        let receive;
+        return {
+          onDisconnect: { addListener() {} },
+          disconnect() {},
+          onMessage: {
+            addListener(fn) {
+              receive = fn;
+            },
+          },
+          postMessage({ op }) {
+            calls.push(op);
+            receive(
+              calls.length === 2
+                ? { ok: "result" }
+                : { error: "limit", code: calls.length === 5 ? 502 : 429 },
+            );
+          },
+        };
+      },
+    },
+  };
+  t.after(() => {
+    delete globalThis.chrome;
+  });
+  const pending = backgroundRequest({ op: "read" });
+  await Promise.resolve();
+  assert.deepEqual(calls, ["read"]);
+  t.mock.timers.tick(61000);
+  assert.equal(await pending, "result");
+  await assert.rejects(backgroundRequest({ op: "submit" }), /limit/);
+  const stop = new AbortController();
+  const cancelled = backgroundRequest({ op: "capabilities" }, stop.signal);
+  await Promise.resolve();
+  stop.abort();
+  await assert.rejects(cancelled, { name: "AbortError" });
+  t.mock.timers.tick(180000);
+  assert.deepEqual(calls, ["read", "read", "submit", "capabilities"]);
+  const unavailable = assert.rejects(backgroundRequest({ op: "read" }), /limit/);
+  for (const delay of [2000, 61000, 61000]) {
+    await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(delay);
+  }
+  await unavailable;
+  assert.equal(calls.length, 8);
+});
 
 test("HGN amounts and fees use eight exact decimal places", () => {
   assert.equal(atoms("0.00000001"), 1n);

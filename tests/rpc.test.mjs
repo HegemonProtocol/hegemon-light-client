@@ -1,3 +1,4 @@
+import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rpcClient } from "../extension/rpc.js";
@@ -20,7 +21,7 @@ test("distribution contains the checked release Wasm and no test or page integra
   );
   const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*"]);
+  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*", PUBLIC_RPC + "*"]);
   for (const key of [
     "permissions",
     "content_scripts",

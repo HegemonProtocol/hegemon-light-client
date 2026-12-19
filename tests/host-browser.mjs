@@ -1,3 +1,4 @@
+import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { chromium } from "playwright-core";
 import { execFileSync } from "node:child_process";
 import { mkdir, cp, readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
@@ -10,6 +11,7 @@ const pass = "disposable test passphrase";
 const { config, parameters } = json("wallet-identity");
 const rpc = await serve([json("genesis")], {
   rpc_methods: { methods: ["chain_getBlockActionsChunk", "hegemon_submitAction"] },
+  hegemon_submitAction: { success: true, tx_hash: "0x" + "ac".repeat(48) },
   hegemon_nodeConfig: config,
   hegemon_privateSpendParameters: parameters,
 });
@@ -72,6 +74,7 @@ try {
   await page.fill("#password", pass);
   await page.click("#submit");
   await page.click("#account");
+  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
   const url = process.env.HGN_LOCAL_WALLET_RPC || rpc.url;
   assert.equal(new URL(url).hostname, "127.0.0.1");
   await page.fill("#wallet-url", url);
@@ -93,7 +96,7 @@ try {
   assert(!rpc.calls.some((q) => q.method === "hegemon_submitAction"));
   await page.screenshot({ path: "test-results/balance.png", fullPage: true });
   // The real profile above has no funds. Exercise the payment screens with
-  // both transports replaced in this test page. No sockets or native calls.
+  // simulated funds and a loopback-only submission receipt via the real background worker.
   await page.evaluate(() => {
     const id = "0x" + "ac".repeat(48);
     const tip = { height: 121, hash: "0x" + "01".repeat(32), canSubmit: true, timestampMs: Date.now() };
@@ -122,7 +125,16 @@ try {
             hello: { protocol: 1 },
             open: tip,
             balance: funds,
-            pay: { id, request: { public_args: "test" } },
+            pay: {
+              id,
+              request: {
+                binding_circuit: 12,
+                binding_crypto: 7,
+                family_id: 1,
+                action_id: 15,
+                public_args: btoa("HGPSLC02" + "0".repeat(5776) + "SMZL"),
+              },
+            },
             ack: { ...funds, available: "0", reserved: funds.available, pending: 1, notes: 0 },
           }[msg.op];
           if (!ok) throw Error("Unexpected local command");
@@ -133,8 +145,7 @@ try {
     window.Worker = class {
       terminate() {}
       postMessage(msg) {
-        if (msg.op === "submit") events.push([msg.op, Object.keys(msg).sort()]);
-        const ok = { start: tip, matches: true, check: { behind: 0 }, submit: id }[msg.op];
+        const ok = { start: tip, matches: true, check: { behind: 0 } }[msg.op];
         if (!ok) throw Error("Unexpected network command");
         queueMicrotask(() => this.onmessage({ data: { ok } }));
       }
@@ -142,6 +153,7 @@ try {
   });
   const recipient = await page.inputValue("#address");
   await page.click("#again");
+  await page.fill("#wallet-url", rpc.url);
   await page.fill("#scan-password", pass);
   await page.click("#scan");
   await page.click("#send");
@@ -165,16 +177,16 @@ try {
   await page.waitForSelector("#inventory:visible");
   assert.match(await page.textContent("#sent"), /Awaiting inclusion/);
   assert.equal(await page.isDisabled("#send"), true);
-  assert.deepEqual(await page.evaluate(() => window.testPayments), [
-    ["pay", "100000000", "5000"],
-    ["submit", ["id", "op", "request"]],
-  ]);
+  assert.deepEqual(await page.evaluate(() => window.testPayments), [["pay", "100000000", "5000"]]);
+  assert.equal(rpc.calls.filter((q) => q.method === "hegemon_submitAction").length, 1);
+  assert(!JSON.stringify(rpc.calls).includes(pass));
+  assert(!JSON.stringify(rpc.calls).includes("shca1"));
   await page.click("#lock");
   assert.equal(await page.textContent("#available"), "");
   assert.equal(await page.textContent("#sent"), "");
   assert.equal(await page.inputValue("#destination"), "");
   console.log(
-    "Chromium opened its local native host, scanned the pinned genesis and locked without any broadcast.",
+    "Chromium opened its local native host, scanned genesis and sent a mock payment only to a loopback fixture.",
   );
 } finally {
   await context?.close();

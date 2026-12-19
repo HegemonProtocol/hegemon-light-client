@@ -1,3 +1,4 @@
+import { PUBLIC_RPC } from "./background-rpc.js";
 import { transact } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
 import { EXPLORER, explorerURL } from "./explorer.js";
@@ -120,12 +121,13 @@ export function initPayments({ wallet, feedback, resetTimer, receive }) {
     $("pay-to").value = "";
   }
   function scan() {
-    const configured = JSON.parse(localStorage.getItem("nodes") || "[]");
     $("setup").open = !localStorage.getItem("walletRPC");
-    $("wallet-url").value =
-      localStorage.getItem("walletRPC") || configured.find((url) => explorerURL(url) !== EXPLORER) || "";
+    $("wallet-url").value = localStorage.getItem("walletRPC") || PUBLIC_RPC;
     change("scan-form");
   }
+  $("wallet-public").onclick = () => {
+    $("wallet-url").value = PUBLIC_RPC;
+  };
   $("account").onclick = $("again").onclick = scan;
   $("back").onclick = () => {
     if (screen === "review") {

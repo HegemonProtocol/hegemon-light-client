@@ -1,5 +1,6 @@
 import { openVerifier } from "./verifier.js";
-import { endpoint, rpcClient, inclusion } from "./rpc.js";
+import { PUBLIC_RPC, backgroundReads as rpcClient } from "./background-rpc.js";
+import { endpoint, inclusion } from "./rpc.js";
 import { sync, restore, atHeight, rpcSource } from "./chain.js";
 import { CHECKPOINT_URL, downloadProof, verifyProof } from "./proofs.js";
 import { EXPLORER, explorerSource, explorerURL } from "./explorer.js";
@@ -24,7 +25,7 @@ function icon(name) {
   return svg;
 }
 
-const defaultNode = "http://127.0.0.1:9944/";
+const defaultNode = PUBLIC_RPC;
 const clip = (s, start, end) => s.slice(0, start) + "…" + s.slice(-end);
 const time = (ms) => new Date(ms).toISOString().slice(0, 19).replace("T", " ");
 const bits = (tip) => "0x" + tip.powBits.toString(16).padStart(8, "0");
@@ -184,6 +185,11 @@ $("settings").onclick = () => {
   $("problem").hidden = true;
   $("sources").showModal();
 };
+$("public-rpc").onclick = () => {
+  $("primary").value = PUBLIC_RPC;
+  if ($("secondary").value === PUBLIC_RPC) $("secondary").value = "";
+  $("problem").hidden = true;
+};
 $("public").onclick = () => {
   $("fast").checked = true;
   if ($("secondary").value === EXPLORER) $("secondary").value = "";
@@ -201,7 +207,7 @@ $("add-rpc").onclick = () => {
 function permissions(urls, proofs) {
   if (proofs) urls = [...urls, CHECKPOINT_URL];
   return [...new Set(urls.map((url) => endpoint(url).permission))].filter(
-    (p) => p !== "http://127.0.0.1/*",
+    (p) => p !== "http://127.0.0.1/*" && p !== PUBLIC_RPC + "*",
   );
 }
 $("configure").onsubmit = async (event) => {
@@ -287,7 +293,13 @@ async function synchronize(signal) {
     const name = new URL(url).host;
     try {
       const report = await sync({
-        source: url === EXPLORER ? explorerSource(signal) : rpcSource(rpcClient(url, signal), signal),
+        source:
+          url === EXPLORER
+            ? explorerSource(signal)
+            : rpcSource(
+                rpcClient(url, signal, (msg) => notice(msg)),
+                signal,
+              ),
         checkpoint:
           url === EXPLORER && useProofs
             ? {
@@ -404,7 +416,13 @@ $("lookup").onsubmit = async (event) => {
   try {
     for (const url of rpcNodes()) {
       try {
-        const index = await inclusion(rpcClient(url, signal), verifier, tip, id, signal);
+        const index = await inclusion(
+          rpcClient(url, signal, (msg) => showResult(msg)),
+          verifier,
+          tip,
+          id,
+          signal,
+        );
         const block = "block " + height + " (" + clip(tip.hash, 8, 5) + ")";
         showResult(
           index == null

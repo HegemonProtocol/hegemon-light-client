@@ -1,3 +1,13 @@
+#wallet-public {
+  display: block;
+  color: #95f4ff;
+  border: 0;
+  background: none;
+  padding: 0;
+  min-height: 30px;
+  width: auto;
+  font-size: 14px;
+}
 #payments p {
   margin-top: 10px;
 }

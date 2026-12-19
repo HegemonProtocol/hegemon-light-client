@@ -35,7 +35,11 @@ export function endpoint(input) {
 }
 
 export async function readJson(response, limit, label = "RPC") {
-  if (!response.ok || !response.body) throw new Error(label + " returned HTTP " + response.status);
+  if (!response.ok || !response.body) {
+    const error = new Error(label + " returned HTTP " + response.status);
+    error.code = response.status;
+    throw error;
+  }
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let text = "";

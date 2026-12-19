@@ -1,3 +1,4 @@
+import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
@@ -110,16 +111,32 @@ async function exercise(vectors) {
     await worker.evaluate(() => openDashboard());
     assert.equal(context.pages().filter((p) => p.url() === page.url()).length, 1);
     const permissions = await worker.evaluate(() => chrome.permissions.getAll());
-    assert.deepEqual(permissions.origins, ["http://127.0.0.1/*"]);
+    assert.deepEqual(permissions.origins.sort(), ["http://127.0.0.1/*", PUBLIC_RPC + "*"].sort());
     assert.deepEqual(permissions.permissions, []);
     if (!vectors) await page.screenshot({ path: output + "/extension.png", fullPage: true });
 
     await page.click("#settings");
+    assert.equal(await page.inputValue("#primary"), PUBLIC_RPC);
     await page.fill("#primary", "http://example.org");
     await page.click("#configure button.primary");
     await page.locator("#problem").waitFor({ state: "visible" });
     const url = (!vectors && process.env.HGN_LOCAL_GENESIS_RPC) || rpc.url;
     assert.equal(new URL(url).hostname, "127.0.0.1");
+    await page.click("#public-rpc");
+    assert.equal(await page.inputValue("#primary"), PUBLIC_RPC);
+    // Even an explicit RPC message from the dashboard is read-only.
+    assert.equal(
+      await page.evaluate(async (url) => {
+        const { backgroundRequest } = await import("./background-rpc.js");
+        try {
+          await backgroundRequest({ op: "submit", url });
+        } catch (e) {
+          return e.message;
+        }
+      }, url),
+      "Unsupported RPC request",
+    );
+    assert.equal(rpc.calls.length, 0);
     await page.fill("#primary", url);
     await page.click("#configure button.primary");
     await page.click("#sync");
@@ -164,7 +181,10 @@ async function exercise(vectors) {
       await page.click("#verify");
       await page.getByText(/Sync that block/).waitFor();
       // A real RPC outage must stay distinct from the installation error.
-      await page.route(url, (route) => route.abort("connectionrefused"));
+      await context.route(url, (route) => {
+        assert.equal(route.request().serviceWorker()?.url(), worker.url());
+        return route.abort("connectionrefused");
+      });
       await page.click("#sync");
       await status("Sync failed");
       assert.match(await page.textContent("#notice"), /Could not reach the node/);
@@ -317,7 +337,7 @@ async function exercise(vectors) {
     console.log(
       vectors
         ? "Chromium verified native CPU blocks and local inclusion, persisted a two-node reorg and rejected a changed genesis."
-        : "Chromium release opened with loopback-only access and matched the pinned native genesis.",
+        : "Chromium release opened with loopback and public RPC access and matched the pinned native genesis.",
     );
   } finally {
     await context?.close();

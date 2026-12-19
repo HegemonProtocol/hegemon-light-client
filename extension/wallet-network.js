@@ -2,21 +2,30 @@
 // password, balance, note, backup or private payment instructions.
 import { openVerifier } from "./verifier.js";
 import { openStore } from "./store.js";
-import { rpcClient, walletClient, chunk } from "./rpc.js";
+import { chunk } from "./rpc.js";
 import { restore, rpcSource, sync } from "./chain.js";
 import { verifyProof } from "./proofs.js";
 
-let chain, source, client, batch, verifier, snapshot, signal, canSubmit;
+let chain, source, verifier, snapshot, signal;
 const limit = 1024 * 1024;
 
-async function start(url) {
-  if (client) throw Error("Already connected");
+// Dedicated workers do not have the extension runtime API. Ask the wallet
+// tab to relay read calls to the background service worker on a one-shot port.
+function batch(...calls) {
+  return new Promise((resolve, reject) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = ({ data }) => {
+      port1.close();
+      if (data.error) reject(Object.assign(Error(data.error), { code: data.code }));
+      else resolve(data.ok);
+    };
+    self.postMessage({ calls }, [port2]);
+  });
+}
+async function start() {
+  if (source) throw Error("Already connected");
   signal = new AbortController().signal;
-  batch = rpcClient(url, signal);
-  client = walletClient(url, signal);
   source = rpcSource(batch, signal);
-  const { config, parameters, canSubmit: allowed } = await client.capabilities();
-  canSubmit = allowed;
   const file = await fetch(new URL("verifier.wasm", import.meta.url));
   verifier = await openVerifier(await file.arrayBuffer());
   const genesis = verifier.network.tip.hash;
@@ -51,13 +60,10 @@ async function start(url) {
   snapshot = chain.at(-1);
   const { height, hash, timestampMs } = snapshot;
   return {
-    config,
-    parameters,
     genesis,
     height,
     hash,
     timestampMs,
-    canSubmit,
     checkpoint: known[0].height,
   };
 }
@@ -100,19 +106,13 @@ async function checkTip(sending) {
 async function handle(message) {
   switch (message.op) {
     case "start":
-      return start(message.url);
+      return start();
     case "matches":
       return chain[message.height]?.hash === message.hash;
     case "chunk":
       return part(message.height, message.index);
     case "check":
       return checkTip(message.sending);
-    case "submit": {
-      if (!canSubmit) throw Error("Node is read-only.");
-      canSubmit = false;
-      await checkTip(true);
-      return client.submit(message.request, message.id);
-    }
     default:
       throw Error("Unsupported operation.");
   }

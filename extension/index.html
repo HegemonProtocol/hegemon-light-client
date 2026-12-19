@@ -195,7 +195,11 @@
         </div>
         <div class="public-source">
           <h3>Connect without a local node</h3>
-          <p>Sync headers from hegemonprotocol.com. The explorer sees your IP and requested heights.</p>
+          <p>
+            Choose a full RPC for headers and action data or the explorer for headers. Both see your IP
+            and requested blocks.
+          </p>
+          <button type="button" id="public-rpc">Use public RPC</button>
           <button type="button" id="public">Use public explorer</button>
           <label class="proof-option"
             ><input id="fast" type="checkbox" aria-describedby="proof-help" /> Use STARK checkpoints with
