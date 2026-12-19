@@ -164,6 +164,8 @@ try {
   const service = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const page = await context.newPage();
   await page.goto(new URL("wallet.html", service.url()).href);
+  const chalkboard = page.locator("#scene .lab");
+  assert.equal(await chalkboard.count(), 0);
   await page.click("#switch");
   await page.setInputFiles("#file", {
     name: "backup.db",
@@ -210,6 +212,7 @@ try {
     await page.click("#scan");
     await result();
     assert.match(await page.textContent("#balance-label"), /Estimated/);
+    assert.equal(await chalkboard.count(), 0);
     assert.equal(await page.locator("#save-journal, #verify-balance").count(), 0);
   }
   const start = performance.now();
@@ -266,6 +269,7 @@ try {
     assert.match(await page.innerText("#feedback"), /passphrase/);
     assert.equal(scans, beforeError);
     assert(!payment);
+    assert.equal(await chalkboard.count(), 0);
     assert(await page.isHidden("#journey"));
     assert(await page.isEnabled("#lock"));
     assert(
@@ -286,7 +290,12 @@ try {
       await page.evaluate(() => {
         window.paymentStages = [];
         const status = document.getElementById("stage-title");
-        new MutationObserver(() => window.paymentStages.push(status.textContent)).observe(status, {
+        new MutationObserver(() =>
+          window.paymentStages.push([
+            status.textContent,
+            Boolean(document.querySelector("#scene .lab")),
+          ]),
+        ).observe(status, {
           childList: true,
         });
       });
@@ -296,20 +305,25 @@ try {
       assert(await page.isVisible("#journey"));
       assert(await page.isDisabled("#lock"));
       assert(await page.isHidden("#confirm-send"));
-      await page.click("#wave");
-      await page.waitForSelector("#scene.waving");
+      assert(await chalkboard.isVisible());
+      const initial = await page.getAttribute("#lab-grip", "transform");
+      await page.waitForFunction(
+        (position) => document.querySelector("#lab-grip")?.getAttribute("transform") !== position,
+        initial,
+      );
       await page.waitForFunction(() => document.getElementById("elapsed").textContent !== "00:00");
       await page.screenshot({ path: "test-results/payment.png", fullPage: true });
-      console.log("Local proving underway. The clock and wave button are responsive.");
+      console.log("Local proving underway. The clock and chalk hand are moving.");
       await result();
       assert.deepEqual(await page.evaluate(() => window.paymentStages), [
-        "Checking your balance",
-        "Building your proof",
-        "Checking the reference",
-        "Submitting your payment",
+        ["Checking your balance", false],
+        ["Building your proof", true],
+        ["Checking the reference", false],
+        ["Submitting your payment", false],
       ]);
       assert(await page.isHidden("#journey"));
       assert(!(await page.isDisabled("#lock")));
+      assert.equal(await chalkboard.count(), 0);
       assert(payment && (await page.innerText("#sent")).endsWith(payment));
       console.log(
         "Locally proved, independently verified and accepted on loopback in",

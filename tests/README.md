@@ -46,7 +46,7 @@ Repeat with `fork.json` as the destination for the second capture. Run with no i
 
 ## Checks
 
-Run `npm run check` after installing the prerequisites. The suite covers release pins, the scanner, RPC access, archive contents, toolbar behavior, consent and backup handling. The offline demo test uses a simulated clock to check reduced motion, long proofs and stage transitions. Browser tests use temporary profiles. Screenshots are written under `test-results`.
+Run `npm run check` after installing the prerequisites. The suite covers release pins, the scanner, RPC access, archive contents, toolbar behavior, consent and backup handling. The offline demo test checks chalk movement, reduced motion, switching illustrations, narrow screens, long proofs and stage transitions. Browser tests use temporary profiles. Screenshots are written under `test-results`.
 
 Run `npm run bench:wallet` to exercise the independent native reference wallet and the Chromium payment on a synthetic history. See the [end-to-end test](#hosted-scan-and-payment). Set `RAYON_NUM_THREADS=1` for the single-thread native case.
 
@@ -64,7 +64,7 @@ The first single-thread run measured the prover only. The second and the four-th
 
 ## Hosted scan and payment
 
-Run `npm run test:thin` after installing the build tools and Chromium as in the project README. This builds the native index and the extension. A new browser profile restores the disposable fixture, rejects an unapproved disclosure, verifies reward maturity, rejects a damaged path and proves an ordinary payment in the actual wallet worker. The loopback RPC passes the public carrier to the pinned native wallet for an independent proof and balance check. The test also checks a restart, the spent input, received change, rollback, and the actual payment animation while the proof runs. No mainnet transaction or personal key is involved.
+Run `npm run test:thin` after installing the build tools and Chromium as in the project README. This builds the native index and the extension. A new browser profile restores the disposable fixture, rejects an unapproved disclosure, verifies reward maturity, rejects a damaged path and proves an ordinary payment in the actual wallet worker. The loopback RPC passes the public carrier to the pinned native wallet for an independent proof and balance check. The test checks that balances survive a restart and reflect spent notes, change and chain rollbacks. It also checks that the chalkboard appears only during local proving and stays hidden after a wrong passphrase. No mainnet transaction or personal key is involved.
 
 A four-thread run of this wallet on a shared four-vCPU environment took **367.505 seconds** from confirming the payment to seeing the loopback receipt. This includes a balance refresh, local proof generation and checking, a fresh reference check, independent native verification and acknowledgement. The machine ran builds and other tests at the same time. This is an end-to-end sample. The earlier proof-only timings above have different boundaries.
 

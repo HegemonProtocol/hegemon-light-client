@@ -19,7 +19,7 @@ npm run build
 
 Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** and choose **`dist/chromium`**. When rebuilding in place, reload the extension after the build finishes. Wait for any active payment to finish first. The optional archive retains its existing filename, `dist/hegemon-light-client.zip`. The server verifier is built separately under `dist/scanner` and stays out of both the ZIP and the unpacked extension.
 
-[Watch the nine-second courier demo](docs/courier.webp). For an interactive offline demo, run `npm run preview` after building and open `test-results/Hegemon-Courier.html`. Try **Wave hello**, pause the artwork or advance through the payment steps. This standalone page uses simulated events, has no wallet forms and makes no network requests.
+[Watch the chalkboard animation](docs/scientist.webp) or [see the courier](docs/courier.webp). For an interactive demo, run `npm run preview` after building and open `test-results/Hegemon-Scientist.html`. Use **Next step** to simulate the payment stages. This offline page has no wallet forms and makes no network requests.
 
 ## Receive and check funds
 
@@ -38,7 +38,9 @@ This branch supports primary address zero, ordinary HGN and direct rewards. It e
 
 Review the destination, amount and public fee. A payment can use at most two available notes. Confirm the server refresh and enter your passphrase to **Prove and send**.
 
-Chromium refreshes the balance, generates and verifies your STARK proof, checks the reference again and submits once. Keep the tab open. You can use other tabs. Allow several minutes and substantial memory. The courier's controls only affect the illustration. The elapsed clock covers the entire operation. The current step changes when the wallet reaches it.
+Chromium refreshes the balance, generates and verifies your STARK proof, checks the reference again and submits once. Keep the tab open. You can use other tabs. Allow several minutes and substantial memory. The elapsed clock covers the entire operation. The current step changes when the wallet reaches it.
+
+The scientist appears only while Chromium builds and checks your own payment proof. The equations are illustrative and contain no transaction data. He repeats the exercise with fresh numbers until the proof is ready. **Show courier** and **Pause animation** affect only the artwork. The drawing respects reduced motion and pauses in background tabs.
 
 **RPC acceptance is pending.** Scan again to check inclusion. If the response is missing, keep the original profile, check the transaction independently and avoid paying twice. The encrypted payment log lives in this browser profile. It is absent from the original backup. Use one profile at a time and resolve pending payments before a move or upgrade. The wallet locks after five idle minutes outside active operations.
 

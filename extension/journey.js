@@ -1,3 +1,5 @@
+import { startScientist } from "./scientist.js";
+
 // Each step is entered by the payment flow. No time-based stage transitions.
 const stages = [
   ["Checking your balance", "Refreshing your notes with the scan server before proving."],
@@ -18,7 +20,22 @@ const $ = (id) => document.getElementById(id);
 export function setupJourney() {
   const scene = $("scene");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  let wave, timer, start, proofStart;
+  let wave, timer, start, proofStart, scientist;
+  function illustration(proving, useBoard = proving) {
+    scientist?.stop();
+    scientist = undefined;
+    $("change-art").hidden = !proving;
+    $("wave").hidden = proving;
+    if (useBoard) scientist = startScientist(scene, scene.classList.contains("paused"));
+    scene.setAttribute(
+      "aria-label",
+      useBoard ? "Scientist writing equations on a chalkboard" : "Space courier",
+    );
+    $("change-art").textContent = useBoard ? "Show courier" : "Show scientist";
+  }
+  $("change-art").onclick = () => {
+    if (!$("change-art").hidden) illustration(true, !scientist);
+  };
   function pause(paused) {
     scene.classList.toggle("paused", paused);
     scene.classList.toggle("motion-ok", !paused);
@@ -26,6 +43,7 @@ export function setupJourney() {
     $("motion").setAttribute("aria-label", label);
     $("motion").title = label;
     $("wave").disabled = paused;
+    scientist?.pause(paused);
   }
   pause(motion.matches);
   motion.onchange = () => pause(motion.matches);
@@ -46,6 +64,7 @@ export function setupJourney() {
     }
   };
   function stage(index, threads) {
+    illustration(index === 1);
     proofStart = index === 1 ? performance.now() : undefined;
     if (index === 0) {
       start = performance.now();
@@ -72,6 +91,7 @@ export function setupJourney() {
   }
   function finish() {
     if (!timer) return;
+    illustration(false);
     document.removeEventListener("visibilitychange", update);
     clearInterval(timer);
     timer = undefined;

@@ -484,12 +484,23 @@ footer svg,
     radial-gradient(ellipse at 12% 48%, #3f3884aa, transparent 52%),
     linear-gradient(159deg, #111838 1%, #162b65 48%, #134776 75%, #111b40);
 }
+.lab,
 .sky {
   width: 100%;
   position: absolute;
   top: 50%;
   transform: translateY(-50%);
   overflow: visible;
+}
+#scene.studying {
+  background: #20223c;
+}
+.studying .sky {
+  display: none;
+}
+#scene.studying .scene-tools button {
+  background: #091831cc;
+  border-color: #9daec266;
 }
 .scene-tools {
   position: absolute;
@@ -774,6 +785,15 @@ footer svg,
     max-width: 260px;
     left: 50%;
     transform: translate(-50%, -48%);
+  }
+  #scene.studying {
+    height: clamp(338px, 109vw, 454px);
+  }
+  .lab {
+    width: 100%;
+    max-width: 384px;
+    left: 50%;
+    transform: translate(-50%, -50%);
   }
   .flight .sky {
     max-width: 308px;

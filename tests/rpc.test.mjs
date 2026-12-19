@@ -40,6 +40,11 @@ test("distribution contains the checked release Wasm and no test or page integra
   );
   assert.ok(files["wallet.html"] && files["journey.js"]);
   assert.match(source, /class="courier"/);
+  assert.ok(files["scientist.js"]);
+  assert.match(
+    Buffer.from(files["wallet.html"]).toString(),
+    /<template id="scientist">\s*<svg[^>]+class="lab"/,
+  );
   assert.ok(
     !Object.keys(files).some(
       (name) => name.startsWith("/") || name.includes("..") || /test|fixture|native.json/.test(name),

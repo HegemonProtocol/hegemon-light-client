@@ -34,6 +34,8 @@ async function exercise(run) {
     const page = await opened;
     await page.waitForURL(new URL("wallet.html", service.url()).href);
     await page.locator("#submit").waitFor();
+    assert.equal(await page.locator(".lab").count(), 0);
+    assert(await page.isHidden("#change-art"));
     await run(page, context, service);
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);

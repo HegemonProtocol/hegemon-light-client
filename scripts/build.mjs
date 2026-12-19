@@ -145,6 +145,7 @@ for (const name of [
   "payments.js",
   "rpc.js",
   "journey.js",
+  "scientist.js",
   "check.svg",
   "mark.svg",
   "icon16.png",
@@ -155,7 +156,8 @@ for (const name of [
   files[name] = readFileSync(join("extension", name));
 files["wallet.html"] = files["wallet.html"]
   .toString()
-  .replace("<!-- courier.svg -->", readFileSync("extension/courier.svg", "utf8"));
+  .replace("<!-- courier.svg -->", readFileSync("extension/courier.svg", "utf8"))
+  .replace("<!-- scientist.svg -->", readFileSync("extension/scientist.svg", "utf8"));
 const out = "dist/chromium";
 const dir = dirname(out);
 mkdirSync(dir, { recursive: true });

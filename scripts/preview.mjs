@@ -30,7 +30,10 @@ const html = read("wallet.html")
   .replace(
     "</body>",
     "<script type=module>" +
-      read("journey.js") +
+      read("journey.js").replace(
+        'import { startScientist } from "./scientist.js";',
+        read("scientist.js"),
+      ) +
       `
     const demo = setupJourney();
     let step = 1;
@@ -45,4 +48,4 @@ const html = read("wallet.html")
   </script></body>`,
   );
 mkdirSync("test-results", { recursive: true });
-writeFileSync("test-results/Hegemon-Courier.html", html);
+writeFileSync("test-results/Hegemon-Scientist.html", html);
