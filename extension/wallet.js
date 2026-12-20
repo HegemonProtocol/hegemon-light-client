@@ -54,7 +54,7 @@ if (testnet) {
   screens.restore[1] = "Choose your testnet backup. Keep mainnet keys separate.";
   $("send").textContent = "Send test HGN";
   $("standard-info").textContent =
-    "View balances on this device. Standard and Enhanced verify private proofs and follow the testnet node.";
+    "Check private transaction proofs on this device and follow the testnet node for chain history.";
   $("enhanced-info").textContent = "Scan on this device, verify private proofs and send test HGN.";
 }
 let screen, record, address, worker, timer, expires;
@@ -267,37 +267,48 @@ function applyMode(next) {
   if (screen === "receive") {
     render("receive");
     if (scanning) payments.scan();
-    else payments.open();
+    // Navigating the radio group must not start scans or reuse a Thin approval.
+    else payments.open({ autoScan: false });
   }
 }
-modes.onmessage = async () => applyMode(await scanMode(network));
-$("scan-modes").onchange = async (event) => {
-  const next = event.target.value;
-  $("scan-modes").disabled = true;
+const scanModes = $("scan-modes");
+modes.onmessage = async () => {
+  const saved = await scanMode(network);
+  if (scanModes.ariaBusy !== "true") applyMode(saved);
+};
+scanModes.onchange = async () => {
+  // Keep native arrow navigation responsive during a slow IndexedDB write.
+  // The writer picks up the latest selection before releasing the scan lock.
+  if (scanModes.ariaBusy === "true") return;
+  scanModes.ariaBusy = "true";
   $("mode-error").hidden = true;
+  let saved = mode;
   try {
     await navigator.locks.request("sync", { ifAvailable: true }, async (lock) => {
       if (!lock) throw Error("Wait for the current scan or payment to finish, then try again.");
-      await scanMode(network, next);
+      do {
+        saved = await scanMode(network, scanModes.querySelector(":checked").value);
+      } while (!$(saved).checked);
     });
-    applyMode(next);
-    modes.postMessage(next);
   } catch (error) {
-    $(mode).checked = true;
     $("mode-error").textContent = error.message || "Could not save your choice. Try again.";
     $("mode-error").hidden = false;
   } finally {
-    $("scan-modes").disabled = false;
+    const changed = saved !== mode;
+    applyMode(saved);
+    if (changed) modes.postMessage(saved);
+    scanModes.ariaBusy = "false";
   }
 };
 $("dashboard").onclick = () => openPage("index.html");
-$("choose-scanning").onclick =
-  $("verify-balance").onclick =
-  $("access-mode").onclick =
-  $("settings").onclick =
-    () => {
-      if (!busy && !payments.running()) $("networks").showModal();
-    };
+function openSettings() {
+  if (busy || payments.running()) return;
+  $("networks").showModal();
+  $("networks").scrollTop = 0;
+}
+for (const button of document.querySelectorAll(".mode-link, #settings, #verify-balance")) {
+  button.onclick = openSettings;
+}
 $("dismiss").onclick = () => $("networks").close();
 for (const option of document.querySelectorAll("[data-network]")) {
   const next = option.dataset.network;

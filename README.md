@@ -34,18 +34,20 @@ Select the **wallet name** in the header, or **Switch or add wallet** on the unl
 
 The extension remembers the last wallet selected on each network. Open tabs keep their own selection. Each wallet remembers its own scan server and starting block. Before sending, check the wallet name under **From** on the review screen.
 
-**Updating to wallet v0.13.0** requires running `npm ci --ignore-scripts` before rebuilding. Rebuild in the same directory and reload the existing extension in the same Chromium profile. Keep the extension installed and preserve its local data. Wallets from v0.9.0 keep their names. The original v0.8.0 wallet appears as **Wallet 1** on its network with its existing backup and payment records. Saved approvals from v0.10.0 enable automatic balance checks. A previous local scan or saved RPC URL never counts as approval to send a key.
+**Updating to wallet v0.13.1** follows the build steps above. Rebuild in the same directory and reload the existing extension in the same Chromium profile. Keep the extension installed and preserve its local data. Wallets from v0.9.0 keep their names. The original v0.8.0 wallet appears as **Wallet 1** on its network with its existing backup and payment records. Saved scanner approvals apply only in Thin mode. A previous local scan or saved RPC URL never counts as approval to send a key.
 
 ## Choose how to scan
 
-Open **Settings** from the network button in the top bar, or use the scanning link on the create, restore, unlock or scan screen. The choice applies to every wallet on that network in this browser profile. Each network starts in **Thin** mode. Choose a local mode before your first scan if you want to keep your decryption key on this device.
+**Compact is the default on mainnet and testnet.** If you previously selected a mode, that choice stays in place. Profiles with no saved choice start in Compact, even if they have an existing Thin approval.
 
-![Wallet settings with Thin selected on mainnet](docs/scanning-settings.png)
+Open the network button in the top bar and choose **Settings → Balance scanning**, or select the mode link on the wallet screen. Select a mode to save it immediately for all wallets on this network in this browser profile. Switch networks to set the other network independently. Changing the mode clears the displayed balance. Select **Scan balance** to refresh it.
+
+![Wallet settings with Compact selected on mainnet](docs/scanning-settings.png)
 
 | Mode | Where notes are found | What the wallet verifies | Sending |
 | --- | --- | --- | --- |
-| **Thin** (default) | The approved server receives the address decryption key | Checks returned notes locally. The server can hide activity or show an incorrect balance. | Yes |
-| **Compact** (experimental) | On this device, from public encrypted notes and spend identifiers | Checks ownership and builds spending witnesses locally. Trusts the RPC for accurate and complete history. | Yes |
+| **Compact** (default) | On this device, from public encrypted notes and spend identifiers | Checks ownership and builds spending witnesses locally. Trusts the RPC for accurate and complete history. | Yes |
+| **Thin** | The approved server receives the address decryption key | Checks returned notes locally. The server can hide activity or show an incorrect balance. | Yes |
 | **Standard** (experimental) | On this device | Checks downloaded block data and relies on validating nodes for other private transaction proofs. | View only |
 | **Enhanced** (experimental) | On this device | Also checks every private transaction proof in the processed history. | Yes |
 
@@ -67,11 +69,12 @@ For test funds, send the operator your full **testnet receiving address** and re
 
 ## Receive and check funds
 
-1. Choose a name and a long, unique passphrase for this wallet. By default a new wallet asks the public RPC for the current block before revealing the address. Uncheck this option for offline creation. Restoring a backup always defaults to full history.
+1. Choose a name and a long, unique passphrase for this wallet. Compact creates wallets offline. Thin optionally asks the public RPC for the current height to skip earlier history. Restoring a backup starts from genesis.
 2. Download the encrypted backup and select it again to verify the file. Backup filenames include a local wallet number and a filename-safe label when available, such as `hegemon-wallet-2-Savings.db`. The label is outside the encrypted file. Keep the file outside the project, with an offline copy. Store the passphrase separately. You need both to recover funds.
 3. Share only the complete 2,672-character `shca1` address. Use **Copy address** or **Save .txt**. Confirm the full address independently before receiving funds.
-4. In Thin mode, select **Balance & send**. Review the scan server, first block and disclosure before scanning. The mainnet default is the [dedicated Hegemon RPC](https://static.176.218.29.2.clients.your-server.de/) with the scanner at `/wallet-sync/v1/thin`. Use block 0 for full history. Setting the height too late can hide funds.
-5. The first time you use this server with this wallet, check the box and select **Scan balance**. The browser remembers your approval for this exact scanner on this network, including the balance refresh before a payment. On later visits, unlocking the wallet or switching back to it starts one automatic check with its approved server. Scanning takes no additional passphrase.
+4. Select **Balance & send** (or **View balance** in Standard). Check the RPC and select **Scan balance**. Compact downloads the public history, finds your notes on this device and remembers the RPC after a successful scan. Later unlocks and wallet switches refresh that balance automatically.
+5. If you choose Thin, review the scan server, first block and disclosure before scanning. The mainnet scanner is on the [dedicated Hegemon RPC](https://static.176.218.29.2.clients.your-server.de/) at `/wallet-sync/v1/thin`. Use block 0 for full history. Setting the height too late can hide funds.
+6. In Thin, the first time you use this server with this wallet, check the box and select **Scan balance**. The browser remembers your approval for this exact scanner on this network, including the balance refresh before a payment. On later visits, unlocking the wallet or switching back to it starts one automatic check with its approved server. Scanning takes no additional passphrase.
 
 The top bar shows **Estimated available** for the selected wallet. Immature rewards and reserved inputs are excluded. Select the amount or **Balance & send** to see the details and block height. These reuse the latest result. To check for a new deposit, choose **Rescan** and then **Scan balance**. The wallet does not poll in the background.
 

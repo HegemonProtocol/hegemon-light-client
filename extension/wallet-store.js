@@ -1,4 +1,5 @@
 export const FILE_SIZE = 948;
+export const DEFAULT_SCAN_MODE = "compact";
 
 export function sameFile(a, b) {
   return (
@@ -247,7 +248,7 @@ export function compactCopy(backup, network, id, url, cache) {
 
 async function modeFor(store) {
   const mode = await read(store.get("scanMode"));
-  if (mode === undefined) return "thin";
+  if (mode === undefined) return DEFAULT_SCAN_MODE;
   if (!["thin", "compact", "standard", "enhanced"].includes(mode))
     throw Error("Choose a valid scanning mode.");
   return mode;

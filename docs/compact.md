@@ -2,7 +2,7 @@
 
 **Compact keeps your decryption and spending keys on this device and supports payments.** The RPC still decides which history the wallet sees. An incomplete or dishonest response can hide payments, show an incorrect balance or cause a spend to fail. There is no independent chain or proof verification of the downloaded history in Compact. Generating and checking your own payment proof still happens locally.
 
-To try it, open **Settings → Balance scanning → Compact** and choose **Balance & send → Scan balance**. The choice applies to all wallets on that network. Thin remains the default. If a Thin server already received a key, switching cannot revoke it. Use a fresh wallet in a local scanning mode if that matters to you.
+Compact is the default in v0.13.1 for each network without a saved preference. Choose **Balance & send → Scan balance** to get started. To switch, open **Settings → Balance scanning**. The choice applies to all wallets on that network. If a Thin server already received a key, switching cannot revoke it. Use a fresh wallet in a local scanning mode if that matters to you.
 
 ## Mainnet benchmark
 

@@ -237,6 +237,7 @@ try {
     await page.locator("#account").waitFor();
   }
   assert.equal(await chalkboard.count(), 0);
+  await chooseMode(page, "thin", "#access-mode");
   if (!capture) {
     // Exercise the real scanner, prover and journal with a non-default ID.
     await page.fill("#wallet-name", "Everyday");

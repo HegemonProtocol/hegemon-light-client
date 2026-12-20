@@ -1,4 +1,5 @@
 import { backgroundRequest, backgroundReads } from "./background-rpc.js";
+import { DEFAULT_SCAN_MODE } from "./wallet-store.js";
 import { thinDestination } from "./thin.js";
 import { networkFor, spendEnvelope } from "./rpc.js";
 // Send only explicitly allowed fields to the background transport.
@@ -65,7 +66,7 @@ export async function transact({
   consent,
   fromHeight = 0,
   birthday,
-  mode = "thin",
+  mode = DEFAULT_SCAN_MODE,
   fresh = false,
   journal,
   ...unknown

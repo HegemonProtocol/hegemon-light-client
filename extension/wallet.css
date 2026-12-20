@@ -1417,6 +1417,7 @@ footer svg,
 }
 
 #networks {
+  scroll-padding-top: 76px;
   width: min(500px, calc(100% - 28px));
   max-height: calc(100dvh - 32px);
 }
@@ -1480,6 +1481,13 @@ footer svg,
   cursor: pointer;
   font-weight: 650;
 }
+#scan-modes label:hover {
+  border-color: #6583a7;
+}
+#scan-modes label:has(:focus-visible) {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
 #scan-modes label:has(:checked) {
   border-color: var(--teal);
   background: #0c3044;
@@ -1504,6 +1512,18 @@ footer svg,
   color: var(--muted);
   margin-left: 6px;
   font-style: normal;
+}
+@media (max-width: 490px) {
+  #networks {
+    padding: 16px;
+  }
+  #networks .settings-heading {
+    top: -16px;
+  }
+  #scan-modes label {
+    padding: 10px;
+    gap: 9px;
+  }
 }
 #advanced summary,
 #previous summary {

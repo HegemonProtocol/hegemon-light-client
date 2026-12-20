@@ -38,10 +38,10 @@ export function initPayments({
     mode = value;
     const thin = mode === "thin";
     const label = mode[0].toUpperCase() + mode.slice(1);
-    text("access-mode", label + " scanning · Settings");
+    for (const button of document.querySelectorAll(".mode-link"))
+      button.textContent = label + " mode · Change";
     text("account-label", mode === "standard" ? "View balance" : "Balance & send");
     $("settings").title = "Settings · " + label + " scanning";
-    text("choose-scanning", label + " scanning · Change");
     text("rpc-label", thin ? "Scan server" : "Wallet RPC");
     $("wallet-url").placeholder = thin ? "Pinned scanner URL" : "HTTPS or loopback RPC URL";
     $("thin-fields").hidden = $("thin-review").hidden = $("thin-storage").hidden = !thin;
@@ -113,9 +113,10 @@ export function initPayments({
       rpc
     );
   }
-  // Called once per verified wallet activation, never on navigation within it.
-  function open() {
+  // Only wallet activation can automatically refresh a saved scan.
+  function open({ autoScan = true } = {}) {
     display("idle");
+    if (!autoScan) return;
     try {
       const url = preferredServer();
       if (mode === "thin" ? approved(thinDestination(url)) : localStorage.getItem(autoKey()) === url)
@@ -150,6 +151,7 @@ export function initPayments({
       "back",
       next === "review" ? "Edit payment" : next === "compose" ? "Back to balance" : "Back to receive",
     );
+    $("choose-scanning").hidden = next !== "scan-form" && !(next === "inventory" && mode !== "standard");
     $("setup").hidden = next !== "scan-form";
     $("title").focus({ preventScroll: true });
   }
@@ -181,7 +183,7 @@ export function initPayments({
       text(
         "lead",
         (standard
-          ? "Local scan · View only. Choose Enhanced to send."
+          ? "Local scan · View only. Switch modes to send."
           : "Local scan · Private transaction proofs verified.") +
           (network === "testnet" ? " Testnet follows the selected node." : ""),
       );

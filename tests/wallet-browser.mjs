@@ -83,6 +83,10 @@ let backup, original;
 await exercise(async (page, context, service) => {
   await responsive(page);
   await page.screenshot({ path: output + "/wallet-create.png", fullPage: true });
+  assert(await page.isChecked("#compact"));
+  assert(await page.isHidden("#birthday-choice"));
+  assert.match(await page.textContent("#access-mode"), /Compact/);
+  await chooseMode(page, "thin", "#access-mode");
   const other = await context.newPage();
   await other.goto(page.url());
   await other.locator("#confirmation").waitFor();
@@ -223,8 +227,14 @@ await exercise(async (page) => {
   await submit(page, pass);
   assert.equal(await ready(page), original);
   await page.click("#account");
+  assert(await page.isChecked("#compact"));
+  assert(await page.isHidden("#thin-fields"));
+  assert.match(await page.textContent("#choose-scanning"), /Compact/);
+  await chooseMode(page, "thin", "#choose-scanning");
   assert.equal(await page.inputValue("#thin-from"), "0");
   await page.reload();
+  await page.locator("#submit").waitFor();
+  assert(await page.isChecked("#thin"));
   await submit(page, pass);
   assert.equal(await ready(page), original);
 });
@@ -242,6 +252,7 @@ console.log(
 );
 
 await exercise(async (page) => {
+  await chooseMode(page, "thin", "#access-mode");
   await page.uncheck("#birthday");
   await submit(page, pass, pass);
   await page.locator("#download").waitFor();
@@ -253,7 +264,29 @@ await exercise(async (page) => {
 console.log("Offline creation skips the height lookup.");
 
 await exercise(async (page, context) => {
-  assert(await page.isChecked("#thin"));
+  assert(await page.isChecked("#compact"));
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.click("#settings");
+  const options = page.locator('#scan-modes input[type="radio"]');
+  assert.deepEqual(await options.evaluateAll((nodes) => nodes.map((n) => n.value)), [
+    "compact",
+    "thin",
+    "standard",
+    "enhanced",
+  ]);
+  assert.equal(await page.textContent("#scan-modes label:has(:checked) em"), "Default");
+  assert(await page.locator("#networks").evaluate((d) => d.scrollWidth <= d.clientWidth));
+  await page.focus("#compact");
+  for (const mode of ["thin", "standard", "enhanced", "compact"]) {
+    await page.keyboard.press("ArrowDown");
+    await page.locator("#" + mode + ":checked:focus").waitFor();
+  }
+  await page.waitForSelector('#scan-modes[aria-busy="false"]');
+  assert.equal(
+    await page.evaluate(async () => (await import("./wallet-store.js")).scanMode("mainnet")),
+    "compact",
+  );
+  await page.click("#dismiss");
   await page.fill("#wallet-name", "Private");
   await chooseMode(page, "standard", "#access-mode");
   assert(await page.isHidden("#birthday-choice"));
@@ -295,6 +328,24 @@ await exercise(async (page) => {
     });
     localStorage.setItem("thinRPC", "https://scanner.invalid:9443/");
   }, url);
+  // The previous implicit Thin default could leave a grant without a saved
+  // mode. Compact must ignore it, including on sign-in and in the worker.
+  await page.reload();
+  await submit(page, pass);
+  await ready(page);
+  assert(await page.isChecked("#compact"));
+  assert.equal(await page.getAttribute("#wallet-balance", "data-state"), "idle");
+  assert(
+    await page.evaluate(async (url) => {
+      const { requireScanner } = await import("./wallet-store.js");
+      const { thinDestination } = await import("./thin.js");
+      return requireScanner("mainnet", 1, thinDestination(url), "thinScan").then(
+        () => false,
+        () => true,
+      );
+    }, url),
+  );
+  await chooseMode(page, "thin", "#receive-mode");
   await page.reload();
   await page.evaluate(() => {
     window.requests = 0;
@@ -336,7 +387,7 @@ await exercise(async (page) => {
       );
     }, url);
   assert(await allowed());
-  for (const mode of ["standard", "enhanced"]) {
+  for (const mode of ["compact", "standard", "enhanced"]) {
     await chooseMode(page, mode, "#choose-scanning");
     assert(!(await allowed()));
     assert(await page.isHidden("#thin-fields"));
@@ -381,6 +432,7 @@ await exercise(async (page) => {
     }),
   );
   await page.click("#contacts-close");
+  await chooseMode(page, "thin", "#receive-mode");
   await page.evaluate(() => localStorage.setItem("thinRPC", "http://127.0.0.1:9922/"));
   await choose("testnet");
   await page.locator("#confirmation").waitFor();
@@ -394,6 +446,8 @@ await exercise(async (page) => {
   await submit(page, pass);
   const test = await ready(page);
   assert.notEqual(main, test);
+  assert(await page.isChecked("#compact"));
+  await chooseMode(page, "thin", "#receive-mode");
   await page.click("#open-contacts");
   assert.equal(await page.locator("#contact-list .contact-row").count(), 0);
   await page.click("#contacts-close");
@@ -515,6 +569,10 @@ await exercise(async (page, context) => {
   assert.equal(await ready(page), first);
   assert.deepEqual(await download(page, "#export"), native);
   await page.click("#account");
+  assert(await page.isChecked("#compact"));
+  assert(await page.isHidden("#thin-consent"));
+  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
+  await chooseMode(page, "thin", "#choose-scanning");
   assert.equal(await page.inputValue("#thin-from"), "29");
   assert.equal(await page.inputValue("#wallet-url"), "http://127.0.0.1:9911/");
   await page.check("#thin-consent");

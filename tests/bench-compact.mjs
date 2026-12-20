@@ -78,7 +78,9 @@ for (const mode of modes) {
     await page.fill("#password", "disposable test passphrase");
     await page.click("#submit");
     await page.click("#account");
-    if (mode !== "thin") await chooseMode(page, mode);
+    assert(await page.isChecked("#compact"));
+    if (mode !== "compact") await chooseMode(page, mode);
+    assert(await page.isChecked("#" + mode));
     for (const run of ["cold", "repeat"]) {
       await page.fill("#wallet-url", rpc.url);
       if (mode === "thin" && (await page.isVisible("#thin-consent"))) await page.check("#thin-consent");

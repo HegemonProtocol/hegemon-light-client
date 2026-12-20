@@ -70,7 +70,7 @@ try {
   await page.waitForFunction(
     () =>
       document.querySelector("#network-name").textContent === "Testnet" &&
-      document.querySelector("#thin").checked,
+      document.querySelector("#compact").checked,
   );
   await page.click("#switch");
   await page.fill("#wallet-name", "Local test");
@@ -131,7 +131,7 @@ try {
     );
   }, TESTNET_RPC);
   assert.match(error, /No key was sent/);
-  await chooseMode(page, "compact");
+  await chooseMode(page, "compact", "#choose-scanning");
   await page.fill("#wallet-url", rpc.url);
   compact[4] ^= 1;
   await scan();

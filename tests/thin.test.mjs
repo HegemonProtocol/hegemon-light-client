@@ -69,14 +69,14 @@ test("Thin requires the selected root URL and explicit consent before opening a 
     { consent, payment: { url: "https://other.invalid/" } },
   ]) {
     const password = Uint8Array.of(1, 2, 3);
-    await assert.rejects(transact({ password, url, ...opts }), /Confirm/);
+    await assert.rejects(transact({ mode: "thin", password, url, ...opts }), /Confirm/);
     assert.deepEqual(password, new Uint8Array(3));
   }
 });
 
 test("An unlocked scan worker cannot serve as payment authorization", async () => {
   const scanner = { postMessage: () => assert.fail("wrong worker") };
-  const base = { url, consent, scanner, authorize: () => true, signal: controller.signal };
+  const base = { mode: "thin", url, consent, scanner, authorize: () => true, signal: controller.signal };
   const password = Uint8Array.of(1, 2, 3);
   await assert.rejects(transact({ ...base, payment: { url } }), /Confirm/);
   await assert.rejects(transact({ ...base, payment: { url }, password }), /Confirm/);

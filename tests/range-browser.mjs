@@ -66,7 +66,7 @@ async function measure(mode, verification = "enhanced") {
     await page.fill("#password", pass);
     await page.click("#submit");
     await page.click("#account");
-    assert(await page.isChecked("#thin"));
+    assert(await page.isChecked("#compact"));
     await chooseMode(page, verification);
     async function scan() {
       await page.fill("#wallet-url", rpc.url);

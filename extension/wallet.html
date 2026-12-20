@@ -108,50 +108,49 @@
       </div>
       <fieldset id="scan-modes">
         <legend>Balance scanning · <span id="mode-network"></span></legend>
-        <label
-          ><input type="radio" name="mode" id="thin" value="thin" />
+        <label>
+          <input type="radio" name="mode" id="compact" value="compact" />
           <span
-            >Thin <em>Default</em
-            ><small
-              >Fast scans and sending. With your approval, the server gets your decryption key. It can
-              see your transactions but cannot spend your HGN.</small
-            ></span
-          >
+            >Compact <em>Default</em>
+            <small
+              >Scan and send locally. Your keys stay here. You trust the server for accurate
+              history.</small
+            >
+          </span>
         </label>
-        <label
-          ><input type="radio" name="mode" id="compact" value="compact" />
+        <label>
+          <input type="radio" name="mode" id="thin" value="thin" />
           <span
-            >Compact <em>Experimental</em
-            ><small
-              >Scan and send with your keys on this device. You trust the RPC to supply complete and
-              accurate notes and spends. It can misreport your balance.</small
-            ></span
-          >
+            >Thin <em>Server scanning</em>
+            <small
+              >Scan and send with less data. With your approval, the server gets your decryption key. It
+              can see your transactions but cannot spend your HGN.</small
+            >
+          </span>
         </label>
-        <label
-          ><input type="radio" name="mode" id="standard" value="standard" />
+        <label>
+          <input type="radio" name="mode" id="standard" value="standard" />
           <span
-            >Standard <em>Experimental</em
-            ><small id="standard-info"
-              >Check headers and block contents locally. Skips other users’ private proofs. View
-              only.</small
-            ></span
-          >
+            >Standard <em>View only</em>
+            <small id="standard-info"
+              >Check headers and block data locally. Skip other users’ private proofs.</small
+            >
+          </span>
         </label>
-        <label
-          ><input type="radio" name="mode" id="enhanced" value="enhanced" />
+        <label>
+          <input type="radio" name="mode" id="enhanced" value="enhanced" />
           <span
-            >Enhanced <em>Experimental</em
-            ><small id="enhanced-info"
-              >Scan and send on this device. Checks every private proof, which takes more time and
-              memory.</small
-            ></span
-          >
+            >Enhanced <em>Full proof checks</em>
+            <small id="enhanced-info"
+              >Scan and send locally. Check every private transaction proof. This takes the
+              longest.</small
+            >
+          </span>
         </label>
       </fieldset>
       <p>
-        This setting applies to all wallets on this network. Local scans keep your key on this device.
-        Switching cannot revoke a shared key. Returning to Thin reuses saved approvals.
+        Changes save immediately for all wallets on this network. Thin reuses saved approvals. Switching
+        modes cannot revoke a key you already shared.
       </p>
       <p id="mode-error" role="alert" hidden></p>
       <h3>Network</h3>
@@ -250,7 +249,13 @@
           <h1 id="title" tabindex="-1">Opening wallet…</h1>
           <p id="lead"></p>
           <form id="access" autocomplete="off" hidden>
-            <button type="button" class="mode-link" id="access-mode"></button>
+            <button
+              type="button"
+              class="mode-link"
+              aria-haspopup="dialog"
+              aria-controls="networks"
+              id="access-mode"
+            ></button>
             <div id="naming">
               <label for="wallet-name">Wallet name <span class="hint">Visible when locked</span></label>
               <input
@@ -306,6 +311,13 @@
             </p>
           </section>
           <section id="receive" hidden>
+            <button
+              type="button"
+              class="mode-link"
+              aria-haspopup="dialog"
+              aria-controls="networks"
+              id="receive-mode"
+            ></button>
             <button id="account">
               <span id="account-label">Balance &amp; send</span> <span aria-hidden="true">→</span>
             </button>
@@ -332,8 +344,14 @@
             </button>
           </section>
           <section id="payments" hidden>
+            <button
+              class="mode-link"
+              aria-haspopup="dialog"
+              aria-controls="networks"
+              id="choose-scanning"
+              type="button"
+            ></button>
             <form id="scan-form" autocomplete="off">
-              <button class="mode-link" id="choose-scanning" type="button"></button>
               <label for="wallet-url"
                 ><span id="rpc-label">Scan server</span>
                 <button type="button" id="wallet-public">Use default</button></label
