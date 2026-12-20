@@ -64,7 +64,7 @@ const payments = initPayments({
   session: () => sessions.get(record.id),
   feedback,
   resetTimer,
-  receive: () => show("receive"),
+  receive: () => render("receive"),
 });
 const adding = () => screen === "create" || screen === "restore";
 const changes = new BroadcastChannel("wallet-names-" + network);
@@ -120,6 +120,12 @@ function feedback(message = "", error = false) {
 
 function show(next, name = "") {
   payments.close();
+  render(next, name);
+  if (next === "receive") payments.open();
+}
+
+// Returning from balance details keeps this wallet's in-memory estimate.
+function render(next, name = "") {
   screen = next;
   const [title, lead, submit] = screens[screen];
   $("access").reset();
@@ -245,6 +251,7 @@ for (const option of document.querySelectorAll("[data-network]")) {
     $("networks").close();
     if (network === next) return;
     localStorage.setItem("walletNetwork", next);
+    payments.close();
     clearSessions();
     location.reload();
   };

@@ -45,7 +45,7 @@ async function exercise(run) {
 }
 
 async function responsive(page) {
-  for (const width of [320, 390, 651, 891, 1280]) {
+  for (const width of [320, 390, 651, 761, 861, 891, 941, 1051, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     assert.equal(
       await page.evaluate(() => document.body.scrollWidth <= innerWidth),
@@ -110,6 +110,7 @@ await exercise(async (page, context, service) => {
   );
   await submit(page, pass, pass);
   await page.locator("#download").waitFor();
+  assert(await page.isHidden("#wallet-balance"));
   assert.equal(
     await page.evaluate(async () => {
       const { loadWallet } = await import("./wallet-store.js");
@@ -194,6 +195,8 @@ await exercise(async (page, context, service) => {
   await ready(page);
   await page.clock.fastForward(301000);
   assert.equal(await page.inputValue("#address"), "");
+  assert(await page.isHidden("#wallet-balance"));
+  assert.equal(await page.textContent("#balance-amount"), "");
   await page.locator("#password").waitFor();
   if (process.env.HGN_TEST_WALLET_DIR) {
     const dir = process.env.HGN_TEST_WALLET_DIR;
@@ -248,6 +251,50 @@ await exercise(async (page) => {
 });
 console.log("Offline creation skips the height lookup.");
 
+// A saved scanner approval cannot request a new Chromium host permission
+// during sign-in, or silently fall back to another RPC.
+await exercise(async (page) => {
+  await page.click("#switch");
+  await select(page, "#file", native);
+  await submit(page, pass);
+  await ready(page);
+  const url = "https://scanner.invalid:8443/";
+  await page.evaluate(async (url) => {
+    const { scannerApprovals, loadWallet } = await import("./wallet-store.js");
+    const { thinDestination } = await import("./thin.js");
+    await scannerApprovals("mainnet", await loadWallet(), {
+      destination: thinDestination(url),
+      allow: true,
+    });
+    localStorage.setItem("thinRPC", "https://scanner.invalid:9443/");
+  }, url);
+  await page.reload();
+  await page.evaluate(() => {
+    window.requests = 0;
+    chrome.permissions.request = async () => {
+      window.requests++;
+      return false;
+    };
+  });
+  await submit(page, pass);
+  await ready(page);
+  assert.equal(await page.getAttribute("#wallet-balance", "data-state"), "idle");
+  await page.click("#lock");
+  await page.evaluate((url) => localStorage.setItem("thinRPC", url), url);
+  await submit(page, pass);
+  await ready(page);
+  await page.locator('#wallet-balance[data-state="error"]').waitFor();
+  assert.equal(await page.evaluate(() => window.requests), 0);
+  await page.click("#wallet-balance");
+  assert.equal(await page.inputValue("#wallet-url"), url);
+  assert.match(await page.innerText("#feedback"), /Chromium access/);
+  assert(await page.isVisible("#forget-scanner"));
+  await page.click("#scan");
+  await page.getByText(/Allow access to the selected wallet RPC/).waitFor();
+  assert.equal(await page.evaluate(() => window.requests), 1);
+});
+console.log("Automatic scans respect the exact server and existing Chromium permissions.");
+
 await exercise(async (page) => {
   const choose = async (id) => {
     await page.click("#settings");
@@ -265,6 +312,7 @@ await exercise(async (page) => {
   await page.evaluate(() => localStorage.setItem("thinRPC", "http://127.0.0.1:9922/"));
   await choose("testnet");
   await page.locator("#confirmation").waitFor();
+  assert(await page.isHidden("#wallet-balance"));
   assert(await page.isVisible("#test-warning"));
   await page.click("#switch");
   await select(page, "#file", native);
@@ -284,6 +332,7 @@ await exercise(async (page) => {
   await page.click("#dismiss");
   await choose("mainnet");
   assert(await page.isHidden("#test-warning"));
+  assert(await page.isHidden("#wallet-balance"));
   assert(await page.isHidden("#address"));
   await submit(page, pass);
   assert.equal(await ready(page), main);

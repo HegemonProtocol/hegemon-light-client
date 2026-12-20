@@ -110,6 +110,45 @@ footer,
 }
 .tools {
   gap: 14px;
+  min-width: 0;
+}
+#wallet-balance {
+  margin: 0 18px 0 auto;
+  padding: 3px 14px;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  background: transparent;
+  border-color: transparent;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+#wallet-balance:enabled:hover {
+  background: #11213a;
+  border-color: #314963;
+}
+#wallet-balance:disabled {
+  opacity: 1;
+}
+#balance-caption {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+#balance-amount {
+  color: var(--teal);
+  font-size: 15px;
+}
+#wallet-balance[data-state="ready"] #balance-amount {
+  color: #f3f9ff;
+  font: 600 16px/1.4 var(--mono);
+}
+#wallet-balance[data-state="loading"] #balance-amount {
+  color: #c0d4ed;
+}
+#wallet-balance[data-state="error"] #balance-amount {
+  color: #ffce82;
 }
 .network {
   font: 500 13px var(--mono);
@@ -1200,12 +1239,22 @@ footer svg,
 #rename-form p {
   font-size: 14px;
 }
-@media (max-width: 900px) {
+@media (max-width: 1050px) {
   .brand span {
     display: none;
   }
+  #wallet-balance {
+    padding-inline: 8px;
+    margin-right: 8px;
+  }
   .tools {
     gap: 9px;
+  }
+}
+@media (min-width: 761px) and (max-width: 860px) {
+  .nav:has(#wallet-balance:not([hidden])) .brand {
+    font-size: 0;
+    gap: 0;
   }
 }
 @media (max-width: 760px) {
@@ -1220,8 +1269,38 @@ footer svg,
   .nav {
     gap: 8px;
   }
-  .tools {
-    min-width: 0;
+  .nav:has(#wallet-balance:not([hidden])) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 60px 42px;
+    height: auto;
+    row-gap: 0;
+  }
+  .nav:has(#wallet-balance:not([hidden])) .tools {
+    justify-content: flex-end;
+  }
+  #wallet-balance {
+    grid-area: 2 / 1 / 3 / -1;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    margin: 0;
+    min-height: 42px;
+    border-radius: 0;
+    border-top-color: var(--line);
+  }
+  #wallet-balance[data-state="ready"] #balance-amount {
+    font-size: clamp(12px, 3.6vw, 15px);
+  }
+  #balance-caption {
+    white-space: normal;
+    text-align: left;
+    line-height: 1.2;
+  }
+  html:has(#wallet-balance:not([hidden])) {
+    scroll-padding-top: 112px;
   }
 }
 @media (max-width: 505px) {

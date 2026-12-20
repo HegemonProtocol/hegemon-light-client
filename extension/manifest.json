@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hegemon Wallet",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "minimum_chrome_version": "120",
   "description": "Create a self-custodial HGN wallet, scan with a trusted server and prove payments locally in Chromium.",
   "cross_origin_embedder_policy": { "value": "require-corp" },

@@ -47,6 +47,12 @@ The service listens on IPv4 loopback. Check readiness from a second terminal wit
 
 The profile saves the approval just before the first key disclosure, after the wallet and server checks. It survives a failed scanner response, a lock and a restart. Select the server on the scan screen and use **Forget approval** to require a new confirmation. Previously shared keys cannot be recalled. See [wallet sessions and storage](verification.md).
 
+### Automatic balance checks
+
+Opening a verified wallet, including switching back to an unlocked one, checks its saved server preference and per-network approval. The wallet reads the approval record before starting, uses only existing Chromium host permissions, and checks the record again before sharing the key. Unapproved servers require manual setup. Automatic checks use the wallet’s original creation block hint or full history. A manual starting block affects that scan and its payment refresh.
+
+The receive screen stays available while the check runs. On success the header shows the estimated spendable amount in HGN or Test HGN. Selecting it shows the same snapshot, including its block height and reservations. Locking or switching cancels the check and clears the in-memory balance. Failed checks leave the amount unavailable and let the user retry manually.
+
 A standard node needs a scanner service to handle the discovery route. Installing the regular gateway or binary cache alone does not start a scanner. See [deployment details](../ops/public-rpc/README.md#hosted-scanner). The existing public scanner runs separately from the prover.
 
 ## First block to scan

@@ -32,6 +32,10 @@
         <div class="brand">
           <img src="mark.svg" alt="" width="38" height="38" />HEGEMON<span>Wallet</span>
         </div>
+        <button type="button" id="wallet-balance" hidden aria-live="polite" aria-atomic="true">
+          <span id="balance-caption">Estimated available</span>
+          <span id="balance-amount"></span>
+        </button>
         <div class="tools">
           <button
             type="button"
@@ -248,7 +252,7 @@
               <p>Use 0 for full history. Starting too late can hide funds.</p>
               <div class="thin-notice">
                 <div id="scan-approved" hidden>
-                  <strong>Approved for this wallet</strong>
+                  <strong>Automatic scans on</strong>
                   <button type="button" id="forget-scanner">Forget approval</button>
                 </div>
                 <strong id="scan-disclosure">Share your address decryption key</strong>
@@ -260,8 +264,9 @@
                     device.
                   </p>
                   <label class="check"
-                    ><input type="checkbox" id="thin-consent" required />Allow this server to receive my
-                    decryption key for this and future scans, including before payments.</label
+                    ><input type="checkbox" id="thin-consent" required />Share my decryption key with
+                    this server now, automatically when I open this wallet, and for rescans and
+                    payments.</label
                   >
                 </div>
               </div>

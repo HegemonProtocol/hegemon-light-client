@@ -40,7 +40,34 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     window.removeEventListener("beforeunload", confirmLeave);
     journey.finish();
   }
-  let controller, balance, payment, screen;
+  let operation, balance, payment, screen, loadError;
+  const bar = $("wallet-balance");
+  function display(state) {
+    bar.hidden = false;
+    bar.dataset.state = state;
+    text("balance-caption", state === "idle" ? "Wallet balance" : "Estimated available");
+    if (state === "ready") {
+      text("balance-amount", hgn(balance.available) + " " + currency);
+      bar.title = "View balance at block " + balance.height;
+    } else {
+      const labels = { idle: "Scan balance", loading: "Checking…", error: "Unavailable" };
+      text("balance-amount", labels[state]);
+      bar.title = state === "error" ? "Review scan settings" : "Balance & send";
+    }
+  }
+  function preferredServer() {
+    return localStorage.getItem(rpcKey()) || rpc;
+  }
+  // Called once per verified wallet activation, never on navigation within it.
+  function open() {
+    display("idle");
+    try {
+      const url = preferredServer();
+      if (approved(thinDestination(url))) void run(url);
+    } catch {
+      // A malformed or inaccessible preference never authorizes a fallback.
+    }
+  }
   const screens = {
     "scan-form": ["Scan balance", "Find ordinary HGN at your primary address."],
     inventory: ["Wallet balance", ""],
@@ -49,6 +76,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
   };
   function change(next) {
     screen = next;
+    bar.disabled = true;
     feedback();
     $("receive").hidden = true;
     $("payments").hidden = false;
@@ -70,7 +98,6 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     $("title").focus({ preventScroll: true });
   }
   function showBalance(data) {
-    balance = data;
     change("inventory");
     text("balance-label", "Estimated " + currency);
     text("lead", "Reported by " + new URL(data.url).host + ". The server can omit notes and spends.");
@@ -116,9 +143,19 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     for (const el of $("payments").querySelectorAll("input,textarea,button")) el.disabled = active;
   }
   function close() {
-    controller?.abort();
+    operation?.controller.abort();
     finishPayment();
-    controller = balance = payment = screen = undefined;
+    operation = balance = loadError = undefined;
+    bar.hidden = true;
+    bar.removeAttribute("title");
+    delete bar.dataset.state;
+    text("balance-amount", "");
+    $("wallet-picker").disabled = $("settings").disabled = false;
+    hide();
+  }
+  function hide() {
+    payment = screen = undefined;
+    bar.disabled = false;
     disable(false);
     $("payments").hidden = true;
     checkedServer = undefined;
@@ -183,13 +220,18 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       const destination = thinDestination($("wallet-url").value.trim());
       $("forget-scanner").disabled = $("scan").disabled = true;
       await refresh(record, { destination, allow: false });
-      if (wallet() === record && screen === "scan-form")
+      if (wallet() === record && screen === "scan-form") {
+        if (balance && thinDestination(balance.url) === destination) {
+          balance = undefined;
+          display("idle");
+        }
         feedback("Approval removed. The server may still have a copy of your decryption key.");
+      }
     } catch {
       if (wallet() === record && screen === "scan-form")
         feedback("Could not remove approval. Try again.", true);
     } finally {
-      if (!controller) $("forget-scanner").disabled = $("scan").disabled = false;
+      if (!operation) $("forget-scanner").disabled = $("scan").disabled = false;
     }
   };
   function editServer() {
@@ -202,7 +244,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
   };
   function scan() {
     $("thin-from").value = String(balance?.fromHeight ?? wallet().birthday?.height ?? 0);
-    $("wallet-url").value = balance?.url || localStorage.getItem(rpcKey()) || rpc;
+    $("wallet-url").value = balance?.url || operation?.autoURL || preferredServer();
     disclosure();
     change("scan-form");
   }
@@ -210,14 +252,27 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     $("wallet-url").value = rpc;
     editServer();
   };
-  $("account").onclick = $("again").onclick = scan;
+  $("again").onclick = scan;
+  $("account").onclick = bar.onclick = () => {
+    if (balance) return showBalance(balance);
+    scan();
+    if (operation?.autoURL) {
+      // Follow the existing scan instead of sending a second request.
+      disable(true);
+      $("back").disabled = false;
+      feedback("Checking your balance…");
+    } else if (loadError) feedback(loadError, true);
+  };
   $("back").onclick = () => {
     if (screen === "review") {
       $("pay-password").value = "";
       payment = undefined;
       change("compose");
     } else if (screen === "compose") showBalance(balance);
-    else receive();
+    else {
+      hide();
+      receive();
+    }
   };
   $("send").onclick = () => {
     if (!balance || $("send").disabled) return;
@@ -251,11 +306,11 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       feedback(error.message, true);
     }
   };
-  async function run(event) {
-    event.preventDefault();
-    if (controller) return;
-    feedback();
-    const sending = screen === "review";
+  async function run(autoURL) {
+    if (operation) return;
+    const automatic = autoURL !== undefined;
+    if (!automatic) feedback();
+    const sending = !automatic && screen === "review";
     const record = wallet();
     const active = session();
     if (!active) return feedback("Unlock your wallet to continue.", true);
@@ -266,20 +321,43 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       password = new TextEncoder().encode(input.value);
       input.value = "";
     }
-    const current = (controller = new AbortController());
-    const { signal } = current;
-    $("wallet-picker").disabled = $("settings").disabled = true;
+    const current = (operation = { controller: new AbortController(), autoURL });
+    const { signal } = current.controller;
+    if (!automatic) $("wallet-picker").disabled = $("settings").disabled = true;
+    loadError = undefined;
+    if (!sending) display("loading");
     try {
       if (password?.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
-      const { url, permission } = endpoint(sending ? payment.url : $("wallet-url").value.trim());
+      const { url, permission } = endpoint(
+        autoURL ?? (sending ? payment.url : $("wallet-url").value.trim()),
+      );
       const consent = thinDestination(url);
-      const grant = !sending && $("thin-consent").checked && checkedServer === consent;
-      const displayed = $(sending ? "thin-pay-server" : "thin-server").textContent;
-      if (consent !== displayed || (!grant && !approved(consent)))
-        throw Error("Confirm the exact scan server before sharing a decryption key.");
-      disable(true);
-      if (!(await chrome.permissions.request({ origins: [permission] })))
-        throw Error("Allow access to the selected wallet RPC to continue.");
+      const grant = !automatic && !sending && $("thin-consent").checked && checkedServer === consent;
+      const fromHeight = automatic
+        ? (record.birthday?.height ?? 0)
+        : sending
+          ? balance.fromHeight
+          : Number($("thin-from").value);
+      const permissions = { origins: [permission] };
+      if (automatic) {
+        // No permission prompts, new grants or alternate servers on sign-in.
+        // Recheck even if another tab missed the broadcast while suspended.
+        await refresh(record);
+        signal.throwIfAborted();
+        if (!approved(consent)) {
+          if (screen === "scan-form") feedback();
+          return display("idle");
+        }
+        if (!(await chrome.permissions.contains(permissions)))
+          throw Error("Allow Chromium access to this server by selecting Scan balance.");
+      } else {
+        const displayed = $(sending ? "thin-pay-server" : "thin-server").textContent;
+        if (consent !== displayed || (!grant && !approved(consent)))
+          throw Error("Confirm the exact scan server before sharing a decryption key.");
+        disable(true);
+        if (!(await chrome.permissions.request(permissions)))
+          throw Error("Allow access to the selected wallet RPC to continue.");
+      }
       signal.throwIfAborted();
       const result = await navigator.locks.request("sync", { ifAvailable: true }, async (lock) => {
         signal.throwIfAborted();
@@ -299,10 +377,10 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
           birthday: record.birthday,
           address: active.address,
           scanner: sending ? undefined : active.worker,
-          fromHeight: sending ? balance.fromHeight : Number($("thin-from").value),
+          fromHeight,
           password,
           payment: sending ? payment : null,
-          progress: sending ? undefined : feedback,
+          progress: sending || automatic ? undefined : feedback,
           stage: journey.stage,
           signal,
         });
@@ -310,7 +388,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       signal.throwIfAborted();
       finishPayment();
       try {
-        localStorage.setItem(rpcKey(), url);
+        if (!automatic) localStorage.setItem(rpcKey(), url);
       } catch {
         // Remembering an endpoint is optional. A submission is still valid.
       }
@@ -318,7 +396,9 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       $("compose").reset();
       $("pay-to").value = "";
       disable(false);
-      showBalance(result);
+      balance = result;
+      display("ready");
+      if (!automatic || screen === "scan-form") showBalance(result);
     } catch (error) {
       if (signal.aborted) return;
       finishPayment();
@@ -326,17 +406,25 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
         payment = undefined;
         scan();
       }
-      feedback(error.message || "Unable to complete wallet operation. Scan before retrying.", true);
+      balance = undefined;
+      display("error");
+      loadError = error.message || "Unable to complete wallet operation. Scan before retrying.";
+      if (!automatic || screen === "scan-form") feedback(loadError, true);
     } finally {
-      $("wallet-picker").disabled = $("settings").disabled = false;
       password?.fill(0);
-      if (controller === current) {
-        controller = undefined;
+      if (operation === current) {
+        operation = undefined;
         if (screen !== "inventory") disable(false);
-        resetTimer();
+        if (!automatic) {
+          $("wallet-picker").disabled = $("settings").disabled = false;
+          resetTimer();
+        }
       }
     }
   }
-  $("scan-form").onsubmit = $("review").onsubmit = run;
-  return { close, running: () => Boolean(controller) };
+  $("scan-form").onsubmit = $("review").onsubmit = (event) => {
+    event.preventDefault();
+    return run();
+  };
+  return { open, close, running: () => Boolean(operation && !operation.autoURL) };
 }

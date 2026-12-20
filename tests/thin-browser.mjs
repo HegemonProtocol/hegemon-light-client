@@ -46,6 +46,7 @@ let context,
   expectedScan,
   payment,
   included,
+  holdStatus,
   scans = 0,
   responseBytes = 0,
   corrupt = false;
@@ -103,6 +104,11 @@ try {
     };
     if (req.url === THIN_PATH) {
       assert(!req.headers.cookie && !req.headers.referer);
+      if (req.method === "GET" && holdStatus) {
+        server.emit("held-status");
+        await holdStatus.promise;
+        if (res.destroyed) return;
+      }
       const end = res.end.bind(res);
       res.end = (data, ...args) => {
         if (req.method === "POST") stats.bytes = Buffer.byteLength(data);
@@ -165,6 +171,18 @@ try {
   const page = await context.newPage();
   await page.goto(new URL("wallet.html", service.url()).href);
   const chalkboard = page.locator("#scene .lab");
+  async function header(state, value) {
+    await page.locator('#wallet-balance[data-state="' + state + '"]').waitFor();
+    assert.equal(await page.innerText("#balance-amount"), value);
+  }
+  async function unlock() {
+    await page.locator("#password").waitFor();
+    assert(await page.isHidden("#wallet-balance"));
+    assert.equal(await page.textContent("#balance-amount"), "");
+    await page.fill("#password", pass);
+    await page.click("#submit");
+    await page.locator("#account").waitFor();
+  }
   assert.equal(await chalkboard.count(), 0);
   if (!capture) {
     // Exercise the real scanner, prover and journal with a non-default ID.
@@ -188,6 +206,7 @@ try {
   });
   await page.fill("#password", pass);
   await page.click("#submit");
+  await header("idle", "Scan balance");
   await page.click("#account");
   assert.equal(await page.locator("#scan-modes, #enhanced, #standard, #thin, #overview").count(), 0);
   assert.equal(await page.inputValue("#thin-from"), "0");
@@ -230,6 +249,7 @@ try {
     await page.click("#scan");
     await result();
     assert.match(await page.textContent("#balance-label"), /Estimated/);
+    await header("ready", (await page.innerText("#available")) + " HGN");
     assert.equal(await chalkboard.count(), 0);
     assert.equal(await page.locator("#save-journal, #verify-balance").count(), 0);
   }
@@ -261,14 +281,22 @@ try {
     assert(await page.isHidden("#thin-consent"));
     await page.click("#wallet-picker");
     await page.locator(".choose", { hasText: "Everyday" }).click();
+    await header("idle", "Scan balance");
     await page.click("#account");
     await page.fill("#wallet-url", url);
     assert(await page.isVisible("#thin-consent"));
     await page.click("#wallet-picker");
     await page.locator(".choose", { hasText: "Loopback" }).click();
+    await header("ready", "0.00000000 HGN");
+    assert(await page.isVisible("#address"));
+    await page.click("#wallet-balance");
+    assert.match(await page.innerText("#immature"), /4.00000000.*121/);
+    await page.click("#back");
+    await header("ready", "0.00000000 HGN");
     await page.click("#account");
+    await page.click("#again");
     assert.equal(await page.inputValue("#wallet-url"), url);
-    assert.equal(scans, 1);
+    assert.equal(scans, 2);
     await page.fill("#thin-from", "2");
     await scan();
     assert.equal(await page.innerText("#immature"), "0.00000000");
@@ -277,25 +305,82 @@ try {
     await page.fill("#thin-from", "1");
     await page.click("#forget-scanner");
     await page.locator("#thin-consent").waitFor();
+    await header("idle", "Scan balance");
     await page.click("#scan");
-    assert.equal(scans, 2);
+    assert.equal(scans, 3);
+    await page.click("#lock");
+    await unlock();
+    await header("idle", "Scan balance");
+    assert.equal(scans, 3);
+    await page.click("#account");
+    await page.fill("#thin-from", "1");
     await scan(true);
     assert.match(await page.innerText("#immature"), /4.00000000.*121/);
     await page.reload();
-    await page.fill("#password", pass);
-    await page.click("#submit");
+    await unlock();
+    await header("ready", "0.00000000 HGN");
+    assert.equal(scans, 5);
+    assert(await page.isVisible("#address"));
     await page.click("#account");
-    await scan();
+    await page.locator("#inventory").waitFor();
+    assert.equal(scans, 5);
     console.log("First approval, port and wallet isolation, switch, revocation and reload passed.");
     console.log("Full restore, exclusive skip and inclusive start passed.");
     for (const row of blocks.slice(119)) await append(row);
     await page.click("#again");
     corrupt = true;
     await assert.rejects(scan(), /witness/);
+    await header("error", "Unavailable");
     corrupt = false;
     await scan();
     assert.equal(await page.innerText("#available"), "4.00000000");
     assert(!(await page.isDisabled("#send")));
+    // Hold the public preflight so switching away can cancel the auto scan
+    // before a single private request is issued.
+    const beforeSwitch = scans;
+    const status = once(server, "held-status", { signal: AbortSignal.timeout(30000) });
+    holdStatus = Promise.withResolvers();
+    await page.click("#lock");
+    await unlock();
+    await header("loading", "Checking…");
+    await status;
+    await page.click("#wallet-picker");
+    await page.locator(".choose", { hasText: "Everyday" }).click();
+    await page.locator("#password").waitFor();
+    assert(await page.isHidden("#wallet-balance"));
+    assert.equal(await page.textContent("#balance-amount"), "");
+    holdStatus.resolve();
+    holdStatus = undefined;
+    await page.click("#wallet-picker");
+    await page.locator(".choose", { hasText: "Loopback" }).click();
+    await header("ready", "4.00000000 HGN");
+    assert.equal(scans, beforeSwitch + 1);
+    assert(await page.isVisible("#address"));
+    for (const width of [320, 390, 760, 761, 861, 1051, 1280]) {
+      await page.setViewportSize({ width, height: 850 });
+      assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
+      if ([390, 1280].includes(width))
+        await page.screenshot({ path: "test-results/balance-" + width + ".png", fullPage: true });
+    }
+    // An invalid automatic result stays unavailable. The user can recover
+    // through the normal form without authorizing the same server again.
+    corrupt = true;
+    await page.click("#lock");
+    await unlock();
+    await header("error", "Unavailable");
+    assert(await page.isVisible("#address"));
+    await page.click("#wallet-balance");
+    assert.match(await page.innerText("#feedback"), /witness/);
+    corrupt = false;
+    await scan();
+    const beforeDetails = scans;
+    await page.click("#lock");
+    await unlock();
+    await page.click("#account");
+    await result();
+    await header("ready", "4.00000000 HGN");
+    assert.equal(scans, beforeDetails + 1);
+    console.log("Automatic balance, cancellation, navigation, recovery and responsive header passed.");
     const review = async () => {
       await page.click("#send");
       await page.fill("#destination", recipient);
@@ -366,6 +451,7 @@ try {
       const began = performance.now();
       await page.click("#confirm-send");
       await page.locator('#steps li:nth-child(2)[aria-current="step"]').waitFor();
+      await header("ready", "4.00000000 HGN");
       assert(await page.isVisible("#journey"));
       assert(await page.isDisabled("#lock"));
       assert(await page.isDisabled("#wallet-picker"));
@@ -397,6 +483,7 @@ try {
         "ms",
       );
       assert.equal(await page.innerText("#reserved"), "4.00000000");
+      await header("ready", "0.00000000 HGN");
       await page.click("#wallet-picker");
       await page.locator(".choose", { hasText: "Everyday" }).click();
       await page.locator("#current-wallet", { hasText: "Everyday" }).waitFor();
@@ -415,11 +502,10 @@ try {
           );
         }),
       );
-      await page.fill("#password", pass);
-      await page.click("#submit");
+      await unlock();
+      await header("ready", "0.00000000 HGN");
       await page.click("#account");
-      assert.equal(await page.inputValue("#wallet-url"), url);
-      await scan();
+      await page.locator("#inventory").waitFor();
       assert(await page.isDisabled("#send"));
       assert.equal(await page.innerText("#reserved"), "4.00000000");
       await append(included);
