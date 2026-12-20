@@ -3,6 +3,9 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 #[path = "../../src/body.rs"]
 mod body;
+mod compact;
+#[path = "../../src/compact_wire.rs"]
+mod compact_wire;
 mod session;
 mod spend;
 mod thin;

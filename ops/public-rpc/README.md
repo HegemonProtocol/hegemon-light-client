@@ -73,7 +73,7 @@ Check `journalctl -u hegemon-wallet-cache` and compare its published height with
 
 ### Hosted scanner
 
-The [pool service](hegemon-scan-pool.service) uses `/opt/hegemon-scan-pool` as its working directory. Keep the repository layout for `package.json`, `ops/public-rpc/{scanner,thin,scan-pool,scan-keys,gateway}.mjs`, `extension/{rpc,thin,scanner-pins}.js`, `ops/lib/{rpc,chain,verifier}.js`, `dist/scanner/verifier.wasm` and the executable `wallet-reference/target/release/thin-index`. Build the WASM and native binary from the same branch. The native executable must support the optional starting height. The scanner needs Node.js 22 or later. Copy the bundled `dist/chromium/scan-crypto.js` into `extension/scan-crypto.js` **in the deployment directory only** to run without npm on the host. In a source checkout use `npm ci --ignore-scripts` and keep the original module.
+The [pool service](hegemon-scan-pool.service) uses `/opt/hegemon-scan-pool` as its working directory. Keep the repository layout for `package.json`, `ops/public-rpc/{scanner,thin,index,scan-pool,scan-keys,gateway}.mjs`, `extension/{rpc,thin,scanner-pins}.js`, `ops/lib/{rpc,chain,verifier}.js`, `dist/scanner/verifier.wasm` and the executable `wallet-reference/target/release/thin-index`. Build the WASM and native binary from the same branch. The native executable must support the optional starting height. The scanner needs Node.js 22 or later. Copy the bundled `dist/chromium/scan-crypto.js` into `extension/scan-crypto.js` **in the deployment directory only** to run without npm on the host. In a source checkout use `npm ci --ignore-scripts` and keep the original module.
 
 The service exposes only the scan route on IPv4 loopback port 8797. Its follower paces block downloads from port 9944. The root JSON-RPC route remains on the node. Use a dedicated exact HTTPS location for `/wallet-sync/v1/thin`, with body logging, caching, disk buffering, proxy retries and credentials disabled. Limit body size to 6,192 bytes and use per-IP request and connection limits. Keep the cache route unchanged. Wait for the height and hash to match the upstream node before switching traffic. The [capacity report](../../docs/scanner-capacity.md) describes the test setup and limits.
 
@@ -93,3 +93,40 @@ The systemd units use `LoadCredential=scan-kem:/etc/hegemon-scanner/mlkem1024.se
 During rollout, start a second process with the new code on an unused loopback port. Check that its GET returns the expected `keyId`, schema `hegemon.smzl.thin.v2` and the same height and hash as the local RPC. Test an encrypted request with a disposable wallet and check that a plain JSON POST is rejected. Make the matching wallet build available, then switch the exact proxy route after `nginx -t` passes. Keep TLS, disable proxy retries and run the checks again through the public hostname. Check that the upstream RPC still answers. No changes to the prover, node consensus or mining settings are needed.
 
 For planned rotation, generate a fresh seed at a new protected path. Verify the public key and release the new pin in a coordinated wallet update. Each build trusts one key per network and URL. Old clients will stop scanning at the public status check. If the old identity may be compromised, stop serving it immediately and investigate previously disclosed wallet keys. A pin change does not erase earlier disclosures.
+
+## Compact wallet ranges
+
+The [Compact service](compact.mjs) reads the local public node on port 9944 and listens on IPv4 loopback port 19946. It has no scanner credentials and accepts no private wallet requests. It keeps a public projection in memory, verifies action bodies against the co-located chain, and withdraws pages during rebuilds and reorgs. On mainnet it also checks the release headers. The wallet still trusts the server's history. The extension never sends its key to recover from a missing range.
+
+Build the wallet and the network-specific index in a clean staging directory. For mainnet, run the following from the repository root.
+
+```sh
+npm ci --ignore-scripts
+npm run build
+cargo build --locked --release --manifest-path wallet-reference/Cargo.toml --bin thin-index
+```
+
+For testnet, append `--features testnet` to the Cargo command. Use separate staging directories for the two builds. Package the files listed in [install-compact.sh](install-compact.sh) including the installer, preserving their paths. On the matching host with Node.js 22 and systemd, run the following with the correct network argument.
+
+```sh
+sudo bash ops/public-rpc/install-compact.sh mainnet
+sudo journalctl -u hegemon-compact -n 10
+curl -fsS http://127.0.0.1:19946/wallet-sync/v1/compact/1/1 -o /dev/null
+```
+
+Wait for the journal to show the current node height. The local request returns HTTP 503 until the index is ready. Include [compact.nginx](compact.nginx) on the mainnet wallet TLS virtual host alongside the existing range location and rate limit zones. On testnet use the [testnet location](../testnet/compact.nginx), which inherits its host's limits. Check `nginx -t` before reloading. The more specific Compact location leaves the existing Thin, header, action and submission routes in place. To roll back, remove the new include, validate and reload nginx, then stop the Compact unit.
+
+### Wire format
+
+`GET /wallet-sync/v1/compact/{start}/{count}` returns at most 256 consecutive records or 4 MiB per response, whichever comes first. Start at height 1 after the pinned genesis. The response uses `application/octet-stream`. There is no address, key, filter, query string or request body.
+
+| Byte offset | Field |
+| --- | --- |
+| 0 | Four ASCII bytes `HGC1` |
+| 4 | Genesis hash, 32 bytes |
+| 36 | Hash at start minus one, 32 bytes |
+| 68 | First height as little-endian u32 |
+| 72 | Returned block count as little-endian u32 |
+| 76 | Consecutive SCALE [block records](../../src/compact_wire.rs) |
+
+Blocks contain a hash, public reward openings and commitments, and ordered transfers with action IDs, nullifiers, commitments and ciphertexts. They omit transaction proofs and full headers. The wallet computes paths locally and downloads the next page at the first unconsumed height. A server can omit or fabricate records without contradicting a supplied tip. No checkpoint authenticates this projection.

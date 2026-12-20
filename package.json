@@ -1,6 +1,6 @@
 {
   "name": "hegemon-light-client",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,6 +10,7 @@
     "build": "node scripts/build.mjs",
     "test": "cargo test --workspace --locked && npm run build && node scripts/build.mjs --vectors && node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs && node tests/wallet-browser.mjs && node tests/scan-browser.mjs && node tests/range-browser.mjs && node tests/local-testnet.mjs && node tests/journey-browser.mjs",
+    "test:compact": "COMPACT_SEND=1 npm run test:thin",
     "test:thin": "cargo build --release --locked --manifest-path wallet-reference/Cargo.toml --bin thin-index && npm run build && node tests/thin-browser.mjs",
     "check": "npm run lint && npm test && npm run test:browser",
     "lint": "cargo fmt --all --check && cargo fmt --manifest-path wallet-browser/Cargo.toml --check && cargo fmt --manifest-path wallet-reference/Cargo.toml --check && cargo clippy --workspace --locked --target wasm32-unknown-unknown --all-targets -- -D warnings && prettier --check extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs ops/public-rpc/*.mjs ops/lib/*.js",
@@ -18,6 +19,7 @@
     "bench:wallet": "npm run test:reference && npm run test:thin && node tests/proof-benchmark.mjs",
     "preview": "node scripts/preview.mjs",
     "bench:scan": "node tests/range-browser.mjs test-results/517.json 100",
+    "bench:compact": "node --max-old-space-size=5100 tests/bench-compact.mjs test-results/3520.jsonl",
     "bench:modes": "node tests/range-browser.mjs test-results/934.json 0 modes"
   },
   "devDependencies": {

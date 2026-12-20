@@ -48,10 +48,13 @@ export function initPayments({
     $("thin-from").required = thin;
     $("thin-consent").required = false;
     $("local-info").hidden = thin;
+    $("compact-options").hidden = true;
     text(
       "local-info",
-      "Your decryption key stays here. The RPC sees your IP and the public blocks you request. The first scan can take a while." +
-        (network === "testnet" ? " Testnet relies on its node for the canonical chain." : ""),
+      mode === "compact"
+        ? "Your device downloads public history and finds your notes locally. Your keys stay here. The RPC sees your IP and requested block ranges. It can omit payments or spends and show the wrong balance."
+        : "Your decryption key stays here. The RPC sees your IP and the public blocks you request. The first scan can take a while." +
+            (network === "testnet" ? " Testnet relies on its node for the canonical chain." : ""),
     );
   }
   setMode(mode);
@@ -64,6 +67,7 @@ export function initPayments({
 
   // Preserve the original wallet’s choice without sharing it with new wallets.
   function rpcKey() {
+    if (mode === "compact") return "compactRPC:" + network + ":" + wallet().id;
     const base =
       mode === "thin"
         ? network === "testnet"
@@ -103,7 +107,11 @@ export function initPayments({
     }
   }
   function preferredServer() {
-    return localStorage.getItem(rpcKey()) || (mode !== "thin" && legacyServer()) || rpc;
+    return (
+      localStorage.getItem(rpcKey()) ||
+      (["standard", "enhanced"].includes(mode) && legacyServer()) ||
+      rpc
+    );
   }
   // Called once per verified wallet activation, never on navigation within it.
   function open() {
@@ -156,11 +164,20 @@ export function initPayments({
       "balance-label",
       thin
         ? "Estimated " + currency
-        : standard
-          ? "Estimated " + currency + " · Standard"
-          : "Available " + currency + " · Enhanced",
+        : data.mode === "compact"
+          ? "Estimated " + currency + " · Compact"
+          : standard
+            ? "Estimated " + currency + " · Standard"
+            : "Available " + currency + " · Enhanced",
     );
-    if (!thin)
+    if (data.mode === "compact")
+      text(
+        "lead",
+        "Scanned on this device. " +
+          new URL(data.url).host +
+          " can omit notes or spends and misreport your balance.",
+      );
+    else if (!thin)
       text(
         "lead",
         (standard
@@ -259,6 +276,18 @@ export function initPayments({
   function disclosure() {
     checkedServer = undefined;
     $("thin-consent").checked = false;
+    if (mode === "compact") {
+      // Only offer a forced rebuild after a successful scan on this RPC.
+      let saved;
+      try {
+        saved = localStorage.getItem(autoKey());
+      } catch {
+        saved = balance?.url;
+      }
+      const value = $("wallet-url").value.trim();
+      $("compact-options").hidden = !saved || (saved !== value && saved !== value + "/");
+      if ($("compact-options").hidden) $("compact-reset").checked = false;
+    }
     if (mode !== "thin") return;
     let destination;
     try {
@@ -317,6 +346,7 @@ export function initPayments({
   };
   async function scan() {
     $("journal").value = "";
+    $("compact-reset").checked = false;
     $("settled").checked = false;
     $("previous").hidden = true;
     $("thin-from").value = String(balance?.fromHeight ?? wallet().birthday?.height ?? 0);
@@ -513,6 +543,7 @@ export function initPayments({
           walletId: record.id,
           backup: record.backup,
           birthday: record.birthday,
+          fresh: mode === "compact" && !sending && !automatic && $("compact-reset").checked,
           address: active.address,
           scanner: sending ? undefined : active.worker,
           fromHeight,

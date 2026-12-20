@@ -3,6 +3,7 @@ import { thinDestination } from "./thin.js";
 import { networkFor, spendEnvelope } from "./rpc.js";
 // Send only explicitly allowed fields to the background transport.
 const errors = {
+  compact: "Invalid or inconsistent Compact history. Check the RPC and rescan from genesis.",
   thin: "The scan server sent inconsistent notes or nullifiers. Balance unavailable.",
   password: "Check the passphrase and the encrypted wallet in this profile.",
   network: "The RPC failed the Hegemon v0.12 network identity checks.",
@@ -65,16 +66,19 @@ export async function transact({
   fromHeight = 0,
   birthday,
   mode = "thin",
+  fresh = false,
   journal,
   ...unknown
 }) {
   let port, worker, remote;
   const thin = mode === "thin";
+  const compact = mode === "compact";
+  const localHistory = !thin && !compact;
   const faults = [];
   try {
     if (
       Object.keys(unknown).length ||
-      !["thin", "standard", "enhanced"].includes(mode) ||
+      !["thin", "compact", "standard", "enhanced"].includes(mode) ||
       (journal && mode !== "enhanced") ||
       (mode === "standard" && payment) ||
       (thin && (!consent || consent !== thinDestination(url) || typeof authorize !== "function")) ||
@@ -100,7 +104,13 @@ export async function transact({
     const read = (op, fields = {}) =>
       backgroundRequest({ op, url, network, ...fields }, signal, progress);
     if (payment) stage(0);
-    progress(thin ? "Checking the scan server and network…" : "Checking RPC and local header history…");
+    progress(
+      compact
+        ? "Checking the Compact RPC and network…"
+        : thin
+          ? "Checking the scan server and network…"
+          : "Checking RPC and local header history…",
+    );
     const startup = setTimeout(() => local.stop(unavailable), 30000);
     const hello = await local
       .call({ op: "hello", network, walletId, proving: Boolean(payment) })
@@ -108,7 +118,7 @@ export async function transact({
     if (hello.protocol !== 1) throw Error(unavailable);
     const { config, parameters, canSubmit } = await read("capabilities");
     if (payment && !canSubmit) throw Error("This node does not allow public submission.");
-    if (!thin) {
+    if (localHistory) {
       worker = new Worker("wallet-network.js", { type: "module" });
       remote = channel((data) => worker.postMessage(data), signal, progress);
       const publicRead = backgroundReads(url, signal, progress);
@@ -128,11 +138,11 @@ export async function transact({
       };
       worker.onerror = () => remote.stop("Could not start the wallet data worker.");
     }
-    const { height, hash, timestampMs, checkpoint } = thin
+    const { height, hash, timestampMs, checkpoint } = !localHistory
       ? await read("tip")
       : await remote.call({ op: "start", network });
     async function checkReference() {
-      if (!thin) return (await remote.call({ op: "check", sending: Boolean(payment) })).behind;
+      if (localHistory) return (await remote.call({ op: "check", sending: Boolean(payment) })).behind;
       const tip = await read("tip");
       if (tip.height < height || (await read("hashAt", { height })) !== hash)
         throw Error("The selected chain changed. Scan again.");
@@ -193,6 +203,33 @@ export async function transact({
       } finally {
         delete scan.key;
       }
+    } else if (compact) {
+      cursor = await local.call({ op: "compactResume", url, fresh });
+      if (
+        cursor.height > height ||
+        (cursor.height === height
+          ? cursor.hash !== hash
+          : cursor.height && (await read("hashAt", { height: cursor.height })) !== cursor.hash)
+      ) {
+        progress("History changed. Scanning from genesis…");
+        cursor = await local.call({ op: "compactResume", url, fresh: true });
+      }
+      while (cursor.height < height) {
+        const start = cursor.height + 1;
+        const count = Math.min(256, height - cursor.height);
+        progress("Scanning Compact notes locally · " + start + " of " + height);
+        const range = { kind: "compact", start, count };
+        const page = await read("range", { range });
+        if (!page)
+          throw Error(
+            "Compact data unavailable. Check that this RPC supports Compact and try again. Your key stayed on this device.",
+          );
+        cursor = await local.call({ op: "compactPage", page });
+        if (cursor.height < start || cursor.height >= start + count) throw Error(errors.compact);
+      }
+      if (cursor.hash !== hash) throw Error(errors.compact);
+      progress("Checking notes and building spending witnesses locally…");
+      balance = await local.call({ op: "compactFinish" });
     } else {
       while (!(await remote.call({ op: "matches", height: cursor.height, hash: cursor.hash }))) {
         cursor = await local.call({ op: "rewind" });

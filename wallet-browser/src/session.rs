@@ -64,6 +64,8 @@ pub enum ScanMode {
     ResumeStandard,
     #[cfg(target_family = "wasm")]
     Thin,
+    #[cfg(target_family = "wasm")]
+    Compact,
 }
 
 #[derive(Deserialize)]
@@ -90,6 +92,16 @@ pub enum Request {
     ThinSnapshot {
         snapshot: String,
     },
+    #[cfg(target_family = "wasm")]
+    CompactResume {
+        cache: Option<String>,
+    },
+    #[cfg(target_family = "wasm")]
+    CompactPage {
+        page: String,
+    },
+    #[cfg(target_family = "wasm")]
+    CompactFinish,
     Rewind,
     Chunk {
         header: Header,
@@ -126,6 +138,8 @@ pub struct Session {
     pub(super) target: (u64, [u8; 32]),
     #[cfg(target_family = "wasm")]
     pub(super) thin: crate::thin::State,
+    #[cfg(target_family = "wasm")]
+    pub(super) compact: Option<crate::compact::State>,
     partial: Option<(Header, Vec<u8>)>,
     pub sent: Option<([u8; 32], [u8; 48])>,
 }
@@ -252,9 +266,9 @@ impl Session {
         };
         match self.mode {
             #[cfg(target_family = "wasm")]
-            ScanMode::Thin => return Err(Error("invalid")),
+            ScanMode::Thin | ScanMode::Compact => return Err(Error("invalid")),
             // The upstream launch projection is production-only. On the development
-            // chain both local modes use the development authority and verify proofs.
+            // chain Standard and Enhanced use the development authority and verify proofs.
             // Standard still has its own view-only cache and cannot spend.
             #[cfg(all(feature = "testnet", target_family = "wasm"))]
             ScanMode::Enhanced | ScanMode::Standard | ScanMode::ResumeStandard => self
@@ -375,6 +389,8 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
             let s = Session {
                 #[cfg(target_family = "wasm")]
                 thin,
+                #[cfg(target_family = "wasm")]
+                compact: None,
                 mode,
                 store,
                 authority,
@@ -389,12 +405,17 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
         command => {
             let s = session.as_mut().ok_or("locked")?;
             #[cfg(target_family = "wasm")]
-            if matches!(s.mode, ScanMode::Thin) {
+            if matches!(s.mode, ScanMode::Thin | ScanMode::Compact) {
+                let thin = matches!(s.mode, ScanMode::Thin);
+                let compact = !thin && s.sent.is_none();
                 return match command {
-                    Request::ScanKey if s.sent.is_none() => crate::thin::scan_key(s),
-                    Request::ThinSnapshot { snapshot } if s.sent.is_none() => {
+                    Request::ScanKey if thin && s.sent.is_none() => crate::thin::scan_key(s),
+                    Request::ThinSnapshot { snapshot } if thin && s.sent.is_none() => {
                         crate::thin::accept(s, snapshot)
                     }
+                    Request::CompactResume { cache } if compact => crate::compact::resume(s, cache),
+                    Request::CompactPage { page } if compact => crate::compact::page(s, page),
+                    Request::CompactFinish if compact => crate::compact::finish(s),
                     Request::Balance => crate::thin::balance(s),
                     Request::Pay {
                         recipient,

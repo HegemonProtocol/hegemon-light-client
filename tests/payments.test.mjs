@@ -24,6 +24,7 @@ test("retired client options never authorize sharing a scan key", async () => {
   for (const options of [
     { mode: "standard", payment: {} },
     { mode: "standard", journal: {} },
+    { mode: "compact", journal: {} },
     { mode: "resumeStandard" },
     { mode: "unknown" },
   ]) {

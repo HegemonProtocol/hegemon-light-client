@@ -11,6 +11,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { json, load, replayRpc } from "./node.mjs";
 import { follower, indexProcess, thinHandler } from "../ops/public-rpc/thin.mjs";
+import { compactHandler, compactIndex } from "../ops/public-rpc/compact.mjs";
 import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { THIN_PATH, GENESIS } from "../extension/thin.js";
 import { keyId, scanSize, scanSuite } from "../extension/scan-crypto.js";
@@ -44,7 +45,29 @@ async function fixture() {
   return JSON.parse(await readFile(join(root, "inputs.json")));
 }
 const index = indexProcess();
-const append = ({ header, data }) => index.append(header, Buffer.from(data.slice(2), "hex"));
+const compactSend = Boolean(process.env.COMPACT_SEND);
+const projection = capture ? null : compactIndex();
+const paths = [];
+let damage = false;
+const serveCompact = compactHandler({
+  page(start, count) {
+    const data = projection.page(start, count);
+    if (damage) data[36] ^= 1;
+    return data;
+  },
+});
+const hashes = [GENESIS];
+const append = async ({ header, data }) => {
+  const body = Buffer.from(data.slice(2), "hex");
+  await index.append(header, body);
+  await projection.append(header, body);
+  hashes.push(header.hash);
+};
+async function reset() {
+  await index.reset();
+  await projection.reset();
+  hashes.length = 1;
+}
 let context,
   server,
   expectedScan,
@@ -109,6 +132,13 @@ try {
       stats.inbound += data ? Buffer.byteLength(data) : 0;
       return finish(data, ...args);
     };
+    if (req.url.startsWith("/wallet-sync/v1/compact/")) {
+      assert.equal(req.method, "GET");
+      assert.match(req.url, /^\/wallet-sync\/v1\/compact\/\d+\/\d+$/);
+      assert(!req.headers.cookie && !req.headers.authorization && !req.headers.referer);
+      paths.push(req.url);
+      return serveCompact(req, res);
+    }
     if (req.url === THIN_PATH) {
       assert(!req.headers.cookie && !req.headers.referer);
       if (req.method === "POST") {
@@ -135,8 +165,7 @@ try {
       async function respond(q) {
         let result = methods[q.method];
         if (q.method === "chain_getBlockHash")
-          result =
-            q.params[0] === 0 ? GENESIS : q.params[0] === index.tip.height ? index.tip.hash : null;
+          result = q.params[0] === index.tip.height ? index.tip.hash : (hashes[q.params[0]] ?? null);
         if (q.method === "chain_getHeader" && q.params[0] === GENESIS) result = genesis.header;
         if (q.method === "hegemon_latestBlock")
           result = {
@@ -183,7 +212,13 @@ try {
     args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension],
   });
   await context.route(/^https?:/, (r) =>
-    [url, new URL(THIN_PATH, url).href].includes(r.request().url()) ? r.continue() : r.abort(),
+    [url, new URL(THIN_PATH, url).href].includes(r.request().url()) ||
+    r
+      .request()
+      .url()
+      .startsWith(url + "wallet-sync/v1/compact/")
+      ? r.continue()
+      : r.abort(),
   );
   const service = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const page = await context.newPage();
@@ -272,6 +307,15 @@ try {
     assert(await page.isHidden("#save-journal"));
     assert(await page.isHidden("#verify-balance"));
   }
+  async function compactScan() {
+    assert(await page.isHidden("#thin-consent"));
+    assert(await page.isVisible("#local-info"));
+    await page.click("#scan");
+    await result();
+    assert.match(await page.textContent("#balance-label"), /Compact/);
+    assert(await page.isHidden("#save-journal"));
+    assert(await page.isHidden("#verify-balance"));
+  }
   const start = performance.now();
   await scan(true);
   console.log(
@@ -345,7 +389,37 @@ try {
     assert.equal(scans, 5);
     console.log("First approval, port and wallet isolation, switch, revocation and reload passed.");
     console.log("Full restore, exclusive skip and inclusive start passed.");
+    const initialScans = scans;
+    await chooseMode(page, "compact");
+    await page.fill("#wallet-url", url);
+    assert(await page.isHidden("#compact-options"));
+    damage = true;
+    await assert.rejects(compactScan(), /inconsistent Compact/);
+    assert.equal(scans, initialScans);
+    damage = false;
+    await compactScan();
+    assert.match(await page.innerText("#immature"), /4.00000000.*121/);
+    assert.equal(await page.innerText("#available"), "0.00000000");
+    assert.equal(paths.at(-1), "/wallet-sync/v1/compact/1/119");
+    const beforeRepeat = paths.length;
+    await page.click("#again");
+    await compactScan();
+    assert.equal(paths.length, beforeRepeat);
     for (const row of blocks.slice(119)) await append(row);
+    await page.click("#again");
+    await compactScan();
+    assert.match(paths.at(-1), /compact\/120\//);
+    assert.equal(await page.innerText("#available"), "4.00000000");
+    assert(await page.isEnabled("#send"));
+    await page.click("#again");
+    assert(await page.isVisible("#compact-options"));
+    await page.check("#compact-reset");
+    await compactScan();
+    assert.match(paths.at(-1), /compact\/1\//);
+    assert.equal(scans, initialScans);
+    console.log("Compact rejected a bad parent, resumed, matured and rescanned without Thin.");
+    await chooseMode(page, "thin");
+    await scan();
     await page.click("#again");
     corrupt = true;
     await assert.rejects(scan(), /witness/);
@@ -472,6 +546,11 @@ try {
     assert(!payment);
     await scan(true);
     console.log("A stale payment screen honored a scanner revocation in another tab.");
+    const beforeCompactSend = scans;
+    if (compactSend) {
+      await chooseMode(page, "compact");
+      await compactScan();
+    }
     if (process.env.SCAN_ONLY) {
       console.log("Scan-only run complete.");
     } else {
@@ -554,13 +633,24 @@ try {
       assert.equal(await page.innerText("#reserved"), "4.00000000");
       await append(included);
       await page.click("#again");
-      await scan();
+      if (compactSend) await compactScan();
+      else await scan();
       assert.equal(await page.innerText("#available"), "2.99995000");
       assert.match(await page.textContent("#attempts"), /1 included/);
-      await index.reset();
+      await reset();
       for (const row of blocks) await append(row);
       await page.click("#again");
-      await scan();
+      if (compactSend) {
+        await compactScan();
+        assert.match(paths.at(-1), /compact\/1\//);
+        assert.equal(scans, beforeCompactSend);
+        await chooseMode(page, "thin");
+        await scan();
+      } else {
+        await scan();
+        await chooseMode(page, "compact");
+        await compactScan();
+      }
       assert.equal(await page.innerText("#reserved"), "4.00000000");
       assert(await page.isDisabled("#send"));
       console.log(
@@ -577,7 +667,7 @@ try {
   if (!capture) {
     // The synthetic headers are not a PoW chain. Rewind the fixture to
     // the real genesis and verify that local scans still see a Thin hold.
-    await index.reset();
+    await reset();
     const beforeLocal = scans;
     for (const mode of ["standard", "enhanced"]) {
       await chooseMode(page, mode);
@@ -599,5 +689,6 @@ try {
   await context?.close();
   server?.close();
   index.stop();
+  projection?.stop();
   await rm(root, { recursive: true, force: true });
 }

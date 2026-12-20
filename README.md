@@ -34,7 +34,7 @@ Select the **wallet name** in the header, or **Switch or add wallet** on the unl
 
 The extension remembers the last wallet selected on each network. Open tabs keep their own selection. Each wallet remembers its own scan server and starting block. Before sending, check the wallet name under **From** on the review screen.
 
-**Updating to v0.12.0** requires running `npm ci --ignore-scripts` before rebuilding. Rebuild in the same directory and reload the existing extension in the same Chromium profile. Keep the extension installed and preserve its local data. Wallets from v0.9.0 keep their names. The original v0.8.0 wallet appears as **Wallet 1** on its network with its existing backup and payment records. Saved approvals from v0.10.0 enable automatic balance checks. A previous local scan or saved RPC URL never counts as approval to send a key.
+**Updating to wallet v0.13.0** requires running `npm ci --ignore-scripts` before rebuilding. Rebuild in the same directory and reload the existing extension in the same Chromium profile. Keep the extension installed and preserve its local data. Wallets from v0.9.0 keep their names. The original v0.8.0 wallet appears as **Wallet 1** on its network with its existing backup and payment records. Saved approvals from v0.10.0 enable automatic balance checks. A previous local scan or saved RPC URL never counts as approval to send a key.
 
 ## Choose how to scan
 
@@ -45,14 +45,17 @@ Open **Settings** from the network button in the top bar, or use the scanning li
 | Mode | Where notes are found | What the wallet verifies | Sending |
 | --- | --- | --- | --- |
 | **Thin** (default) | The approved server receives the address decryption key | Checks returned notes locally. The server can hide activity or show an incorrect balance. | Yes |
+| **Compact** (experimental) | On this device, from public encrypted notes and spend identifiers | Checks ownership and builds spending witnesses locally. Trusts the RPC for accurate and complete history. | Yes |
 | **Standard** (experimental) | On this device | Checks downloaded block data and relies on validating nodes for other private transaction proofs. | View only |
 | **Enhanced** (experimental) | On this device | Also checks every private transaction proof in the processed history. | Yes |
 
 **Selecting Thin does not grant permission to share a key.** You approve each wallet and exact server separately. Switching to a local mode stops scanner requests, including on sign-in and after failures. Returning to Thin reuses saved approvals. A server could keep a key you already shared and see future activity. Start a new wallet in a local mode for a fresh, unshared key. Spending keys always stay local.
 
+**Compact** downloads the same public records for every wallet requesting a given block range. Neither your address nor your decryption key is sent to find notes. The RPC sees your IP, timing and requested ranges. It can omit or invent activity and misreport your balance. The first scan starts at genesis. Subsequent scans reuse encrypted local history. Select **Rescan from genesis** on the scan form to rebuild it. A plain JSON-RPC node also needs the [Compact range service](ops/public-rpc/README.md#compact-wallet-ranges). Both default networks support it. See [Compact mode and benchmarking](docs/compact.md).
+
 Standard and Enhanced use the public RPC for block data. The RPC sees your IP and requests. The first scan can take a long time. Start it with **Balance & send → Scan balance**. A successful local scan enables automatic refresh for that wallet, mode and RPC. Standard keeps a separate encrypted balance cache. Switching to Enhanced may require processing that history again. Resolve any outstanding payment in its original mode before sending another one.
 
-For mainnet header verification, open **Settings → Advanced → Open mainnet chain overview**. The dashboard supports RPC nodes, the explorer, optional STARK checkpoints and inclusion checks. A checkpoint can speed up header sync. Finding private outputs still requires the relevant block bodies. The single-node testnet uses its own pinned genesis and relies on the testnet node for chain selection. Its development wallet verifies private proofs in both local modes. Standard stays view only. See [verification details](docs/verification.md).
+For mainnet header verification, open **Settings → Advanced → Open mainnet chain overview**. The dashboard supports RPC nodes, the explorer, optional STARK checkpoints and inclusion checks. A checkpoint can speed up header sync. Standard and Enhanced still need the corresponding block bodies to find private outputs. The single-node testnet uses its own pinned genesis and relies on the testnet node for chain selection. Its development wallet verifies private proofs in Standard and Enhanced. Standard stays view only. See [verification details](docs/verification.md).
 
 ## Choose a network
 
@@ -92,7 +95,7 @@ In **Send**, type a name or address fragment in **Recipient**. Click a match or 
 
 ## Send HGN
 
-Choose Thin or Enhanced. Review the destination, amount and public fee. In Thin, also check the approved scanner. A payment can use at most two available notes. Enter your wallet passphrase for each payment and select **Prove and send**.
+Choose Thin, Compact or Enhanced. Review the destination, amount and public fee. In Thin, also check the approved scanner. A payment can use at most two available notes. Enter your wallet passphrase for each payment and select **Prove and send**.
 
 Chromium refreshes the balance, generates and verifies your STARK proof, checks the reference again and submits once. Keep the tab open. You can use other tabs. Allow several minutes and substantial memory. The elapsed clock covers the entire operation. The current step changes when the wallet reaches it.
 
@@ -112,6 +115,7 @@ The original backup uses the native [Hegemon v20 wallet format](https://github.c
 npm exec -- playwright-core install --no-shell chromium
 npm run check
 npm run bench:wallet
+npm run test:compact
 ```
 
-The first suite checks formatting, Rust, RPC boundaries, scanner and publisher tooling, archive contents, wallet recovery and the animation. The second exercises the native wallet and generates real Chromium proofs in both spending modes with independent native verification on a synthetic loopback chain. See [test details](tests/README.md), [scanner design](docs/thin-client.md), [load tests](docs/scanner-capacity.md) and [server operations](ops/public-rpc/README.md).
+The first suite checks formatting, Rust, RPC boundaries, scanner and publisher tooling, archive contents, wallet recovery and the animation. The payment tests exercise the native wallet and generate real Chromium proofs in Thin, Enhanced and Compact with independent native verification on a synthetic loopback chain. See [test details](tests/README.md), [scanner design](docs/thin-client.md), [load tests](docs/scanner-capacity.md) and [server operations](ops/public-rpc/README.md).

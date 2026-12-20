@@ -1,7 +1,7 @@
 // Capture the spend-heavy prefix using only read-only public wallet requests.
 // Reconstruct the loopback fixture fields consumed by the cache and serve
 // original hash-addressed chunks for bodies above the binary range limit.
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, appendFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { rpcSource } from "../ops/lib/chain.js";
@@ -9,14 +9,22 @@ import { chunk, rpcClient } from "../ops/lib/rpc.js";
 import { downloadRange, hex, paged } from "../ops/lib/wallet-ranges.js";
 import { load } from "./node.mjs";
 
-const end = 934;
-const pinned = "0x000000000000000024e38f8877795d9ff5082bc2b615a01971b7e7d9104aa2db";
+const end = Number(process.argv[2] ?? 934);
+assert(Number.isSafeInteger(end) && end > 0);
+const pinned = process.argv[3] ?? "0x000000000000000024e38f8877795d9ff5082bc2b615a01971b7e7d9104aa2db";
 const verifier = await load();
 const rpc = rpcClient(PUBLIC_RPC);
 const latest = await rpcSource(rpc).identify(verifier.network);
 assert(latest.height >= end);
 const signal = new AbortController().signal;
-const request = (query) => downloadRange(PUBLIC_RPC, query, signal);
+const request = async (query) => {
+  for (let n = 0; n < 4; n++) {
+    const data = await downloadRange(PUBLIC_RPC, query, signal);
+    if (data) return data;
+    await new Promise((r) => setTimeout(r, 2000 * (n + 1)));
+  }
+  return null;
+};
 const headers = paged("headers", request);
 const actions = paged("actions", request);
 const rows = [];
@@ -73,7 +81,11 @@ for (let height = 1; height <= end; height++) {
 }
 assert.equal(tip.hash, pinned);
 await mkdir("test-results", { recursive: true });
-await writeFile("test-results/934.json", JSON.stringify(rows), { flag: "wx" });
+const file = "test-results/" + end + (process.argv[2] ? ".jsonl" : ".json");
+if (process.argv[2]) {
+  await writeFile(file, "", { flag: "wx" });
+  for (const row of rows) await appendFile(file, JSON.stringify(row) + "\n");
+} else await writeFile(file, JSON.stringify(rows), { flag: "wx" });
 console.log(
   "Captured",
   end,

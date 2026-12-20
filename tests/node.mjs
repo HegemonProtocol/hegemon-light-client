@@ -50,7 +50,7 @@ export function replayRpc(rows) {
     });
 }
 
-export async function serve(rows, extra = {}, { ranges, latency = 0 } = {}) {
+export async function serve(rows, extra = {}, { ranges, wallet, latency = 0 } = {}) {
   const calls = [];
   const metrics = { requests: 0, bytes: 0 };
   const rpc = replayRpc(rows);
@@ -58,6 +58,14 @@ export async function serve(rows, extra = {}, { ranges, latency = 0 } = {}) {
     try {
       if (latency) await new Promise((resolve) => setTimeout(resolve, latency));
       metrics.requests++;
+      if (wallet && request.url.startsWith("/wallet-sync/v1/")) {
+        const finish = response.end.bind(response);
+        response.end = (data, ...args) => {
+          metrics.bytes += data ? Buffer.byteLength(data) : 0;
+          return finish(data, ...args);
+        };
+        return wallet(request, response);
+      }
       if (request.method === "GET" && ranges) {
         response.on(
           "finish",

@@ -223,10 +223,33 @@ export function observerCopy(backup, revision, snapshot, network = "mainnet", id
   });
 }
 
+const maxCompactBytes = 45 << 20;
+// Never use a Compact cursor across networks, wallet files or RPC sources.
+// It carries no payment reservations. A fresh scan may always replace it.
+export function compactCopy(backup, network, id, url, cache) {
+  return transaction(network, cache !== undefined, async (store) => {
+    const record = checked(await read(store.get(key("primary", id))), id);
+    if (!record.verified || !sameFile(record.backup, backup)) throw Error("Invalid wallet");
+    const name = key("compact", id);
+    if (cache === undefined) {
+      const previous = await read(store.get(name));
+      return previous?.url === url &&
+        typeof previous.cache === "string" &&
+        previous.cache.length <= maxCompactBytes
+        ? previous.cache
+        : null;
+    }
+    if (typeof cache !== "string" || !cache.length || cache.length > maxCompactBytes)
+      throw Error("Invalid compact cache");
+    store.put({ url, cache }, name);
+  });
+}
+
 async function modeFor(store) {
   const mode = await read(store.get("scanMode"));
   if (mode === undefined) return "thin";
-  if (!["thin", "standard", "enhanced"].includes(mode)) throw Error("Choose a valid scanning mode.");
+  if (!["thin", "compact", "standard", "enhanced"].includes(mode))
+    throw Error("Choose a valid scanning mode.");
   return mode;
 }
 

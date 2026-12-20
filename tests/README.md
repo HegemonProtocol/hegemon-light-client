@@ -88,3 +88,20 @@ node tests/thin-browser.mjs test-results/934.json
 In a loopback replay of the same 934 blocks, the scanner populated its public index in 4.37 s. A fresh Chrome wallet displayed the estimated zero balance in 2.30 s after the index was ready. This historical measurement included filling the disposable passphrase, checking consent, unlocking, the server search and local processing. Starting with v0.10.0 the scan uses the current unlock session. The six HTTP requests carried 5,218 bytes upstream and 46,408 bytes downstream in total, excluding headers. Of those response bytes, the snapshot used 28,751 binary bytes, or 38,551 bytes in its JSON envelope. The wallet matched no outputs and received the 179 public spend records. Matching notes add ciphertexts or reward openings and membership paths.
 
 The earlier local-scanning modes each downloaded 38,451,949 bytes for the same history. The Thin replay used about 99.88% fewer response bytes. The earlier wall times include live network latency, so they cannot establish a timing speedup against this loopback run. The smaller download depends on trusting the scanner for completeness and sharing a long-lived decryption key. Proof generation when spending remains local.
+
+## Compact wallet scans
+
+Run `npm run check` to test malformed pages, untrusted history, WASM key isolation, the testnet scanner, saved approvals and warm local refresh. The two small binary fixtures are HGC1 projections of the first two blocks in `wallet-blocks.json` and the first testnet block in `testnet-first.json`. Regenerate them with `compactIndex(path, genesis)`, append each network's recorded action body with the matching native binary, and save `index.page(1, count)`.
+
+Run `npm run test:compact` for the longer Chromium payment test. A disposable wallet and synthetic loopback chain exercise an immature reward, maturity, a corrupt page boundary, incremental scans, a forced rescan, proof generation, independent native verification, change, restart, reorg and the shared payment hold. The test enforces a fixed Thin scan count during the Compact payment.
+
+To measure [Compact mode](../docs/compact.md), start from a built extension and an empty capture destination. The capture tool checks the headers, authenticates the action bodies and requires the specified terminal hash. The file is large, so the benchmark reads one JSON line per block.
+
+```sh
+npm run build
+cargo build --locked --release --manifest-path wallet-reference/Cargo.toml --bin thin-index
+node --max-old-space-size=5100 tests/capture-modes.mjs 3520 0x00000000000000005dfecd09b1a98167a4bf4c19c738f9ad3b093123e73288e2
+npm run bench:compact
+```
+
+The timing run uses loopback only and restores the disposable wallet in a fresh Chromium profile for each mode. It warms the server caches first. Thin uses a temporary loopback encryption key. The Compact and Standard runs have no Thin endpoint. Each run times the click through to the balance, measures HTTP response bodies, checks the final block and available amount, and repeats without adding blocks. It excludes HTTP framing, request bodies and TLS. Pass a subset such as `npm run bench:compact -- compact thin` to repeat individual modes. To replay a different capture, run `node --max-old-space-size=5100 tests/bench-compact.mjs PATH` with a JSON array or a .jsonl file.

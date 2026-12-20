@@ -25,11 +25,26 @@ const rows = [
     chunk,
   },
 ];
-const rpc = await serve(rows, {
-  rpc_methods: { methods: ["chain_getBlockActionsChunk", "hegemon_submitAction"] },
-  hegemon_nodeConfig: config,
-  hegemon_privateSpendParameters: parameters,
-});
+const compactPath = "wallet-sync/v1/compact/1/1";
+const compact = readFileSync("tests/fixtures/compact-testnet.bin");
+let pages = 0;
+const rpc = await serve(
+  rows,
+  {
+    rpc_methods: { methods: ["chain_getBlockActionsChunk", "hegemon_submitAction"] },
+    hegemon_nodeConfig: config,
+    hegemon_privateSpendParameters: parameters,
+  },
+  {
+    wallet(req, res) {
+      assert.equal(req.method, "GET");
+      assert.equal(req.url, "/" + compactPath);
+      pages++;
+      res.writeHead(200, { "Content-Type": "application/octet-stream" });
+      res.end(compact);
+    },
+  },
+);
 const extension = resolve("dist/chromium");
 let context;
 try {
@@ -41,7 +56,7 @@ try {
   });
   const blocked = [];
   await context.route(/^https?:/, (route) => {
-    if (route.request().url() === rpc.url) return route.continue();
+    if ([rpc.url, rpc.url + compactPath].includes(route.request().url())) return route.continue();
     blocked.push(route.request().url());
     return route.abort();
   });
@@ -116,10 +131,26 @@ try {
     );
   }, TESTNET_RPC);
   assert.match(error, /No key was sent/);
+  await chooseMode(page, "compact");
+  await page.fill("#wallet-url", rpc.url);
+  compact[4] ^= 1;
+  await scan();
+  assert.match(await page.textContent("#feedback"), /inconsistent Compact/);
+  compact[4] ^= 1;
+  await scan();
+  assert(await page.isVisible("#inventory"), await page.textContent("#feedback"));
+  assert.match(await page.textContent("#balance-label"), /Compact/);
+  assert.equal(pages, 2);
+  await page.reload();
+  await page.fill("#password", pass);
+  await page.click("#submit");
+  await page.locator('#wallet-balance[data-state="ready"]').waitFor();
+  assert(await page.isChecked("#compact"));
+  assert.equal(pages, 2);
   assert.deepEqual(blocked, []);
   assert(!rpc.calls.some((q) => q.method === "hegemon_submitAction"));
   console.log(
-    "Standard and Enhanced testnet scans, network isolation and local sign-in with a prior grant passed.",
+    "Compact, Standard and Enhanced testnet scans, network isolation and local sign-in with a prior grant passed.",
   );
 } finally {
   await context?.close();

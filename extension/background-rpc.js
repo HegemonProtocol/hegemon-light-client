@@ -48,10 +48,15 @@ function wait(ms, signal) {
 // Wallet submissions are single-shot, including on 429, disconnect or timeout.
 // Wait in the tab so Chrome may suspend the MV3 service worker between calls.
 export async function backgroundRequest(message, signal, progress) {
-  if (!["read", "capabilities", "tip", "hashAt"].includes(message.op)) return once(message, signal);
+  const compact = message.op === "range" && message.range?.kind === "compact";
+  if (!compact && !["read", "capabilities", "tip", "hashAt"].includes(message.op))
+    return once(message, signal);
   for (let attempt = 0; ; attempt++) {
     try {
-      return await once(message, signal);
+      const result = await once(message, signal);
+      // The public index can lag the node tip by one poll interval.
+      if (!compact || result !== null || attempt) return result;
+      await wait(3000, signal);
     } catch (error) {
       const limited = [429, -32075].includes(error.code);
       if (attempt >= 3 || (!limited && ![502, 503, 504].includes(error.code))) throw error;

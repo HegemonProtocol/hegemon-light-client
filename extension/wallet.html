@@ -119,12 +119,22 @@
           >
         </label>
         <label
+          ><input type="radio" name="mode" id="compact" value="compact" />
+          <span
+            >Compact <em>Experimental</em
+            ><small
+              >Scan and send with your keys on this device. You trust the RPC to supply complete and
+              accurate notes and spends. It can misreport your balance.</small
+            ></span
+          >
+        </label>
+        <label
           ><input type="radio" name="mode" id="standard" value="standard" />
           <span
             >Standard <em>Experimental</em
             ><small id="standard-info"
-              >View balances on this device. Skips verification of other users’ private proofs. Sending
-              is off.</small
+              >Check headers and block contents locally. Skips other users’ private proofs. View
+              only.</small
             ></span
           >
         </label>
@@ -372,6 +382,10 @@
                 </div>
               </div>
               <p id="local-info" hidden></p>
+              <label hidden id="compact-options" class="check"
+                ><input type="checkbox" id="compact-reset" />Rescan from genesis and replace the saved
+                Compact history</label
+              >
               <details id="previous" hidden>
                 <summary>Move an existing payment history</summary>
                 <p>

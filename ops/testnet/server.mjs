@@ -1,6 +1,7 @@
 // This service follows the co-located development node's canonical chain.
 // The node verifies PoW and proofs. The index verifies body digests and roots.
 import { setTimeout as sleep } from "node:timers/promises";
+import { source } from "./source.mjs";
 import { TESTNET } from "../../extension/rpc.js";
 import { rpcClient } from "../lib/rpc.js";
 import { gateway } from "../public-rpc/gateway.mjs";
@@ -10,20 +11,6 @@ import { scannerIdentity } from "../public-rpc/scan-keys.mjs";
 
 const genesis = TESTNET.tip.hash;
 const index = scanPool([indexProcess(undefined, genesis)], { capacity: 8 });
-const source = {
-  network: TESTNET,
-  step(parent, { header, hash, txCount }) {
-    const height = parent.height + 1;
-    if (
-      header.number !== "0x" + height.toString(16) ||
-      header.chainId !== TESTNET.chainId ||
-      header.rulesHash !== TESTNET.rulesHash ||
-      header.parentHash !== parent.hash
-    )
-      throw Error("Unexpected testnet header");
-    return { height, hash, txCount, actionRoot: header.extrinsicsRoot };
-  },
-};
 const node = "http://127.0.0.1:9944/";
 const batch = rpcClient(node);
 const sync = await follower(

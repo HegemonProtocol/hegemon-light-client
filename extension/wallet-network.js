@@ -69,16 +69,21 @@ async function start(network) {
     await cache.save(1, saved);
     chain = [...known];
   }
-  const result = await sync({
-    source,
-    verifier,
-    chain,
-    signal,
-    save: cache.save,
-    progress: (height, total) =>
-      self.postMessage({ progress: "Verifying headers · " + height + " of " + total }),
-  });
-  if (result.partial) throw Error("Verified another 2,048 headers. Scan again to continue.");
+  let result;
+  for (let pass = 0; pass < 8; pass++) {
+    const before = chain.at(-1).height;
+    result = await sync({
+      source,
+      verifier,
+      chain,
+      signal,
+      save: cache.save,
+      progress: (height, total) =>
+        self.postMessage({ progress: "Verifying headers · " + height + " of " + total }),
+    });
+    if (!result.partial || chain.at(-1).height <= before) break;
+  }
+  if (result.partial) throw Error("Saved verified headers. Scan again to continue.");
   if (!result.selected || chain.at(-1).height !== result.height)
     throw Error("Wallet RPC is behind the verified chain.");
   for (const tip of [known[0], known.at(-1)]) {

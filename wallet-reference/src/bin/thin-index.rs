@@ -2,6 +2,8 @@
 //! per line over private pipes. No secrets in arguments, files or diagnostics.
 #[path = "../../../src/body.rs"]
 mod body;
+#[path = "../../../src/compact_wire.rs"]
+mod compact;
 #[path = "../../../src/thin_wire.rs"]
 mod wire;
 
@@ -189,7 +191,7 @@ impl Index {
         }
         Ok(STANDARD.encode(raw))
     }
-    fn apply(&mut self, cmd: Command) -> Result<String> {
+    fn apply(&mut self, cmd: Command, project: bool) -> Result<String> {
         match cmd {
             Command::Reset => {
                 *self = Self::new();
@@ -200,7 +202,7 @@ impl Index {
                 key,
                 recipient,
                 from_height,
-            } => {
+            } if !project => {
                 let encoded = Zeroizing::new(key);
                 if from_height > height
                     || height != self.height
@@ -216,6 +218,7 @@ impl Index {
                     from_height,
                 );
             }
+            Command::Scan { .. } => return Err(()),
             Command::Append {
                 height,
                 hash,
@@ -237,6 +240,11 @@ impl Index {
                     .map_err(|_| ())?;
                 let ctx =
                     transport::ExpectedContext::new(self.chain, self.relation).map_err(|_| ())?;
+                let mut block = compact::Block {
+                    hash,
+                    rewards: vec![],
+                    transfers: vec![],
+                };
                 for a in actions {
                     match a.get(52..56) {
                         Some([1, 0, 12, 0]) => {
@@ -244,6 +252,10 @@ impl Index {
                                 .map_err(|_| ())?
                                 .ok_or(())?
                             {
+                                if project {
+                                    block.rewards.push((note.commitment, note.opening));
+                                    continue;
+                                }
                                 self.rewards.push_back(self.outputs.len());
                                 self.outputs.push(Entry {
                                     height,
@@ -258,6 +270,17 @@ impl Index {
                             let (id, carrier) =
                                 project_private_spend_candidate_action(a).map_err(|_| ())?;
                             let d = transport::decode_exact(ctx, &carrier).map_err(|_| ())?;
+                            if project {
+                                block.transfers.push(compact::Transfer {
+                                    id,
+                                    nullifiers: d.public.nullifiers,
+                                    commitments: d.public.commitments,
+                                    ciphertexts: std::array::from_fn(|slot| {
+                                        d.ciphertexts[slot].to_vec()
+                                    }),
+                                });
+                                continue;
+                            }
                             self.spends.push((id, d.public.nullifiers));
                             for slot in 0..2 {
                                 let index = self.outputs.len();
@@ -276,6 +299,11 @@ impl Index {
                         }
                         _ => return Err(()),
                     }
+                }
+                if project {
+                    self.height = height;
+                    self.hash = hash;
+                    return Ok(STANDARD.encode(block.encode()));
                 }
                 // Newly mature rewards follow the block's private outputs.
                 while let Some(&i) = self.rewards.front() {
@@ -296,13 +324,17 @@ impl Index {
 }
 
 fn main() -> io::Result<()> {
+    let project = std::env::args().nth(1).as_deref() == Some("--compact");
     let mut index = Index::new();
     let mut out = io::stdout().lock();
     for line in io::stdin().lock().lines() {
         let text = Zeroizing::new(line?);
         let cmd = serde_json::from_str::<Command>(&text);
         let appending = matches!(cmd, Ok(Command::Append { .. }));
-        match cmd.map_err(|_| ()).and_then(|request| index.apply(request)) {
+        match cmd
+            .map_err(|_| ())
+            .and_then(|request| index.apply(request, project))
+        {
             Ok(data) => writeln!(out, "ok{data}")?,
             Err(_) => {
                 // An interrupted append must never expose a partial index.

@@ -1,4 +1,4 @@
-import { workingCopy, observerCopy, thinCopy } from "./wallet-store.js";
+import { workingCopy, observerCopy, compactCopy, thinCopy } from "./wallet-store.js";
 import { instantiateWallet } from "./wallet-engine.js";
 
 // Each operation gets a new WASM instance and reads the latest journal.
@@ -10,14 +10,27 @@ export function serveOperation(port, scanSession) {
     backup,
     staged,
     busy,
-    thin,
+    snapshotMode,
+    compact,
+    source,
     observer,
     thinRevision = 0,
     revision = 0;
   async function handle(message) {
     if (
       scanSession &&
-      !["hello", "open", "scanKey", "thinSnapshot", "rewind", "chunk", "balance"].includes(message.op)
+      ![
+        "hello",
+        "open",
+        "scanKey",
+        "thinSnapshot",
+        "compactResume",
+        "compactPage",
+        "compactFinish",
+        "rewind",
+        "chunk",
+        "balance",
+      ].includes(message.op)
     )
       throw Error();
     if (!engine) {
@@ -38,13 +51,14 @@ export function serveOperation(port, scanSession) {
     if (message.op === "open") {
       if (backup) throw Error();
       backup = message.backup;
-      if (!["standard", "enhanced", "thin"].includes(message.mode)) throw Error();
+      if (!["standard", "enhanced", "thin", "compact"].includes(message.mode)) throw Error();
       observer = message.mode === "standard";
-      thin = message.mode === "thin";
+      compact = message.mode === "compact";
+      snapshotMode = message.mode === "thin" || compact;
       const saved = await thinCopy(backup, network, walletId);
       thinRevision = saved?.revision ?? 0;
       message.ledger = saved?.ledger ?? null;
-      if ((thin || observer) && message.journal) throw Error();
+      if ((snapshotMode || observer) && message.journal) throw Error();
       const current = await workingCopy(backup, undefined, undefined, network, walletId);
       revision = current?.revision ?? 0;
       previous = current?.bytes;
@@ -74,6 +88,13 @@ export function serveOperation(port, scanSession) {
       }
     }
     if (observer && ["pay", "ack", "release"].includes(message.op)) return { error: "invalid" };
+    if (compact && message.op === "compactResume") {
+      source = message.url;
+      message = {
+        op: "compactResume",
+        cache: message.fresh ? null : await compactCopy(backup, network, walletId, source),
+      };
+    }
     let result;
     if (message.op === "release") {
       if (!staged) throw Error();
@@ -87,7 +108,7 @@ export function serveOperation(port, scanSession) {
     if (reply.error) return reply;
     if (message.op === "hello") reply.ok.threads = engine.threads;
     if (
-      !thin &&
+      !snapshotMode &&
       !sealed.length &&
       (["open", "pay", "ack", "rewind"].includes(message.op) ||
         (message.op === "chunk" && !reply.ok?.more))
@@ -106,8 +127,12 @@ export function serveOperation(port, scanSession) {
         },
       };
     }
-    if (thin) {
-      // Only the sealed local reservation journal persists. A server result
+    if (snapshotMode) {
+      if (compact && message.op === "compactFinish") {
+        await compactCopy(backup, network, walletId, source, reply.ok.cache);
+        delete reply.ok.cache;
+      }
+      // A shared sealed journal protects pending sends across both modes. A server result
       // cannot become an Enhanced or Standard wallet snapshot.
       if (message.op === "release" || message.op === "ack") {
         if (!reply.ok?.ledger) throw Error();

@@ -58,15 +58,19 @@ pub struct State {
 }
 
 fn cipher(store: &WalletStore) -> Result<ChaCha20Poly1305> {
-    let keys = store.derived_keys()?.ok_or("locked")?;
-    let seed = Zeroizing::new(keys.spend.to_bytes());
-    let key = Zeroizing::new(blake3::derive_key(
+    local_cipher(
+        store,
         #[cfg(not(feature = "testnet"))]
         "hegemon.smzl.thin.local-reservations.v1",
         #[cfg(feature = "testnet")]
         "hegemon.testnet.4a815cc3.thin.local-reservations.v1",
-        seed.as_slice(),
-    ));
+    )
+}
+
+pub(super) fn local_cipher(store: &WalletStore, context: &str) -> Result<ChaCha20Poly1305> {
+    let keys = store.derived_keys()?.ok_or("locked")?;
+    let seed = Zeroizing::new(keys.spend.to_bytes());
+    let key = Zeroizing::new(blake3::derive_key(context, seed.as_slice()));
     Ok(ChaCha20Poly1305::new((&*key).into()))
 }
 
@@ -115,7 +119,7 @@ impl State {
         }
         Ok(data)
     }
-    // A local rescan must never forget a payment made from Thin. Only
+    // A verified rescan must remember payments made from Thin or Compact. Only
     // independently consumed inputs clear the interlock in the other modes.
     pub fn blocks_local_send(&self, store: &WalletStore) -> Result<bool> {
         if self.attempts.is_empty() {
@@ -154,7 +158,7 @@ pub fn scan_key(s: &Session) -> Result<Value> {
     )
 }
 
-fn canonical(d: &Digest) -> bool {
+pub(super) fn canonical(d: &Digest) -> bool {
     d.iter().all(|x| *x < FIELD_MODULUS_U64)
 }
 
@@ -165,8 +169,16 @@ pub fn accept(s: &mut Session, snapshot: String) -> Result<Value> {
     let bytes = STANDARD.decode(snapshot).map_err(|_| "thin")?;
     let mut input = bytes.as_slice();
     let data = Snapshot::decode_with_mem_limit(&mut input, 24 << 20).map_err(|_| "thin")?;
-    if !input.is_empty()
-        || bytes.len() > MAX_BYTES
+    if !input.is_empty() || bytes.len() > MAX_BYTES {
+        return Err(Error("thin"));
+    }
+    accept_snapshot(s, data)
+}
+
+// The Compact worker builds the snapshot itself. Apply identical checks to
+// ownership, maturity, witnesses and pending payments for both sources.
+pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> {
+    if s.thin.inventory.is_some()
         || data.format != FORMAT
         || (data.height as u64, data.hash) != s.target
         || !canonical(&data.root)

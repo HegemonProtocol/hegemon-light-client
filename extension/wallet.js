@@ -54,7 +54,7 @@ if (testnet) {
   screens.restore[1] = "Choose your testnet backup. Keep mainnet keys separate.";
   $("send").textContent = "Send test HGN";
   $("standard-info").textContent =
-    "View balances on this device. Both local testnet modes verify private proofs and follow the testnet node.";
+    "View balances on this device. Standard and Enhanced verify private proofs and follow the testnet node.";
   $("enhanced-info").textContent = "Scan on this device, verify private proofs and send test HGN.";
 }
 let screen, record, address, worker, timer, expires;

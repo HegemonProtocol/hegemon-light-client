@@ -1,0 +1,18 @@
+# Mainnet wallet vhost. Use alongside wallet-sync.nginx.
+location ^~ /wallet-sync/v1/compact/ {
+    if ($request_method != GET) { return 405; }
+    limit_conn hgn_range_conn 3;
+    limit_conn_status 429;
+    limit_req zone=hgn_range burst=20 nodelay;
+    limit_req_status 429;
+    access_log off;
+    client_max_body_size 1k;
+    proxy_pass_request_headers off;
+    proxy_set_header Host localhost;
+    proxy_set_header Content-Length $content_length;
+    proxy_pass http://127.0.0.1:19946;
+    proxy_next_upstream off;
+    proxy_buffering off;
+    proxy_connect_timeout 3s;
+    proxy_read_timeout 20s;
+}

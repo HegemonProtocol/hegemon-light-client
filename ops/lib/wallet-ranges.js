@@ -32,7 +32,7 @@ export function hex(data) {
 }
 export function rangePath(kind, start, count) {
   if (
-    !["headers", "actions"].includes(kind) ||
+    !["headers", "actions", "compact"].includes(kind) ||
     !Number.isSafeInteger(start) ||
     start < 1 ||
     !Number.isSafeInteger(count) ||
@@ -67,6 +67,10 @@ export async function downloadRange(url, { kind, start, count }, signal) {
     response.headers.get("Content-Type")?.split(";")[0] !== "application/octet-stream"
   ) {
     await response.body?.cancel();
+    if (kind === "compact" && [429, 502, 503, 504].includes(response.status))
+      throw Object.assign(Error("The Compact RPC is temporarily unavailable."), {
+        code: response.status,
+      });
     return null;
   }
   const max = kind === "headers" ? 12 + HEADER_BYTES * count : MAX_PAGE_BYTES;
