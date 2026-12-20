@@ -1,0 +1,133 @@
+{
+  "walletVersion": "0.13.0",
+  "sourceCommit": "c1ac351d2a08a5604df4e98ea24e1407aa3a8a61",
+  "zipSha256": "56c720d009b643049325c397667f59f60f2330066875e2e8c94f50458548e644",
+  "chromium": "161.0.8219.4",
+  "node": "24.22.1",
+  "snapshot": {
+    "network": "SMZL",
+    "height": 3520,
+    "hash": "0x00000000000000005dfecd09b1a98167a4bf4c19c738f9ad3b093123e73288e2",
+    "actions": 6013
+  },
+  "sequentialReplay": [
+    {
+      "mode": "standard",
+      "run": "cold",
+      "elapsedMs": 822194,
+      "requests": 177,
+      "responseBytes": 471532170,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "standard",
+      "run": "repeat",
+      "elapsedMs": 120798,
+      "requests": 5,
+      "responseBytes": 7488,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "thin",
+      "run": "cold",
+      "elapsedMs": 2368,
+      "requests": 6,
+      "responseBytes": 540037,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "thin",
+      "run": "repeat",
+      "elapsedMs": 2042,
+      "requests": 6,
+      "responseBytes": 540037,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "compact",
+      "run": "cold",
+      "elapsedMs": 6603,
+      "requests": 18,
+      "responseBytes": 14535286,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "compact",
+      "run": "repeat",
+      "elapsedMs": 1853,
+      "requests": 4,
+      "responseBytes": 7386,
+      "block": "Block 3520 · 0 available notes · full history"
+    }
+  ],
+  "earlierSharedHostReplays": [
+    {
+      "mode": "thin",
+      "run": "cold",
+      "elapsedMs": 4650,
+      "requests": 6,
+      "responseBytes": 540037,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "thin",
+      "run": "repeat",
+      "elapsedMs": 4945,
+      "requests": 6,
+      "responseBytes": 540037,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "compact",
+      "run": "cold",
+      "elapsedMs": 17043,
+      "requests": 18,
+      "responseBytes": 14535286,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "compact",
+      "run": "repeat",
+      "elapsedMs": 3402,
+      "requests": 4,
+      "responseBytes": 7386,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "standard",
+      "run": "cold",
+      "elapsedMs": 1488944,
+      "requests": 177,
+      "responseBytes": 471532170,
+      "block": "Block 3520 · 0 available notes · full history"
+    },
+    {
+      "mode": "standard",
+      "run": "repeat",
+      "elapsedMs": 193121,
+      "requests": 5,
+      "responseBytes": 7488,
+      "block": "Block 3520 · 0 available notes · full history"
+    }
+  ],
+  "liveScans": [
+    {
+      "network": "testnet",
+      "mode": "compact",
+      "throughBlock": 1377,
+      "elapsedMs": 8544,
+      "responseBytes": 634438,
+      "requests": 10,
+      "compactPageBytes": 625534
+    },
+    {
+      "network": "mainnet",
+      "mode": "compact",
+      "throughBlock": 3573,
+      "elapsedMs": 21856,
+      "responseBytes": 14686871,
+      "requests": 18,
+      "compactPageBytes": 14677802
+    }
+  ]
+}

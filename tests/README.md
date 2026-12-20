@@ -95,7 +95,7 @@ Run `npm run check` to test malformed pages, untrusted history, WASM key isolati
 
 Run `npm run test:compact` for the longer Chromium payment test. A disposable wallet and synthetic loopback chain exercise an immature reward, maturity, a corrupt page boundary, incremental scans, a forced rescan, proof generation, independent native verification, change, restart, reorg and the shared payment hold. The test enforces a fixed Thin scan count during the Compact payment.
 
-To measure [Compact mode](../docs/compact.md), start from a built extension and an empty capture destination. The capture tool checks the headers, authenticates the action bodies and requires the specified terminal hash. The file is large, so the benchmark reads one JSON line per block.
+To reproduce the [scan benchmark](../docs/compact.md#mainnet-benchmark), start from a built extension and an empty capture destination. The capture tool checks the headers, authenticates the action bodies and requires the specified terminal hash. The file is large, so the benchmark reads one JSON line per block.
 
 ```sh
 npm run build
