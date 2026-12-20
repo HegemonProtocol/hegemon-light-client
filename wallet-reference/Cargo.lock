@@ -734,13 +734,14 @@ dependencies = [
 
 [[package]]
 name = "hegemon-wallet-reference"
-version = "0.8.0"
+version = "0.12.0"
 dependencies = [
  "base64",
  "hegemon-hash384",
  "hex",
  "parity-scale-codec",
  "protocol-kernel",
+ "protocol-shielded-pool",
  "protocol-versioning",
  "rand 0.8.8",
  "serde",
@@ -748,6 +749,7 @@ dependencies = [
  "sha2 0.10.9",
  "synthetic-crypto",
  "tempfile",
+ "transaction-circuit",
  "transaction-core",
  "wallet",
  "zeroize",

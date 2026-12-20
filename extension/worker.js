@@ -1,12 +1,13 @@
-import { openPage } from "./tabs.js";
+import { EXPLORER, explorerURL, rpcClient } from "./chain.js";
 import { downloadRange } from "./wallet-ranges.js";
-import { endpoint, rpcClient, walletClient } from "./rpc.js";
-import { EXPLORER, explorerURL } from "./explorer.js";
+import { requireScanner } from "./wallet-store.js";
+import { thinRequest } from "./thin.js";
+import { openPage } from "./tabs.js";
+import { endpoint, walletClient, networkFor } from "./rpc.js";
 self.openDashboard = () => openPage("index.html");
-chrome.action.onClicked.addListener(self.openDashboard);
+self.openWallet = () => openPage("wallet.html");
+chrome.action.onClicked.addListener(self.openWallet);
 
-// Only top-level tabs shipped by this extension may use this transport.
-// Neither the dashboard nor a content script can authorize a payment.
 async function run(message, wallet, signal) {
   const { url, permission } = endpoint(message.url);
   if (explorerURL(url) === EXPLORER || !(await chrome.permissions.contains({ origins: [permission] })))
@@ -18,12 +19,28 @@ async function run(message, wallet, signal) {
     message.calls.length <= 3
   )
     return rpcClient(url, signal)(...message.calls);
-  if (wallet && message.op === "range") return downloadRange(url, message.range, signal);
-  if (wallet && message.op === "capabilities") return walletClient(url, signal).capabilities();
-  if (wallet && message.op === "submit")
-    return walletClient(url, signal).submit(message.request, message.id);
-  throw Error("Unsupported RPC request");
+  if (!wallet) throw Error("Wallet requests require the wallet tab.");
+  if (message.op === "range") return downloadRange(url, message.range, signal);
+  const rpc = walletClient(url, signal, networkFor(message.network));
+  switch (message.op) {
+    case "tip":
+      return rpc.tip();
+    case "hashAt":
+      return rpc.hashAt(message.height);
+    case "capabilities":
+      return rpc.capabilities();
+    case "thinStatus":
+    case "thinScan":
+      return thinRequest(message, signal, () =>
+        requireScanner(message.network, message.walletId, message.consent, message.op),
+      );
+    case "submit":
+      return rpc.submit(message.request, message.id);
+    default:
+      throw Error("Unsupported RPC request");
+  }
 }
+// Only top-level extension tabs may use this transport.
 chrome.runtime.onConnect.addListener((port) => {
   const sender = port.sender;
   const wallet = sender?.url === chrome.runtime.getURL("wallet.html");

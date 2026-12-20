@@ -1,9 +1,9 @@
 import { openVerifier } from "./verifier.js";
 import { PUBLIC_RPC, backgroundReads as rpcClient } from "./background-rpc.js";
-import { endpoint, inclusion } from "./rpc.js";
+import { endpoint } from "./rpc.js";
 import { sync, restore, atHeight, rpcSource } from "./chain.js";
 import { CHECKPOINT_URL, downloadProof, verifyProof } from "./proofs.js";
-import { EXPLORER, explorerSource, explorerURL } from "./explorer.js";
+import { EXPLORER, explorerSource, explorerURL, inclusion } from "./chain.js";
 import { openStore } from "./store.js";
 import { openPage } from "./tabs.js";
 

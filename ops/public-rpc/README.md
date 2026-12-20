@@ -6,6 +6,10 @@ Use a **new, empty, dedicated Ubuntu 24.04 x86-64 server** with a public IPv4 ad
 
 The node uses the [v0.12.0 release](https://github.com/Pauli-Group/Hegemon/releases/tag/v0.12.0) with its pinned Linux binary, manifest and pins. The installer checks SHA-256 and the release selection before starting. The release reports incomplete production qualification. Mining and bootstrap authoring are disabled. The two bootstrap peers are the defaults named by [the pinned node](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/node/src/native/mod.rs). Check current operator guidance if they refuse connections.
 
+## Optional Thin scanner
+
+The [Thin experiment](../../docs/thin-client.md) runs as a separate loopback service. It accepts sensitive address decryption keys. The public gateway, installer and range cache do not enable the scanner. Keep it isolated from any prover and use disposable test wallets.
+
 ## Deployment
 
 From the light-client repository, use Node.js 24 and tar. These local checks make no Hetzner changes.
@@ -39,11 +43,11 @@ Use that exact URL in **Wallet → Balance & send** only after the check returns
 
 - Native `public-submit` binds to IPv4 loopback on 9944. The allowlist gateway binds to loopback on 19944. nginx terminates TLS, overwrites the client IP header, disables access logging and never retries upstream submissions. The operator can still observe IP, timing and any submitted public action.
 - The JSON-RPC gateway accepts POST to the root, with no browser origin or a Chromium extension origin. Origin filtering prevents ambient website access. It provides no authentication. Requests are capped at 256 KiB, read batches at three calls, timestamps at one height and action data at one chunk per call. The only allowed write is one standalone ordinary-format private-spend envelope. Native validation decides whether it is admissible.
-- Read methods are the six [header and action methods](../../docs/verification.md) plus `rpc_methods`, `hegemon_nodeConfig` and `hegemon_privateSpendParameters`. Limits are 2,400 method calls and three submissions per IP per minute. The node adds global backstops of 6,000 calls and 12 submissions per minute with one submission verification at a time. Check resource use and transfer charges before scaling up.
+- Read methods are the six [header and action methods](../lib/rpc.js) plus `rpc_methods`, `hegemon_nodeConfig` and `hegemon_privateSpendParameters`. Limits are 2,400 method calls and three submissions per IP per minute. The node adds global backstops of 6,000 calls and 12 submissions per minute with one submission verification at a time. Check resource use and transfer charges before scaling up.
 
 ## Binary wallet cache
 
-The public hostname serves a separate read-only service for the extension. The service binds to `127.0.0.1:19945` and reads the local public-submit listener on port 9944. No wallet state or addresses are needed. A single background loop follows the chain regardless of demand. It checks the network and the saved block hash, rewinds in 32-block steps on a fork, checks parent links and rechecks the last hash before advancing the on-disk cursor. Each block and cursor update uses an atomic rename. Restarting rechecks the saved tip before serving. An HTTP request only reads the published prefix from disk.
+The public hostname serves a separate read-only range service for bulk clients. The thin wallet uses the hosted scanner and never requests these ranges. The service binds to `127.0.0.1:19945` and reads the local public-submit listener on port 9944. No wallet state or addresses are needed. A single background loop follows the chain regardless of demand. It checks the network and the saved block hash, rewinds in 32-block steps on a fork, checks parent links and rechecks the last hash before advancing the on-disk cursor. Each block and cursor update uses an atomic rename. Restarting rechecks the saved tip before serving. An HTTP request only reads the published prefix from disk.
 
 The initial fill reads up to 32 blocks per pass with 100 ms pacing per block and a short break between passes. After catching up, the service polls every ten seconds. The files live under `/var/lib/hegemon-wallet-cache`. Allow for one file per block and monitor free space and inodes as history grows. New writes pause below 2 GiB free. Public API traffic, cache fill and other local reads share the native RPC budget.
 
@@ -63,6 +67,29 @@ Check `journalctl -u hegemon-wallet-cache` and compare its published height with
 
 - Use GET `/wallet-sync/v1/headers/{start}/{count}` or `/wallet-sync/v1/actions/{start}/{count}`. Start is a positive height. Count is 1 to 256. There are no parameters for an address, transaction, URL or arbitrary method. The nginx route limits request rate, concurrency and request size.
 - A successful response has type `application/octet-stream`. The 12-byte prefix carries four ASCII magic bytes (HGH1 or HGA1), a u32 first height and a u32 actual count. All integers are unsigned little endian. Heights are consecutive. A response can be shorter than requested when reaching the published cursor or 4 MiB. Continue from the next height. A missing range returns 404.
-- Each 536-byte header record contains the block hash, timestamp in milliseconds and two gross issued amounts as u64 values, then action count, message count, target bits and mining version as u32 values. The remaining fixed-width fields follow [headerFields](../../extension/wallet-ranges.js). The height and header history length are implicit. The wallet checks the full state-root preimage against the RPC view and verifies every reconstructed header.
-- Each action record carries a 32-byte block hash, 48-byte body digest, u32 length and canonical SCALE body. A length of zero directs the wallet to the existing hash-addressed 1 MiB chunk API for oversized blocks. Hashes must match verified headers. The wallet enforces body, ID, count and ordered root checks before scanning.
+- Each 536-byte header record contains the block hash, timestamp in milliseconds and two gross issued amounts as u64 values, then action count, message count, target bits and mining version as u32 values. The remaining fixed-width fields follow [headerFields](../lib/wallet-ranges.js). The height and header history length are implicit. Range consumers must check the full state-root preimage against the RPC view and verify every reconstructed header.
+- Each action record carries a 32-byte block hash, 48-byte body digest, u32 length and canonical SCALE body. A length of zero directs the consumer to the existing hash-addressed 1 MiB chunk API for oversized blocks. Hashes must match verified headers. Consumers must enforce body, ID, count and ordered root checks before scanning.
 - Cache entries are untrusted. Clients read the current tip directly from RPC, reject invalid frames, and stop on a branch mismatch. After a fork, allow the writer to catch up before rescanning. An unavailable cache or unsupported node leaves the original RPC path available. A server can still withhold data or hide a stronger chain.
+
+### Hosted scanner
+
+The [pool service](hegemon-scan-pool.service) uses `/opt/hegemon-scan-pool` as its working directory. Keep the repository layout for `package.json`, `ops/public-rpc/{scanner,thin,scan-pool,scan-keys,gateway}.mjs`, `extension/{rpc,thin,scanner-pins}.js`, `ops/lib/{rpc,chain,verifier}.js`, `dist/scanner/verifier.wasm` and the executable `wallet-reference/target/release/thin-index`. Build the WASM and native binary from the same branch. The native executable must support the optional starting height. The scanner needs Node.js 22 or later. Copy the bundled `dist/chromium/scan-crypto.js` into `extension/scan-crypto.js` **in the deployment directory only** to run without npm on the host. In a source checkout use `npm ci --ignore-scripts` and keep the original module.
+
+The service exposes only the scan route on IPv4 loopback port 8797. Its follower paces block downloads from port 9944. The root JSON-RPC route remains on the node. Use a dedicated exact HTTPS location for `/wallet-sync/v1/thin`, with body logging, caching, disk buffering, proxy retries and credentials disabled. Limit body size to 6,192 bytes and use per-IP request and connection limits. Keep the cache route unchanged. Wait for the height and hash to match the upstream node before switching traffic. The [capacity report](../../docs/scanner-capacity.md) describes the test setup and limits.
+
+### Scanner credentials
+
+The dedicated mainnet RPC and testnet scanner each need a different ML-KEM-1024 identity. Run these commands as root in the deployment directory on **each scanner host**. The command uses the OS random generator to create a root-only 64-byte seed. It refuses to overwrite an existing file. Keep the directory outside the web root, source checkout, release directories and deployment archives.
+
+```sh
+install -d -m 0700 /etc/hegemon-scanner
+node ops/public-rpc/scan-keys.mjs init /etc/hegemon-scanner/mlkem1024.seed
+```
+
+To redisplay the public pin and SHA-256 fingerprint, substitute `public` for `init`. The command writes only the base64 public key to stdout and its fingerprint to stderr. Verify the fingerprint out of band over an authenticated administrative connection. Add the public key to [scanner-pins.js](../../extension/scanner-pins.js) under the correct network and exact destination before building Chromium. Never trust a key fetched from the scanner API.
+
+The systemd units use `LoadCredential=scan-kem:/etc/hegemon-scanner/mlkem1024.seed`. The service reads the per-unit credential at startup. It fails to start without the expected 64 bytes. Never put the seed in an environment variable, command argument, browser, log or repository. Preserve it across redeployments. Protect any backup as carefully as the original. A copy could expose previously captured scan requests.
+
+During rollout, start a second process with the new code on an unused loopback port. Check that its GET returns the expected `keyId`, schema `hegemon.smzl.thin.v2` and the same height and hash as the local RPC. Test an encrypted request with a disposable wallet and check that a plain JSON POST is rejected. Make the matching wallet build available, then switch the exact proxy route after `nginx -t` passes. Keep TLS, disable proxy retries and run the checks again through the public hostname. Check that the upstream RPC still answers. No changes to the prover, node consensus or mining settings are needed.
+
+For planned rotation, generate a fresh seed at a new protected path. Verify the public key and release the new pin in a coordinated wallet update. Each build trusts one key per network and URL. Old clients will stop scanning at the public status check. If the old identity may be compromised, stop serving it immediately and investigate previously disclosed wallet keys. A pin change does not erase earlier disclosures.

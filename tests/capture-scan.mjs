@@ -4,8 +4,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as pause } from "node:timers/promises";
 import assert from "node:assert/strict";
 import { PUBLIC_RPC } from "../extension/background-rpc.js";
-import { chunk, rpcClient } from "../extension/rpc.js";
-import { rpcSource } from "../extension/chain.js";
+import { chunk, rpcClient } from "../ops/lib/rpc.js";
+import { rpcSource } from "../ops/lib/chain.js";
 import { json, load } from "./node.mjs";
 
 const verifier = await load();

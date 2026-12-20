@@ -1,10 +1,13 @@
-//! One instance per dedicated worker. Only the public response and a sealed
-//! WalletStore snapshot can leave the instance. Drop the instance on error.
+//! One instance per dedicated worker. Thin adds one opt-in disclosure of the
+//! primary address decryption key. Drop the entire instance on error.
 #![deny(unsafe_op_in_unsafe_fn)]
 #[path = "../../src/body.rs"]
 mod body;
 mod session;
 mod spend;
+mod thin;
+#[path = "../../src/thin_wire.rs"]
+mod thin_wire;
 
 use serde_json::json;
 use session::{Error, Result, Session};
@@ -64,6 +67,7 @@ pub extern "C" fn run(json_len: usize) -> usize {
             }
             Err(Error(code)) => json!({"error":code}),
         };
+        e.reply.zeroize();
         e.reply = serde_json::to_vec(&reply).expect("wallet reply");
         e.reply.len()
     })

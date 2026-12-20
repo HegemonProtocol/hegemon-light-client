@@ -8,10 +8,11 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 #[cfg(not(target_family = "wasm"))]
 use std::{io::Write, path::Path};
-use wallet::{
-    private_spend_rpc::SourcePrivateSpendAuthority, store::PrivateSpendAttemptStatus,
-    Poseidon2V8CanonicalBlock, WalletStore,
-};
+#[cfg(all(feature = "testnet", target_family = "wasm"))]
+use wallet::private_spend_rpc::DevelopmentPrivateSpendAuthority as Authority;
+#[cfg(not(all(feature = "testnet", target_family = "wasm")))]
+use wallet::private_spend_rpc::SourcePrivateSpendAuthority as Authority;
+use wallet::{store::PrivateSpendAttemptStatus, Poseidon2V8CanonicalBlock, WalletStore};
 use zeroize::Zeroizing;
 
 #[derive(Debug)]
@@ -33,8 +34,16 @@ type Storage = Path;
 #[cfg(target_family = "wasm")]
 type Storage = [u8];
 
+#[cfg(all(feature = "testnet", target_family = "wasm"))]
+pub const GENESIS: &str = "0x4a815cc3651a6c042e6b088b7aaeba73eb9328792cd8bb242a909e1eab99c279";
+#[cfg(all(feature = "testnet", target_family = "wasm"))]
+const MANIFEST: &[u8] = include_bytes!("../testnet.json");
+
+#[cfg(not(all(feature = "testnet", target_family = "wasm")))]
 pub const GENESIS: &str = "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3";
+#[cfg(not(all(feature = "testnet", target_family = "wasm")))]
 const MANIFEST: &[u8] = include_bytes!("../smzl.json");
+
 const CHUNK: usize = 1024 * 1024;
 
 pub fn hex_bytes<const N: usize>(s: &str) -> Result<[u8; N]> {
@@ -53,6 +62,8 @@ pub enum ScanMode {
     Standard,
     #[cfg(target_family = "wasm")]
     ResumeStandard,
+    #[cfg(target_family = "wasm")]
+    Thin,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +73,8 @@ pub enum Request {
     Open {
         #[serde(default)]
         mode: ScanMode,
+        #[cfg(target_family = "wasm")]
+        ledger: Option<String>,
         backup: String,
         password: Vec<u8>,
         address: String,
@@ -70,6 +83,12 @@ pub enum Request {
         genesis: String,
         height: u64,
         hash: String,
+    },
+    #[cfg(target_family = "wasm")]
+    ScanKey,
+    #[cfg(target_family = "wasm")]
+    ThinSnapshot {
+        snapshot: String,
     },
     Rewind,
     Chunk {
@@ -103,8 +122,10 @@ pub struct Header {
 pub struct Session {
     mode: ScanMode,
     pub store: WalletStore,
-    pub authority: SourcePrivateSpendAuthority,
-    target: (u64, [u8; 32]),
+    pub authority: Authority,
+    pub(super) target: (u64, [u8; 32]),
+    #[cfg(target_family = "wasm")]
+    pub(super) thin: crate::thin::State,
     partial: Option<(Header, Vec<u8>)>,
     pub sent: Option<([u8; 32], [u8; 48])>,
 }
@@ -230,10 +251,20 @@ impl Session {
             action_bytes: actions.into_iter().map(<[u8]>::to_vec).collect(),
         };
         match self.mode {
+            #[cfg(target_family = "wasm")]
+            ScanMode::Thin => return Err(Error("invalid")),
+            // The upstream launch projection is production-only. On the development
+            // chain both local modes use the development authority and verify proofs.
+            // Standard still has its own view-only cache and cannot spend.
+            #[cfg(all(feature = "testnet", target_family = "wasm"))]
+            ScanMode::Enhanced | ScanMode::Standard | ScanMode::ResumeStandard => self
+                .store
+                .apply_private_spend_development_block(&block, &self.authority),
+            #[cfg(not(all(feature = "testnet", target_family = "wasm")))]
             ScanMode::Enhanced => self
                 .store
                 .apply_private_spend_source_block(&block, &self.authority),
-            #[cfg(target_family = "wasm")]
+            #[cfg(all(target_family = "wasm", not(feature = "testnet")))]
             ScanMode::Standard | ScanMode::ResumeStandard => {
                 // The launch projection supports additional routes. Restrict it to
                 // SMZL rewards and PrivateSpend, as in the source verifier. SCALE
@@ -287,6 +318,8 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
         Request::Hello => Ok(json!({"protocol":1})),
         Request::Open {
             mode,
+            #[cfg(target_family = "wasm")]
+            ledger,
             backup,
             password,
             address,
@@ -300,7 +333,23 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
             if session.is_some() || height > u32::MAX as u64 || genesis != GENESIS {
                 return Err(Error("network"));
             }
-            let authority = SourcePrivateSpendAuthority::from_verified_node(
+            // Chromium transports the development manifest's large u64 limbs
+            // as decimal strings. Restore only that field before exact comparison.
+            #[cfg(all(feature = "testnet", target_family = "wasm"))]
+            let config = {
+                let mut config = config;
+                let root = config
+                    .pointer_mut("/networkManifest/development_candidate/note_genesis_root")
+                    .and_then(Value::as_array_mut)
+                    .ok_or("network")?;
+                for limb in root {
+                    if let Some(text) = limb.as_str() {
+                        *limb = Value::from(text.parse::<u64>().map_err(|_| "network")?);
+                    }
+                }
+                config
+            };
+            let authority = Authority::from_verified_node(
                 MANIFEST,
                 hex_bytes(GENESIS)?,
                 hex_bytes(&genesis)?,
@@ -310,7 +359,10 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
             )
             .map_err(|_| "network")?;
             let store = open_store(dir, mode, &backup, &password, &address)?;
+            #[cfg(not(all(feature = "testnet", target_family = "wasm")))]
             store.initialize_private_spend_source_context(&authority)?;
+            #[cfg(all(feature = "testnet", target_family = "wasm"))]
+            store.initialize_private_spend_development_context(&authority)?;
             // A previous process could have stopped while proving. Only
             // unexportable preparations may be cancelled under the writer lock.
             for attempt in store.private_spend_attempts()? {
@@ -318,7 +370,11 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                     store.cancel_private_spend_preparation(attempt.id)?;
                 }
             }
+            #[cfg(target_family = "wasm")]
+            let thin = crate::thin::State::open(&store, ledger)?;
             let s = Session {
+                #[cfg(target_family = "wasm")]
+                thin,
                 mode,
                 store,
                 authority,
@@ -332,6 +388,29 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
         }
         command => {
             let s = session.as_mut().ok_or("locked")?;
+            #[cfg(target_family = "wasm")]
+            if matches!(s.mode, ScanMode::Thin) {
+                return match command {
+                    Request::ScanKey if s.sent.is_none() => crate::thin::scan_key(s),
+                    Request::ThinSnapshot { snapshot } if s.sent.is_none() => {
+                        crate::thin::accept(s, snapshot)
+                    }
+                    Request::Balance => crate::thin::balance(s),
+                    Request::Pay {
+                        recipient,
+                        amount,
+                        fee,
+                    } if s.sent.is_none() => crate::thin::pay(s, &recipient, &amount, &fee),
+                    Request::Ack { hash } => {
+                        let (_, expected) = s.sent.ok_or("invalid")?;
+                        if hex_bytes::<48>(&hash)? != expected {
+                            return Err(Error("uncertain"));
+                        }
+                        crate::thin::ack(s, expected)
+                    }
+                    _ => Err(Error("invalid")),
+                };
+            }
             match command {
                 Request::Rewind if s.sent.is_none() && s.partial.is_none() => {
                     let height = s
@@ -352,7 +431,16 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                     index,
                     data,
                 } if s.sent.is_none() => s.chunk(header, index, &data),
-                Request::Balance => s.balance(),
+                Request::Balance => {
+                    #[cfg(target_family = "wasm")]
+                    {
+                        let mut balance = s.balance()?;
+                        balance["otherPending"] = Value::Bool(s.thin.blocks_local_send(&s.store)?);
+                        Ok(balance)
+                    }
+                    #[cfg(not(target_family = "wasm"))]
+                    s.balance()
+                }
                 Request::Pay {
                     recipient,
                     amount,

@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { atHeight, restore, sync } from "../extension/chain.js";
-import { CHECKPOINT_URL, downloadProof } from "../extension/proofs.js";
-import { EXPLORER, explorerSource } from "../extension/explorer.js";
+import { atHeight, restore, sync } from "../ops/lib/chain.js";
+import { CHECKPOINT_URL, downloadProof } from "../ops/lib/proofs.js";
+import { EXPLORER, explorerSource } from "../ops/lib/explorer.js";
 import { explorerReply, json, load } from "./node.mjs";
 
 const bytes = readFileSync("tests/fixtures/smzl/502.bin");

@@ -1,15 +1,19 @@
 {
   "manifest_version": 3,
-  "name": "Hegemon Light Client",
-  "version": "0.8.0",
+  "name": "Hegemon Wallet",
+  "version": "0.12.0",
   "minimum_chrome_version": "120",
-  "description": "Verify Hegemon headers and STARK checkpoints. Create a wallet offline, scan notes and prove HGN payments in Chromium.",
+  "description": "Verify Hegemon headers and STARK checkpoints, scan locally or opt into server scans, and prove HGN payments in Chromium.",
   "cross_origin_embedder_policy": { "value": "require-corp" },
   "cross_origin_opener_policy": { "value": "same-origin" },
   "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
-  "action": { "default_title": "Open Hegemon Light Client" },
+  "action": { "default_title": "Open Hegemon Wallet" },
   "background": { "service_worker": "worker.js", "type": "module" },
-  "host_permissions": ["http://127.0.0.1/*", "https://static.176.218.29.2.clients.your-server.de/*"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "https://static.176.218.29.2.clients.your-server.de/*",
+    "https://static.77.36.222.5.clients.your-server.de/*"
+  ],
   "optional_host_permissions": ["http://localhost/*", "https://*/*"],
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https: http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"

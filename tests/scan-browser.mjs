@@ -1,3 +1,4 @@
+import { chooseMode } from "./mode.mjs";
 import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { chromium } from "playwright-core";
 import { mkdir, readFile, mkdtemp, rm } from "node:fs/promises";
@@ -35,7 +36,7 @@ try {
   // Exercise pool startup even in the quick suite, without a paid action.
   await page.evaluate(async () => {
     if (!crossOriginIsolated) throw Error("Wallet page must be isolated");
-    const engine = new Worker("wallet-local.js", { type: "module" });
+    const engine = new Worker("wallet-worker.js", { type: "module" });
     const watchers = [];
     try {
       await new Promise((resolve, reject) => {
@@ -55,13 +56,14 @@ try {
             else resolve();
           }
         };
-        engine.postMessage({ op: "hello", proving: true });
+        engine.postMessage({ op: "hello", proving: true, walletId: 1, network: "mainnet" });
       });
     } finally {
       engine.terminate();
       for (const port of watchers) port.close();
     }
   });
+  await chooseMode(page, "enhanced", "#access-mode");
   await page.click("#switch");
   await page.setInputFiles("#file", {
     name: "backup.db",
@@ -75,8 +77,7 @@ try {
   const url = rpc.url;
   assert.equal(new URL(url).hostname, "127.0.0.1");
   await page.fill("#wallet-url", url);
-  async function scan(password = pass) {
-    await page.fill("#scan-password", password);
+  async function scan() {
     await page.click("#scan");
     await page.waitForFunction(
       () =>
@@ -84,9 +85,6 @@ try {
         document.getElementById("feedback").classList.contains("error"),
     );
   }
-  await scan("wrong passphrase");
-  assert.match(await page.textContent("#feedback"), /passphrase/);
-  assert.equal(await page.isVisible("#inventory"), false);
   const body = rows[1].chunk.chunk;
   rows[1].chunk.chunk = "0xff" + body.slice(4);
   await scan();
@@ -98,7 +96,7 @@ try {
   assert.equal(await page.isVisible("#inventory"), true, message);
   assert.equal(await page.textContent("#available"), "0.00000000");
   assert.equal(await page.isDisabled("#send"), true);
-  assert.equal(await page.inputValue("#scan-password"), "");
+  assert.equal(await page.locator("#scan-password").count(), 0);
   assert.match(await page.textContent("#at-block"), /Block 2/);
   const reads = () => rpc.calls.filter((q) => q.method === "chain_getBlockActionsChunk");
   assert.deepEqual(
@@ -203,9 +201,19 @@ try {
     };
     const events = (window.testPayments = []);
     window.expireReference = true;
+    // Mock both the unlocked scan port and the fresh proving worker.
+    window.NativeChannel = window.MessageChannel;
+    window.MessageChannel = class {
+      constructor() {
+        this.port1 = new Worker();
+        this.port1.close = () => {};
+        this.port2 = new globalThis.NativeChannel().port2;
+      }
+    };
     window.Worker = class {
       terminate() {}
       postMessage(msg) {
+        if (msg.op === "close") return;
         if (msg.op === "pay") events.push([msg.op, msg.amount, msg.fee]);
         if (msg.op === "release") events.push(["release"]);
         if (msg.op === "check" && window.expireReference && events.length) {
@@ -241,22 +249,22 @@ try {
   const recipient = await page.inputValue("#address");
   await page.click("#again");
   await page.fill("#wallet-url", rpc.url);
-  await page.fill("#scan-password", pass);
+
   await page.click("#scan");
   await page.click("#send");
   await page.fill("#destination", recipient);
   await page.fill("#amount", "4");
   await page.fill("#fee", "0.00005");
-  await page.click("#compose button");
+  await page.click("#compose button.primary");
   assert.match(await page.textContent("#feedback"), /including the fee/);
   await page.fill("#amount", "1");
-  await page.click("#compose button");
+  await page.click("#compose button.primary");
   assert.equal(await page.inputValue("#pay-to"), recipient);
   assert.equal(await page.textContent("#total"), "1.00005000 HGN");
   await page.fill("#pay-password", pass);
   await page.click("#back");
   assert.equal(await page.inputValue("#pay-password"), "");
-  await page.click("#compose button");
+  await page.click("#compose button.primary");
   assert.deepEqual(await page.evaluate(() => window.testPayments), []);
   await page.screenshot({ path: "test-results/review.png", fullPage: true });
   await page.fill("#pay-password", pass);
@@ -269,7 +277,7 @@ try {
   await page.fill("#destination", recipient);
   await page.fill("#amount", "1");
   await page.fill("#fee", "0.00005");
-  await page.click("#compose button");
+  await page.click("#compose button.primary");
   await page.fill("#pay-password", pass);
   await page.click("#confirm-send");
   await page.waitForSelector("#inventory:visible");

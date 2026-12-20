@@ -1,0 +1,215 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="lab" viewBox="0 0 480 600" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+ <defs>
+  <linearGradient id="lab-wall" x2="0" y2="1"><stop stop-color="#212546"/><stop offset=".52" stop-color="#443451"/><stop offset="1" stop-color="#191933"/></linearGradient>
+  <radialGradient id="lab-slate" cx=".25" cy=".15" r=".97"><stop stop-color="#326863"/><stop offset=".4" stop-color="#1c5053"/><stop offset=".85" stop-color="#10363e"/><stop offset="1" stop-color="#0b2936"/></radialGradient>
+  <radialGradient id="lab-light" cx=".5" cy="0" r=".98"><stop stop-color="#ffdc76" stop-opacity=".46"/><stop offset=".39" stop-color="#fff491" stop-opacity=".14"/><stop offset="1" stop-color="#fff891" stop-opacity="0"/></radialGradient>
+  <linearGradient id="lab-brass" x1=".15" x2=".9" y2=".4"><stop stop-color="#f9a758"/><stop offset=".35" stop-color="#ffea99"/><stop offset=".7" stop-color="#eca449"/><stop offset="1" stop-color="#9b502e"/></linearGradient>
+  <linearGradient id="lab-wood" x2="0" y2="1"><stop stop-color="#eaac62"/><stop offset=".14" stop-color="#bb7040"/><stop offset=".43" stop-color="#984430"/><stop offset=".8" stop-color="#6a2f2c"/><stop offset="1" stop-color="#462935"/></linearGradient>
+  <linearGradient id="lab-coat" x1=".14" y1=".14" x2=".91" y2=".9"><stop stop-color="#fffcec"/><stop offset=".28" stop-color="#f1f6f0"/><stop offset=".6" stop-color="#c3d8e9"/><stop offset=".9" stop-color="#92afd0"/><stop offset="1" stop-color="#7793bf"/></linearGradient>
+  <linearGradient id="lab-fabric" x2="0" y2="1"><stop stop-color="#fff8df"/><stop offset=".6" stop-color="#e0eef8"/><stop offset="1" stop-color="#9abada"/></linearGradient>
+  <radialGradient id="lab-skin" cx=".18" cy=".32" r=".83"><stop stop-color="#ffc486"/><stop offset=".62" stop-color="#e38555"/><stop offset="1" stop-color="#ad4e3c"/></radialGradient>
+  <linearGradient id="lab-hand" x1=".23" x2=".72" y2="1"><stop stop-color="#ffc48c"/><stop offset=".55" stop-color="#e98f5c"/><stop offset="1" stop-color="#ae4734"/></linearGradient>
+  <linearGradient id="lab-hair" x1=".2" x2=".8" y2=".97"><stop stop-color="#fffbd9"/><stop offset=".25" stop-color="#fff5e1"/><stop offset=".64" stop-color="#c2d6e4"/><stop offset=".83" stop-color="#829bba"/><stop offset="1" stop-color="#536d95"/></linearGradient>
+  <linearGradient id="lab-beard" x1=".05" y1=".5" x2=".9" y2=".76"><stop stop-color="#554461"/><stop offset=".4" stop-color="#383150"/><stop offset="1" stop-color="#1f203b"/></linearGradient>
+  <linearGradient id="lab-tie" x1=".33" x2=".5" y2="1"><stop stop-color="#ffca64"/><stop offset=".4" stop-color="#ff8544"/><stop offset="1" stop-color="#bf3e37"/></linearGradient>
+  <linearGradient id="lab-lens" x1=".2" x2=".9" y2=".9"><stop stop-color="#f9f9c9" stop-opacity=".35"/><stop offset=".42" stop-color="#83e5f9" stop-opacity=".05"/><stop offset=".9" stop-color="#4fbde9" stop-opacity=".31"/></linearGradient>
+  <linearGradient id="lab-cup"><stop stop-color="#237e8b"/><stop offset=".3" stop-color="#36a7a1"/><stop offset=".7" stop-color="#086172"/><stop offset="1" stop-color="#0d434f"/></linearGradient>
+  <radialGradient id="lab-glow"><stop stop-color="#ffdb63" stop-opacity=".76"/><stop offset="1" stop-color="#ffba41" stop-opacity="0"/></radialGradient>
+  <linearGradient id="lab-desk" x2="0" y2="1"><stop stop-color="#784039"/><stop offset=".11" stop-color="#422738"/><stop offset=".33" stop-color="#1c1e39"/><stop offset="1" stop-color="#0b1428"/></linearGradient>
+  <pattern id="lab-powder" patternUnits="userSpaceOnUse" width="76" height="83" fill="#f9fbc3">
+   <circle cx="4" cy="29" r=".7"/><circle cx="41" cy="44" r="1.2"/><circle cx="53" cy="70" r=".63"/><circle cx="45" cy="3" r=".9"/><circle cx="23" cy="36" r=".54"/><circle cx="14" cy="64" r="1.1"/><circle cx="65" cy="29" r=".5"/><circle cx="26" cy="18" r=".6"/><circle cx="31" cy="75" r=".7"/><circle cx="59" cy="59" r=".45"/>
+  </pattern>
+  <pattern id="lab-grid" patternUnits="userSpaceOnUse" width="26" height="26"><path d="M0 26V0H26" stroke="#acf4df" stroke-width="1"/></pattern>
+  <clipPath id="lab-wipe"><path id="lab-remaining"/></clipPath>
+  <path id="lab-star" fill="#ffe987" d="M0-8Q1-1 6 0Q1 1 0 8Q-1 1-6 0Q-1-1 0-8"/>
+  <g id="lab-block">
+   <rect x="-31" y="-41" width="62" height="82" rx="7" fill="#a0cfb4" stroke="#253b3d" stroke-width="3"/>
+   <rect x="-26" y="-39" width="55" height="77" rx="5" fill="url(#lab-wood)" stroke="#6a3632" stroke-width="2"/>
+   <path d="M-20-32V30" stroke="#edb36e" stroke-width="3" opacity=".6"/>
+  </g>
+ </defs>
+
+ <!-- Tall, green slate with a warm oak ledge, old chalk streaks and a brass reading light. -->
+ <path d="M-270-380H750V960H-270Z" fill="url(#lab-wall)"/>
+ <g stroke="#766070" opacity=".26" stroke-width="3"><path d="M18-120V531M91-153V531M164-153V531M237-153V531M310-153V531M383-153V531M456-153V531"/></g>
+ <path d="M-206 50H676V435H-206Z" fill="#131731" opacity=".85"/>
+ <rect x="-82" y="43" width="660" height="375" fill="url(#lab-wood)"/>
+ <rect x="-79" y="60" width="656" height="343" fill="url(#lab-slate)"/>
+ <path d="M-82 60H582V407H-82Z" fill="url(#lab-grid)" opacity=".084"/>
+ <path d="M-53 61H537V407H-53Z" fill="url(#lab-powder)" opacity=".2"/>
+ <g opacity=".043" stroke="#b3ffc9">
+   <path d="M-31 186Q79 152 226 168M64 369Q235 338 411 363M-33 327Q117 352 285 308M429 126Q316 117 283 140" stroke-width="16"/>
+   <path d="M136 140Q170 174 247 151M216 262L400 302M-22 352L85 381M4 387L137 369M119 358L246 351M391 325L490 353M-8 173Q84 151 174 159" stroke-width="5"/>
+   <path d="M-10 176Q84 152 178 160M0 197L90 190M4 329Q109 344 290 305M107 356L259 349M164 365L234 361" stroke-width="2"/>
+ </g>
+ <path d="M-84 44H590" stroke="#ffd593" stroke-width="3"/><path d="M-84 58H590" stroke="#633736" stroke-width="4"/>
+ <path d="M-84 62H590" stroke="#12192e" opacity=".37" stroke-width="4"/>
+ <path d="M-56 400H570V412H-56Z" fill="url(#lab-wood)" stroke="#81402a" stroke-width="1.5"/>
+ <path d="M-46 401H575" stroke="#efb265" stroke-width="4"/>
+ <path d="M-48 412H578V421H-48Z" fill="url(#lab-wood)"/>
+ <path d="M-48 412H578" stroke="#eba369" stroke-width="2"/>
+ <path d="M190 397h29m7-1 22-1" stroke="#fff4cf" stroke-width="5"/>
+ <path d="M153 396l22 1" stroke="#ef9a87" stroke-width="6"/>
+ <g transform="translate(119,0)">
+  <path d="M-41-167v192M43-167v192" stroke="#101a30" stroke-width="5"/>
+  <path d="M-42-167v192M42-167v192" stroke="#52576c" stroke-width="1.5"/>
+  <path d="M-51 26v-10h19v10M33 26v-10h19v10" fill="url(#lab-brass)" stroke="#472b29" stroke-width="2"/>
+  <path d="M-83 44Q-78 22-54 22H56Q76 22 84 44Z" fill="#193e48" stroke="#171e35" stroke-width="3"/>
+  <path d="M-69 32Q-64 25-53 25H32" stroke="#618c87" stroke-width="3"/>
+  <rect x="-87" y="40" width="174" height="9" rx="4" fill="url(#lab-brass)"/>
+  <rect x="-78" y="46" width="156" height="5" rx="2" fill="#fff4ae"/>
+  <path d="M-75 50H75L207 317H-207Z" fill="url(#lab-light)"/>
+ </g>
+ <!-- Faint coordinate plot and notes on the slate. The actual writing is drawn stroke by stroke. -->
+ <g transform="translate(15 233) scale(.78)" stroke="#adf3db" opacity=".67" stroke-width="2">
+  <path d="M0 64H91l-6-4m6 4-6 5M47 90L46 0l-4 8m4-8 5 7"/>
+  <path d="M8 9Q44 115 83 9" stroke="#ffe089" stroke-width="2.9"/>
+  <path d="M19 37V64M68 42V64" stroke-dasharray="3 5"/>
+  <circle cx="19" cy="37" r="3.3" fill="#ffffbf"/><circle cx="68" cy="42" r="3.3" fill="#ffffbf"/>
+  <path d="m84 74 8 8m0-9-9 11M29 4q3 14 9-2l-4 12-5 3"/>
+ </g>
+ <g stroke="#aef0dd" stroke-width="1.9" opacity=".48">
+  <path d="M14 191q38-15 49-36m-9 4 10-4v10" stroke-dasharray="3 5"/>
+  <path d="M24 329l19-1-12 10 12 10-22 1 9-11Z" stroke-width="2.6"/>
+  <path d="M47 343q8-23 10 1m5-7-5 6 6 4m3-11-4 11M9 232h14l8-13m-20 7 4 6"/>
+ </g>
+ <g id="lab-formula" stroke-width="3.1" stroke="#fffadd" opacity=".95"></g>
+ <path d="M29 141Q118 135 208 139M68 145Q118 142 171 143" stroke="#ffcf69" stroke-width="2.6" opacity=".9"/>
+ <g clip-path="url(#lab-wipe)">
+   <g id="lab-calculation" stroke="#fffde7" stroke-width="2.95"></g>
+ </g>
+ <use id="lab-block-tray" href="#lab-block" transform="translate(102 381) rotate(90) scale(.61 1)"/>
+ <g id="lab-dust" fill="#fff6c7"/>
+ <!-- The idea bulb belongs to the illustration, never to the payment state. -->
+ <g id="lab-idea" opacity="0" transform="translate(258 109)">
+  <circle r="60" fill="url(#lab-glow)"/>
+  <path d="M-8 16Q-9 9-15 3C-29-26 22-34 18-5C17 4 8 7 8 16Z" fill="#ffe86d" stroke="#fff0a0" stroke-width="3"/>
+  <path d="M-2 16-6-1 0 3 6-1 2 16" stroke="#e88236" stroke-width="2.6"/>
+  <path d="M-7 18H7L5 25H-5Z" fill="#72bed0" stroke="#21495d" stroke-width="2"/>
+  <path d="M-6 21H6" stroke="#ecfbff" stroke-width="1.7"/>
+  <path d="M-11-6Q-10-13-3-14" stroke="white" stroke-width="3"/>
+  <path d="M-2-30V-38M-25-20-31-26M24-22l6-7M27 0l9 1M-28 3l-9 2" stroke="#ffea87" stroke-width="3.2"/>
+  <use href="#lab-star" x="26" y="19"/><use href="#lab-star" x="-19" y="-32"/>
+ </g>
+ <!-- Back view. His weight moves from the right hip as he reaches across the board. -->
+ <g id="lab-professor">
+  <path d="M308 456L438 462 445 562H287Z" fill="#18283f"/>
+  <path d="M414 312Q457 316 468 362L485 434Q489 470 450 496L417 476 436 431 398 370Z" fill="url(#lab-coat)" stroke="#15273e" stroke-width="3.5"/>
+  <path d="M464 383L468 421Q465 434 434 444L455 424Z" fill="#6684b0"/>
+  <path d="M456 353L466 390" stroke="#c5dfec" stroke-width="3"/>
+  <path d="M327 271L319 309 395 322 393 257Z" fill="url(#lab-skin)" stroke="#602c33" stroke-width="3"/>
+  <path d="M325 273L329 287Q356 309 389 292L398 274Z" fill="#913a30" opacity=".78"/>
+  <path d="M313 285Q346 305 397 282L407 305 365 329 301 308Z" fill="#186272" stroke="#173448" stroke-width="3"/>
+  <path d="M318 291Q350 305 394 288" stroke="#5ed2cb" stroke-width="3"/>
+  <path d="M309 295C280 306 265 309 260 346L274 373Q283 422 274 452L251 543 355 550 369 500 372 546 465 548 442 440Q431 399 448 342Q448 322 416 310L399 297Z" fill="url(#lab-coat)" stroke="#14243d" stroke-width="3.5"/>
+  <path d="M275 322Q295 310 318 308L339 334 308 409 307 453 289 506 254 540Q293 413 275 361Z" fill="#fffaed" opacity=".75"/>
+  <path d="M433 335Q396 412 410 426L431 417 399 449 438 439Q432 396 448 344Z" fill="#6987b1" opacity=".66"/>
+  <path d="M414 321Q442 321 441 358M289 451Q298 419 284 392" stroke="#ffffee" stroke-width="4"/>
+  <path d="M359 326Q374 394 362 459M367 469L369 495M275 450Q304 459 325 465M391 459Q428 444 444 442" stroke="#7093bd" stroke-width="2.5" opacity=".72"/>
+  <path d="M278 438Q316 455 345 450M446 476L429 494M407 329Q422 335 425 351" stroke="#7896b9" stroke-width="2"/>
+  <path d="M303 302L315 287Q350 307 400 288L416 309Q353 336 303 302Z" fill="url(#lab-fabric)" stroke="#667da9" stroke-width="2.4"/>
+  <path d="M313 293Q351 315 399 295" stroke="#fff4ca" stroke-width="3"/>
+  <path d="M315 307Q367 326 411 308L406 321Q370 341 315 307" fill="#5880a1" opacity=".35"/>
+  <g transform="translate(368 362) rotate(4)" stroke="#48819d" stroke-width="3" opacity=".86">
+   <path d="M0-25L24 17H-24Z"/><circle cy="-1" r="16" fill="#d9ebf5"/>
+   <path d="M-6-7V6M6-7V6M-6-1H6"/>
+  </g>
+  <!-- A notebook tucked behind his back, with one finger holding his place. -->
+  <g transform="rotate(13 385 482)">
+   <rect x="347" y="419" width="70" height="99" rx="5" fill="#582f34" stroke="#14243e" stroke-width="3"/>
+   <path d="M355 420H416V509H355Q349 508 349 503V429Q349 421 355 420" fill="#ffdf9a"/>
+   <rect x="344" y="426" width="71" height="95" rx="6" fill="#a24738" stroke="#6d3035" stroke-width="2"/>
+   <path d="M356 426V520M410 433H362V513H410Z" stroke="#e8a354" stroke-width="1.6"/><path d="M349 435V510" stroke="#f8b358" stroke-width="2.5"/>
+   <path d="M368 441H402M375 447H396" stroke="#ffe6a2" stroke-width="2"/>
+   <path d="M398 417V440L403 435 408 440V417Z" fill="#3ac5b5"/>
+  </g>
+  <path d="M438 449Q420 459 404 455L383 448Q377 446 375 452Q373 456 387 461L395 465 372 465Q362 468 370 476Q363 481 373 487Q368 495 385 496Q386 505 408 500L435 486 455 474Z" fill="url(#lab-hand)" stroke="#622f32" stroke-width="2.8"/>
+  <path d="M371 476L393 475M374 487L399 483M386 496L403 492" stroke="#a1433a" stroke-width="2.4"/>
+  <path d="M428 451L441 442 467 471 443 492Q428 479 428 451Z" fill="#1d7180" stroke="#1d4053" stroke-width="3"/>
+  <path d="M433 442L470 421Q477 441 482 459L450 486Q432 473 433 442Z" fill="url(#lab-coat)" stroke="#364968" stroke-width="2.8"/>
+  <path d="M440 449L458 468" stroke="#fff4d8" stroke-width="4"/>
+  <circle cx="454" cy="472" r="3" fill="#547999"/>
+  <g id="lab-head">
+   <path d="M263 186Q247 230 268 256Q276 283 316 287L371 284 409 252 407 179Z" fill="url(#lab-skin)" stroke="#462935" stroke-width="3"/>
+   <path d="M265 211Q243 204 248 226Q252 246 269 245M400 213Q428 186 427 221Q421 246 400 247" fill="url(#lab-hand)" stroke="#673342" stroke-width="3"/>
+   <path d="M417 218Q414 208 405 229M255 220Q261 216 262 234" stroke="#a54539" stroke-width="3.5"/>
+   <path d="M269 229Q273 268 301 284Q334 299 368 289L403 249Q410 210 397 184L267 173Z" fill="url(#lab-beard)" stroke="#26213a" stroke-width="3"/>
+   <path d="M272 252Q280 276 320 287M314 273Q341 287 358 275M394 235Q398 254 381 265" stroke="#867183" stroke-width="3"/>
+   <!-- Brass spectacles peeking around the temple, facing the chalk. -->
+   <path d="M265 198Q240 185 238 224Q237 248 259 244" stroke="#261f32" stroke-width="7"/>
+   <path d="M263 198Q240 187 238 223Q237 247 258 243M239 214L264 206" stroke="url(#lab-brass)" stroke-width="3.8"/>
+   <path d="M241 217L251 211 249 239Q241 236 241 217" fill="url(#lab-lens)"/>
+   <path d="M404 212Q411 203 422 207" stroke="#eeb460" stroke-width="4"/>
+   <!-- Tousled silver curls with a warm rim light and cool reflected light underneath. -->
+   <path d="M263 211Q242 210 246 185Q224 175 236 155Q243 144 260 149Q242 138 245 119Q257 132 269 127Q268 103 295 101Q284 85 306 76Q300 91 319 91Q330 67 356 79Q371 84 371 96Q382 72 402 80Q388 85 392 103Q429 86 432 123Q448 112 458 124Q445 125 444 143Q473 148 462 175Q458 187 446 186Q470 197 469 212Q452 204 444 214Q453 239 422 239Q433 267 399 268Q390 282 374 276Q360 290 349 279Q317 294 310 266Q284 274 279 249Q265 243 268 225Z" fill="url(#lab-hair)" stroke="#15283e" stroke-width="4"/>
+   <path d="M249 185Q236 178 238 165Q241 153 256 154M273 129Q270 110 300 105M320 95Q334 66 361 87M395 108Q418 97 427 120M445 145Q463 151 461 163" stroke="#fff6d3" stroke-width="4.4"/>
+   <path d="M252 184Q272 201 297 183Q274 206 299 220Q268 222 270 204Q252 206 252 184M274 223Q296 241 322 211Q319 234 337 237Q317 245 307 234Q289 257 274 223Z" fill="#8fa9c7"/>
+   <path d="M311 247Q328 258 344 238Q349 258 372 249Q392 252 394 225Q420 236 437 209Q432 227 411 235Q412 260 394 257Q382 278 362 259Q342 278 332 261Q316 266 311 247" fill="#6b82a8"/>
+   <path d="M268 179Q263 140 302 145Q278 154 301 167Q286 162 268 179M327 127Q344 114 366 130Q376 135 396 119Q393 141 368 143Q338 141 327 127" fill="#eff6ef"/>
+   <path d="M285 196Q296 175 315 190Q328 196 342 182Q339 213 315 210Q300 195 285 196M369 169Q396 182 409 153Q422 180 403 193Q383 208 369 169" fill="#a5bbd3"/>
+   <path d="M256 169Q258 143 285 140M312 120Q302 93 337 97M318 157Q303 131 333 127M366 114Q378 124 392 116M414 144Q439 136 443 164M425 194Q441 197 451 183M345 191Q357 169 375 188M283 221Q304 236 319 214M343 223Q357 244 377 220" stroke="#fffbe1" stroke-width="4.4" opacity=".92"/>
+   <path d="M312 167Q339 185 355 155M348 125Q359 142 388 134M384 215Q403 227 413 203M295 254Q304 261 318 247M365 259Q378 271 392 256M331 280Q347 279 348 266" stroke="#6b85a8" stroke-width="3.3" opacity=".78"/>
+   <path d="M258 159Q260 146 282 144M321 116Q317 98 341 100M341 201Q349 187 363 190M404 150Q413 126 436 143" stroke="#fffde6" stroke-width="2.4"/>
+  </g>
+ </g>
+ <!-- The jacket and cuff pivot independently about the elbow and wrist. -->
+ <g id="lab-upper">
+  <path d="M-31 6Q-22-37 11-29Q32-24 30 12L25 103Q24 130-3 132Q-32 131-31 108L-26 61Z" fill="url(#lab-coat)" stroke="#273552" stroke-width="3.1"/>
+  <path d="M-22 54Q-10 74 19 77L-12 78 4 94Q-21 88-22 54M21 5Q21 23 9 47L26 32Z" fill="#7f9ec6" opacity=".65"/>
+  <path d="M-23 12Q-18-26 9-21" stroke="#fffcea" stroke-width="4"/>
+ </g>
+ <g id="lab-lower">
+  <path d="M-27 2Q-26-29 4-29Q33-25 29 15L23 96-26 97Z" fill="url(#lab-coat)" stroke="#22344d" stroke-width="3"/>
+  <path d="M-25 10L-2 33-15 12 14 29-2 4 15-8Q-9-14-25 10Z" fill="#87a4c8" opacity=".7"/>
+  <path d="M24 20L21 65" stroke="#fff7d9" stroke-width="4"/>
+  <path d="M-17 87L-15 118H16L18 87" fill="#1f7783" stroke="#173545" stroke-width="3"/>
+  <path d="M-16 106L16 106" stroke="#83e1d8" stroke-width="2"/>
+ </g>
+ <g id="lab-grip">
+  <g id="lab-writing">
+   <path d="M1 3L18 25" stroke="#473543" stroke-width="9"/><path d="M1 2L18 25" stroke="#fff9d5" stroke-width="6"/>
+   <path d="M11 26Q3 24 6 17Q4 11 11 10Q14 6 19 10L31 17Q40 21 40 32L42 48 21 55 14 44 6 34Q4 29 11 26Z" fill="url(#lab-hand)" stroke="#692e32" stroke-width="2.6"/>
+   <path d="M24 40Q26 33 20 29L12 23Q6 20 10 16Q14 12 21 17L29 23" fill="#ef9f6e" stroke="#963f34" stroke-width="2"/>
+   <path d="M9 26L15 30M10 35L14 37" stroke="#b4543b" stroke-width="2"/>
+   <path d="M16 11L24 15" stroke="#ffdf99" stroke-width="2"/>
+  </g>
+  <g id="lab-erasing" opacity="0">
+   <use href="#lab-block" id="lab-block-held"/>
+   <path d="M25 55L18 33Q0 24-7 5L-12-9Q-12-17-5-14L4 2-1-21Q-1-27 6-26L12-1 12-22Q15-29 20-22L23 0 26-14Q29-20 34-13L33 9Q44 15 38 36L44 50Z" fill="url(#lab-hand)" stroke="#753036" stroke-width="2.4"/>
+  </g>
+ </g>
+ <g id="lab-cuff">
+   <rect x="-28" y="-9" width="56" height="24" rx="7" fill="url(#lab-fabric)" stroke="#263452" stroke-width="2.6"/>
+   <path d="M-17 8H16" stroke="#94aec4" stroke-width="2.4"/>
+   <circle cx="-17" cy="-1" r="3.8" fill="#447e98"/>
+ </g>
+ <!-- A well-used desk, books, bookmarks and a steaming cup. -->
+ <path d="M-220 506H710V980H-220Z" fill="url(#lab-desk)"/>
+ <path d="M-221 508H701" stroke="#c1764d" stroke-width="3"/>
+ <ellipse cx="130" cy="519" rx="149" ry="9" fill="#211831" opacity=".63"/>
+ <g transform="translate(-18 477) rotate(-1)">
+  <path d="M0 10H185Q194 10 195 21V39Q194 44 186 44H0" fill="#133d5a" stroke="#142136" stroke-width="3"/>
+  <path d="M0 13H184Q191 13 190 19M0 40H186" stroke="#4a8caa" stroke-width="2.4"/>
+  <path d="M60 18H146M84 25H121" stroke="#f3c571" stroke-width="2.4"/>
+  <path d="M41 12V41M47 12V40M163 12V40M170 12V41" stroke="#faab56" stroke-width="3"/>
+  <path d="M-5-18H159Q152-4 161 7H-5" fill="#f1c089"/>
+  <path d="M28-9H153M7 1H104" stroke="#b7805c" stroke-width="1.5"/>
+  <path d="M165-19H0V8H165" stroke="#983d38" stroke-width="5"/>
+  <path d="M165-21H7" stroke="#e18b50" stroke-width="2.5"/>
+  <path d="M120-9L116 17 125 11 131 18 135-9Z" fill="#e45a48"/>
+  <g transform="translate(7 -44) rotate(-2)">
+   <rect width="152" height="24" rx="5" fill="#227272" stroke="#17363d" stroke-width="2.3"/>
+   <path d="M4 3H143M30 10H93M45 16H83M109 5V21M115 5V21M134 4V20" stroke="#d6c98a" stroke-width="2.3"/>
+  </g>
+ </g>
+ <g transform="translate(215 455)">
+  <ellipse cy="62" rx="54" ry="5" fill="#211832" opacity=".8"/>
+  <path d="M24 14C65 5 57 46 26 44" stroke="#153142" stroke-width="15"/>
+  <path d="M24 14C65 5 57 46 26 44" stroke="#31898d" stroke-width="9"/>
+  <path d="M-32 0H32L27 49Q26 64 0 62Q-28 63-29 50Z" fill="url(#lab-cup)" stroke="#162639" stroke-width="2.5"/>
+  <ellipse rx="32" ry="6.5" fill="#462836" stroke="#80dfc8" stroke-width="3"/>
+  <path d="M-26 11L-24 39" stroke="#9ae6be" stroke-width="3.2" opacity=".48"/>
+  <g stroke="#b0f5cf" stroke-width="2.3"><path d="M-2 14 14 43H-18Z"/><circle cx="-2" cy="32" r="10"/><path d="M-6 28V36M2 28V36M-6 32H2"/></g>
+  <g stroke="#e4f7f5" stroke-width="3.3" opacity=".48"><path id="lab-steam" d="M-5-16Q-16-22-5-31Q4-39-4-44M6-12Q-1-20 9-27"/></g>
+ </g>
+</svg>

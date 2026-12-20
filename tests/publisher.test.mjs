@@ -6,8 +6,8 @@ import { mkdir, mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { bundle, publish } from "../scripts/publish.mjs";
-import { CHECKPOINT_URL } from "../extension/proofs.js";
-import { EXPLORER } from "../extension/explorer.js";
+import { CHECKPOINT_URL } from "../ops/lib/proofs.js";
+import { EXPLORER } from "../ops/lib/explorer.js";
 import { json, explorerReply } from "./node.mjs";
 
 test("the publisher reads a verified fold and only its exact public header, checks the explorer and signs the upload", async (t) => {

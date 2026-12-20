@@ -1,3 +1,4 @@
+import { chooseMode } from "./mode.mjs";
 // With no arguments this is a two-block integrity test. With a capture,
 // compare transports or verification modes in fresh profiles over loopback.
 import { chromium } from "playwright-core";
@@ -65,11 +66,11 @@ async function measure(mode, verification = "enhanced") {
     await page.fill("#password", pass);
     await page.click("#submit");
     await page.click("#account");
-    assert(await page.isChecked("#enhanced"));
-    await page.check("#" + verification);
+    assert(await page.isChecked("#thin"));
+    await chooseMode(page, verification);
     async function scan() {
       await page.fill("#wallet-url", rpc.url);
-      await page.fill("#scan-password", pass);
+
       const start = performance.now(),
         { requests, bytes } = rpc.metrics;
       await page.click("#scan");
@@ -135,14 +136,14 @@ async function measure(mode, verification = "enhanced") {
         if (await workingCopy(backup)) throw Error("Standard wrote the payment journal");
         return [...(await observerCopy(backup, 0)).bytes];
       });
-      await page.click("#verify-balance");
+      await chooseMode(page, "enhanced", "#verify-balance");
       assert(await page.isChecked("#enhanced"));
       await page.setInputFiles("#journal", {
         name: "observer.db",
         mimeType: "application/octet-stream",
         buffer: Buffer.from(bytes),
       });
-      await page.fill("#scan-password", pass);
+
       await page.click("#scan");
       await page.waitForSelector("#feedback.error");
       assert.match(await page.textContent("#feedback"), /passphrase/);

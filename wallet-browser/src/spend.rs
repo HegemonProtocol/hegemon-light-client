@@ -9,11 +9,10 @@ use wallet::{
     private_spend_build::{
         self as build, OutputRequest, SpendInput, SpendOperation, SpendReference,
     },
-    private_spend_rpc::prepare_submit_request,
     ShieldedAddress,
 };
 
-fn atoms(s: &str) -> Result<u64> {
+pub(super) fn atoms(s: &str) -> Result<u64> {
     let n = s.parse::<u64>().map_err(|_| "amount")?;
     if n.to_string() != s || n > 2_100_000_000_000_000 {
         return Err(Error("amount"));
@@ -23,7 +22,7 @@ fn atoms(s: &str) -> Result<u64> {
 
 // The common circuit has exactly two slots. Prefer the smallest sufficient
 // single note, then the smallest pair. No implicit multi-transaction sends.
-fn select(values: &[u64], needed: u64) -> Result<(usize, Option<usize>, u64)> {
+pub(super) fn select(values: &[u64], needed: u64) -> Result<(usize, Option<usize>, u64)> {
     let mut order: Vec<_> = (0..values.len()).collect();
     order.sort_by_key(|&i| values[i]);
     if let Some(&i) = order.iter().find(|&&i| values[i] >= needed) {
@@ -49,6 +48,10 @@ fn select(values: &[u64], needed: u64) -> Result<(usize, Option<usize>, u64)> {
 
 pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<Value> {
     s.complete()?;
+    #[cfg(target_family = "wasm")]
+    if s.thin.blocks_local_send(&s.store)? {
+        return Err(Error("pending"));
+    }
     let (amount, fee) = (atoms(amount)?, atoms(fee)?);
     let needed = amount.checked_add(fee).ok_or("amount")?;
     if amount == 0 {
@@ -148,7 +151,10 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
     let id = store.reserve_private_spend(context, &prepared)?;
     let retain = || -> Result<u64> {
         let started = std::time::Instant::now();
+        #[cfg(not(all(feature = "testnet", target_family = "wasm")))]
         let carrier = prepared.prove_authorized(context)?;
+        #[cfg(all(feature = "testnet", target_family = "wasm"))]
+        let carrier = prepared.prove_local_candidate()?;
         let elapsed_ms = started.elapsed().as_millis() as u64;
         let action = encode_private_spend_candidate_action(context, &carrier)?;
         store.retain_private_spend_action(context, id, &action)?;
@@ -162,7 +168,15 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
     // commit the sealed state to IndexedDB before releasing this reply.
     let action = store.private_spend_submission_bytes(context, id)?;
     let (expected, carrier) = project_private_spend_candidate_action(&action)?;
-    let request = prepare_submit_request(context, tip.height + 1, &carrier)?;
+    #[cfg(not(all(feature = "testnet", target_family = "wasm")))]
+    let request =
+        wallet::private_spend_rpc::prepare_submit_request(context, tip.height + 1, &carrier)?;
+    #[cfg(all(feature = "testnet", target_family = "wasm"))]
+    let request = wallet::private_spend_rpc::prepare_submit_request_local_candidate(
+        &s.authority,
+        tip.height + 1,
+        &carrier,
+    )?;
     s.sent = Some((id, expected));
     Ok(
         json!({"id":format!("0x{}",hex::encode(expected)),"request":request,"attempt":hex::encode(id),

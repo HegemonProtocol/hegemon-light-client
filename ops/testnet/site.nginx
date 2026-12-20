@@ -1,0 +1,38 @@
+limit_req_zone $binary_remote_addr zone=wallet:5m rate=8r/s;
+limit_conn_zone $binary_remote_addr zone=wallet_conn:5m;
+server {
+    listen 80;
+    server_name static.77.36.222.5.clients.your-server.de;
+    location /.well-known/acme-challenge/ { root /var/www/hgn; }
+    location / { return 404; }
+}
+server {
+    listen 443 ssl;
+    server_name static.77.36.222.5.clients.your-server.de;
+    ssl_certificate /etc/letsencrypt/live/static.77.36.222.5.clients.your-server.de/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/static.77.36.222.5.clients.your-server.de/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+    access_log off;
+    client_max_body_size 256k;
+    client_body_buffer_size 256k;
+    client_body_timeout 10s;
+    client_header_timeout 10s;
+    limit_conn wallet_conn 6;
+    limit_req zone=wallet burst=20 nodelay;
+    limit_req_status 429;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header Authorization "";
+    proxy_set_header Cookie "";
+    proxy_set_header Host localhost;
+    proxy_next_upstream off;
+    proxy_buffering off;
+    proxy_read_timeout 115s;
+    location = / { proxy_pass http://127.0.0.1:19944; }
+    location = /wallet-sync/v1/thin {
+        client_max_body_size 6192;
+        proxy_pass http://127.0.0.1:19944;
+    }
+    location / { return 404; }
+}

@@ -13,8 +13,9 @@ const payload = execFileSync(
     "-czf",
     "-",
     "extension/rpc.js",
-    "extension/chain.js",
-    "extension/wallet-ranges.js",
+    "ops/lib/rpc.js",
+    "ops/lib/chain.js",
+    "ops/lib/wallet-ranges.js",
     ...[
       "install.sh",
       "install-cache.sh",

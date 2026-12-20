@@ -1,0 +1,27 @@
+[Unit]
+Description=Hegemon isolated wallet testnet (one paced miner)
+After=network-online.target time-sync.target
+Wants=time-sync.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=hegemon-testnet
+WorkingDirectory=/opt/hgn-test
+Environment=HEGEMON_MINE=1 HEGEMON_MINE_THREADS=1 HEGEMON_BOOTSTRAP_AUTHORING=1 HEGEMON_SEEDS= RAYON_NUM_THREADS=1 RUST_LOG=warn
+EnvironmentFile=/opt/hgn-test/miner.env
+ExecStart=/opt/hgn-test/testnet-node --network development --development-candidate --network-manifest /opt/hgn-test/testnet.json --name Hegemon-Testnet --base-path /var/lib/hegemon-testnet --listen-addr 127.0.0.1:30333 --rpc-port 9944 --rpc-methods public-submit --rpc-public-requests-per-minute 6000 --rpc-public-submissions-per-minute 6
+CPUQuota=50%
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

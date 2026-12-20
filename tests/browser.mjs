@@ -1,11 +1,11 @@
-import { PUBLIC_RPC } from "../extension/background-rpc.js";
+import { PUBLIC_RPC, TESTNET_RPC } from "../extension/background-rpc.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { cp, mkdir, mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
 import { json, serve, explorerReply } from "./node.mjs";
-import { EXPLORER } from "../extension/explorer.js";
-import { CHECKPOINT_URL } from "../extension/proofs.js";
+import { EXPLORER } from "../ops/lib/explorer.js";
+import { CHECKPOINT_URL } from "../ops/lib/proofs.js";
 
 const output = "test-results";
 await mkdir(output, { recursive: true });
@@ -59,8 +59,10 @@ async function exerciseIncompleteInstall() {
     assert.equal(await wallet.inputValue("#password"), "");
     assert.equal(await wallet.inputValue("#address"), "");
     assert.equal(
-      await wallet.evaluate(async () => (await import("./wallet-store.js")).loadWallet()),
-      undefined,
+      await wallet.evaluate(
+        async () => (await (await import("./wallet-store.js")).listWallets("mainnet")).wallets.length,
+      ),
+      0,
     );
     assert.deepEqual(requests, []);
     console.log(
@@ -111,7 +113,10 @@ async function exercise(vectors) {
     await worker.evaluate(() => openDashboard());
     assert.equal(context.pages().filter((p) => p.url() === page.url()).length, 1);
     const permissions = await worker.evaluate(() => chrome.permissions.getAll());
-    assert.deepEqual(permissions.origins.sort(), ["http://127.0.0.1/*", PUBLIC_RPC + "*"].sort());
+    assert.deepEqual(
+      permissions.origins.sort(),
+      ["http://127.0.0.1/*", PUBLIC_RPC + "*", TESTNET_RPC + "*"].sort(),
+    );
     assert.deepEqual(permissions.permissions, []);
     if (!vectors) await page.screenshot({ path: output + "/extension.png", fullPage: true });
 
@@ -134,7 +139,7 @@ async function exercise(vectors) {
           return e.message;
         }
       }, url),
-      "Unsupported RPC request",
+      "Wallet requests require the wallet tab.",
     );
     assert.equal(rpc.calls.length, 0);
     await page.fill("#primary", url);

@@ -1,100 +1,150 @@
-import { workingCopy, observerCopy } from "./wallet-store.js";
+import { workingCopy, observerCopy, thinCopy } from "./wallet-store.js";
 import { instantiateWallet } from "./wallet-engine.js";
 
-// One private worker per operation. The tab owns the cross-tab sync lock.
+// Each operation gets a new WASM instance and reads the latest journal.
 // Never hand an action to the caller before the strict IDB commit completes.
-let engine,
-  backup,
-  staged,
-  observer,
-  busy,
-  revision = 0;
-
-async function handle(message) {
-  if (!engine) {
-    if (message.op !== "hello") throw Error();
-    const file = await fetch(new URL("wallet-engine.wasm", import.meta.url));
-    engine = await instantiateWallet(await file.arrayBuffer(), message.proving);
-    delete message.proving;
-  }
-  let previous;
-  if (message.op === "open") {
-    if (backup) throw Error();
-    backup = message.backup;
-    if (!["standard", "enhanced"].includes(message.mode ?? "enhanced")) throw Error();
-    observer = message.mode === "standard";
-    if (observer && message.journal) throw Error();
-    const current = await workingCopy(backup);
-    revision = current?.revision ?? 0;
-    previous = current?.bytes;
-    if (observer) {
-      const cached = await observerCopy(backup, revision);
-      if (cached) {
-        message.mode = "resumeStandard";
-        previous = cached.bytes;
+export function serveOperation(port, scanSession) {
+  let engine,
+    network,
+    walletId,
+    backup,
+    staged,
+    busy,
+    thin,
+    observer,
+    thinRevision = 0,
+    revision = 0;
+  async function handle(message) {
+    if (
+      scanSession &&
+      !["hello", "open", "scanKey", "thinSnapshot", "rewind", "chunk", "balance"].includes(message.op)
+    )
+      throw Error();
+    if (!engine) {
+      if (message.op !== "hello") throw Error();
+      if (message.proving !== !scanSession) throw Error();
+      network = message.network;
+      walletId = message.walletId;
+      delete message.network;
+      delete message.walletId;
+      if (!Number.isSafeInteger(walletId) || walletId < 1) throw Error();
+      if (!["mainnet", "testnet"].includes(network)) throw Error();
+      const name = network === "testnet" ? "testnet-engine.wasm" : "wallet-engine.wasm";
+      const file = await fetch(new URL(name, import.meta.url));
+      engine = await instantiateWallet(await file.arrayBuffer(), message.proving);
+      delete message.proving;
+    }
+    let previous;
+    if (message.op === "open") {
+      if (backup) throw Error();
+      backup = message.backup;
+      if (!["standard", "enhanced", "thin"].includes(message.mode)) throw Error();
+      observer = message.mode === "standard";
+      thin = message.mode === "thin";
+      const saved = await thinCopy(backup, network, walletId);
+      thinRevision = saved?.revision ?? 0;
+      message.ledger = saved?.ledger ?? null;
+      if ((thin || observer) && message.journal) throw Error();
+      const current = await workingCopy(backup, undefined, undefined, network, walletId);
+      revision = current?.revision ?? 0;
+      previous = current?.bytes;
+      if (observer) {
+        const cached = await observerCopy(backup, revision, undefined, network, walletId);
+        if (cached) {
+          message.mode = "resumeStandard";
+          previous = cached.bytes;
+        }
+      }
+      if (message.journal) {
+        if (current) return { error: "existing" };
+        if (message.journal.size <= backup.length || message.journal.size > 120 * 1024 * 1024)
+          return { error: "identity" };
+        previous = new Uint8Array(await message.journal.arrayBuffer());
+        if (previous.length !== message.journal.size) throw Error();
+      }
+      delete message.journal;
+      message.backup = btoa(String.fromCharCode(...backup));
+      if (scanSession) {
+        const bytes = await scanSession(network, backup);
+        try {
+          message.password = Array.from(bytes);
+        } finally {
+          bytes.fill(0);
+        }
       }
     }
-    if (message.journal) {
-      if (current) return { error: "existing" };
-      if (message.journal.size <= backup.length || message.journal.size > 120 * 1024 * 1024)
-        return { error: "identity" };
-      previous = new Uint8Array(await message.journal.arrayBuffer());
-      if (previous.length !== message.journal.size) throw Error();
+    if (observer && ["pay", "ack", "release"].includes(message.op)) return { error: "invalid" };
+    let result;
+    if (message.op === "release") {
+      if (!staged) throw Error();
+      result = staged;
+      staged = null;
+    } else {
+      if (staged) throw Error();
+      result = engine.run(message, previous);
     }
-    delete message.journal;
-    message.backup = btoa(String.fromCharCode(...backup));
+    const { reply, sealed } = result;
+    if (reply.error) return reply;
+    if (message.op === "hello") reply.ok.threads = engine.threads;
+    if (
+      !thin &&
+      !sealed.length &&
+      (["open", "pay", "ack", "rewind"].includes(message.op) ||
+        (message.op === "chunk" && !reply.ok?.more))
+    )
+      throw Error();
+    if (message.op === "pay") {
+      // Keep both the proof and its reservation private while the tab checks
+      // freshness again. A stale reference can be discarded before export.
+      staged = result;
+      return {
+        ok: {
+          ready: true,
+          threads: engine.threads,
+          proofMs: reply.ok.proofMs,
+          memoryBytes: engine.memory.buffer.byteLength,
+        },
+      };
+    }
+    if (thin) {
+      // Only the sealed local reservation journal persists. A server result
+      // cannot become an Enhanced or Standard wallet snapshot.
+      if (message.op === "release" || message.op === "ack") {
+        if (!reply.ok?.ledger) throw Error();
+        await thinCopy(backup, network, walletId, thinRevision, reply.ok.ledger);
+        thinRevision++;
+        delete reply.ok.ledger;
+      }
+      return reply;
+    }
+    if (sealed.length && observer) {
+      await observerCopy(backup, revision, sealed, network, walletId);
+    } else if (sealed.length) {
+      await workingCopy(backup, revision, sealed, network, walletId);
+      revision++;
+    }
+    return reply;
   }
-  if (observer && ["pay", "ack", "release"].includes(message.op)) return { error: "invalid" };
-  let result;
-  if (message.op === "release") {
-    if (!staged) throw Error();
-    result = staged;
-    staged = null;
-  } else {
-    if (staged) throw Error();
-    result = engine.run(message, previous);
-  }
-  const { reply, sealed } = result;
-  if (reply.error) return reply;
-  if (
-    !sealed.length &&
-    (["open", "pay", "ack", "rewind"].includes(message.op) ||
-      (message.op === "chunk" && !reply.ok?.more))
-  )
-    throw Error();
-  if (message.op === "pay") {
-    // Keep both the proof and its reservation private while the tab checks
-    // freshness again. A stale reference can be discarded before export.
-    staged = result;
-    return {
-      ok: {
-        ready: true,
-        threads: engine.threads,
-        proofMs: reply.ok.proofMs,
-        memoryBytes: engine.memory.buffer.byteLength,
-      },
-    };
-  }
-  if (sealed.length && observer) {
-    await observerCopy(backup, revision, sealed);
-  } else if (sealed.length) {
-    await workingCopy(backup, revision, sealed);
-    revision++;
-  }
-  return reply;
-}
 
-self.onmessage = async ({ data }) => {
-  if (busy) return self.close();
-  busy = true;
-  try {
-    self.postMessage(await handle(data));
-  } catch (error) {
-    self.postMessage({
-      error: !engine || error instanceof WebAssembly.RuntimeError ? "engine" : "storage",
-    });
-  } finally {
-    data.password?.fill(0);
-    busy = false;
-  }
-};
+  port.onmessage = async ({ data }) => {
+    if (scanSession && data.op === "close") {
+      port.close();
+      port.onmessage = null;
+      if (engine) new Uint8Array(engine.memory.buffer).fill(0);
+      engine = undefined;
+      return;
+    }
+    if (busy) return port.close();
+    busy = true;
+    try {
+      port.postMessage(await handle(data));
+    } catch (error) {
+      port.postMessage({
+        error: !engine || error instanceof WebAssembly.RuntimeError ? "engine" : "storage",
+      });
+    } finally {
+      data.password?.fill(0);
+      busy = false;
+    }
+  };
+}

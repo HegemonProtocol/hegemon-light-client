@@ -1,6 +1,6 @@
 // Read operations only. Compare the exact public release and current chain
 // with an independent explorer before the gateway starts listening.
-import { readJson, rpcClient, walletClient } from "../../extension/rpc.js";
+import { readJson, rpcClient, walletClient } from "../../ops/lib/rpc.js";
 import { pathToFileURL } from "node:url";
 const mainnet = "https://hegemonprotocol.com/mainnet-api/v1/status";
 const genesis = "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3";

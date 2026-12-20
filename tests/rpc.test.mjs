@@ -1,7 +1,8 @@
-import { PUBLIC_RPC } from "../extension/background-rpc.js";
+import { PUBLIC_RPC, TESTNET_RPC } from "../extension/background-rpc.js";
+import { TESTNET, SMZL, networkFor, exactInteger, identify } from "../extension/rpc.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rpcClient } from "../extension/rpc.js";
+import { rpcClient } from "../ops/lib/rpc.js";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { unzipSync } from "fflate";
@@ -13,15 +14,51 @@ test("distribution contains the checked release Wasm and no test or page integra
     readFileSync("dist/hegemon-light-client.zip.sha256", "utf8").split(" ")[0],
   );
   const files = unzipSync(bytes);
-  assert.ok(Buffer.from(files["verifier.wasm"]).equals(readFileSync("dist/chromium/verifier.wasm")));
+  for (const name of [
+    "index.html",
+    "app.js",
+    "style.css",
+    "ledger.svg",
+    "chain.js",
+    "wallet-ranges.js",
+    "wallet-network.js",
+    "verifier.js",
+    "verifier.wasm",
+    "proofs.js",
+    "proof-worker.js",
+    "store.js",
+  ]) {
+    assert.ok(files[name], name + " must ship");
+  }
+  const source = Object.keys(files)
+    .filter((k) => k.endsWith(".html") || k.endsWith(".js"))
+    .map((k) => Buffer.from(files[k]).toString())
+    .join("\n");
+  assert.match(source, /chain_getBlockActionsChunk/);
+  assert.match(source, /Sync headers/);
+  assert.ok(Buffer.from(files["verifier.wasm"]).equals(readFileSync("dist/scanner/verifier.wasm")));
+  assert.ok(files["wallet.html"] && files["journey.js"]);
+  assert.match(source, /class="courier"/);
+  assert.ok(files["scientist.js"]);
+  assert.match(
+    Buffer.from(files["wallet.html"]).toString(),
+    /<template id="scientist">\s*<svg[^>]+class="lab"/,
+  );
   assert.ok(
     !Object.keys(files).some(
-      (name) => name.startsWith("/") || name.includes("..") || /test|fixture|native.json/.test(name),
+      (name) =>
+        name.startsWith("/") ||
+        name.includes("..") ||
+        /test(?!net-engine\.wasm$)|fixture|native.json/.test(name),
     ),
   );
   const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
   assert.equal(manifest.manifest_version, 3);
-  assert.deepEqual(manifest.host_permissions, ["http://127.0.0.1/*", PUBLIC_RPC + "*"]);
+  assert.deepEqual(manifest.host_permissions, [
+    "http://127.0.0.1/*",
+    PUBLIC_RPC + "*",
+    TESTNET_RPC + "*",
+  ]);
   for (const key of [
     "permissions",
     "optional_permissions",
@@ -32,11 +69,23 @@ test("distribution contains the checked release Wasm and no test or page integra
     assert.equal(manifest[key], undefined);
   }
   assert.ok(!manifest.content_security_policy.extension_pages.includes("'unsafe-eval'"));
-  assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(files["verifier.wasm"])), []);
+  assert.deepEqual(
+    WebAssembly.Module.imports(new WebAssembly.Module(readFileSync("dist/scanner/verifier.wasm"))),
+    [],
+  );
   assert.ok(Buffer.from(files["wallet.wasm"]).equals(readFileSync("dist/chromium/wallet.wasm")));
   assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(files["wallet.wasm"])), []);
   assert.equal(Buffer.from(files["wallet.wasm"]).includes("disposable test passphrase"), false);
   const engine = files["wallet-engine.wasm"];
+  const dev = files["testnet-engine.wasm"];
+  assert.ok(Buffer.from(dev).equals(readFileSync("dist/chromium/testnet-engine.wasm")));
+  assert.equal(Buffer.from(engine).includes(TESTNET.tip.hash), false);
+  assert.equal(Buffer.from(dev).includes(TESTNET.tip.hash), true);
+  assert.equal(Buffer.from(dev).includes(SMZL.tip.hash), false);
+  assert.deepEqual(
+    WebAssembly.Module.imports(new WebAssembly.Module(dev)),
+    WebAssembly.Module.imports(new WebAssembly.Module(engine)),
+  );
   assert.ok(Buffer.from(engine).equals(readFileSync("dist/chromium/wallet-engine.wasm")));
   assert.equal(Buffer.from(engine).includes("disposable test passphrase"), false);
   const imports = WebAssembly.Module.imports(new WebAssembly.Module(engine));
@@ -82,4 +131,35 @@ test("bounded transport rejects duplicate/missing response IDs and refuses redir
   await assert.rejects(batch(query), (err) => err.code === -32058);
   fetch.mock.mockImplementation(async () => Response.json([reply]));
   await assert.rejects(batch(query, query), /Incomplete/);
+});
+
+test("network selection rejects swapped identities and preserves large manifest words", async () => {
+  assert.equal(networkFor("mainnet"), SMZL);
+  assert.equal(networkFor("testnet"), TESTNET);
+  assert.throws(() => networkFor("other"));
+  assert.notEqual(SMZL.tip.hash, TESTNET.tip.hash);
+  assert.notEqual(SMZL.chainId, TESTNET.chainId);
+  const g = TESTNET.tip;
+  const batch = async () => [
+    g.hash,
+    {
+      chainId: TESTNET.chainId,
+      rulesHash: TESTNET.rulesHash,
+      number: "0x0",
+      powBits: g.powBits,
+      cumulativeWork: g.work,
+    },
+    { height: 0, hash: g.hash, timestamp: g.timestampMs, state_root: "0x" + "00".repeat(48) },
+  ];
+  await assert.rejects(identify(batch, SMZL), /Wrong network/);
+  assert.equal((await identify(batch, TESTNET)).hash, g.hash);
+  await assert.rejects(
+    identify(async () => [SMZL.tip.hash, ...(await batch()).slice(1)], TESTNET),
+    /Wrong network/,
+  );
+  const manifest = JSON.parse(readFileSync("wallet-browser/testnet.json", "utf8"), exactInteger);
+  assert.equal(manifest.profile, "development");
+  assert.equal(manifest.genesis_timestamp_ms, g.timestampMs);
+  assert.equal(manifest.pow_bits, g.powBits);
+  assert.equal(manifest.development_candidate.note_genesis_root[2], "17930985046722462302");
 });

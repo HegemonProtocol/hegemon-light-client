@@ -1,3 +1,4 @@
+import { chooseMode } from "./mode.mjs";
 // Real scan, proof, journal, submission and acknowledgement. Replace only
 // header/body acquisition with synthetic history, and use loopback for RPC.
 import { chromium } from "playwright-core";
@@ -150,16 +151,16 @@ try {
   }
   async function scan() {
     await page.fill("#wallet-url", url);
-    await page.fill("#scan-password", pass);
+
     await page.click("#scan");
     await inventory();
   }
   const start = performance.now();
-  await page.check("#standard");
+  await chooseMode(page, "standard");
   await scan();
   assert.equal(await page.textContent("#available"), "4.00000000");
   assert(await page.isHidden("#send"));
-  await page.click("#verify-balance");
+  await chooseMode(page, "enhanced", "#verify-balance");
   await scan();
   assert.equal(await page.textContent("#available"), "4.00000000");
   console.log("121 synthetic blocks in both modes in", Math.round(performance.now() - start), "ms");
@@ -167,7 +168,7 @@ try {
   await page.fill("#destination", recipient);
   await page.fill("#amount", "1");
   await page.fill("#fee", "0.00005");
-  await page.click("#compose button");
+  await page.click("#compose button.primary");
   await page.fill("#pay-password", pass);
   assert.equal(await page.inputValue("#wallet-url"), url);
   console.log("Proving and checking the private spend in Chromium");
@@ -189,19 +190,19 @@ try {
   assert.equal(await page.isDisabled("#send"), true);
   assert.ok((await page.textContent("#sent")).endsWith(receipt));
   await page.click("#again");
-  await page.check("#standard");
+  await chooseMode(page, "standard");
   await scan();
   assert.equal(await page.textContent("#reserved"), "4.00000000");
-  await page.click("#verify-balance");
+  await chooseMode(page, "enhanced", "#verify-balance");
   await scan();
   assert.equal(await page.textContent("#reserved"), "4.00000000");
   await page.evaluate((row) => window.historyRows.push(row), included);
   await page.click("#again");
-  await page.check("#standard");
+  await chooseMode(page, "standard");
   await scan();
   assert.equal(await page.textContent("#available"), "2.99995000");
   assert.match(await page.textContent("#attempts"), /1 included/);
-  await page.click("#verify-balance");
+  await chooseMode(page, "enhanced", "#verify-balance");
   await scan();
   assert.equal(await page.textContent("#available"), "2.99995000");
   assert.match(await page.textContent("#attempts"), /1 included/);

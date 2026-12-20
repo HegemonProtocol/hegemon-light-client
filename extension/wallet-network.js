@@ -2,8 +2,8 @@
 // password, balance, note, backup or private payment instructions.
 import { openVerifier } from "./verifier.js";
 import { openStore } from "./store.js";
-import { chunk } from "./rpc.js";
-import { restore, rpcSource, sync } from "./chain.js";
+import { TESTNET } from "./rpc.js";
+import { chunk, restore, rpcSource, sync } from "./chain.js";
 import { verifyProof } from "./proofs.js";
 import { hex, paged, PAGE } from "./wallet-ranges.js";
 
@@ -27,10 +27,20 @@ const batch = (...calls) => request({ calls });
 const range = (query) => request({ range: query });
 const publicHeader = paged("headers", range);
 const publicBody = paged("actions", range);
-async function start() {
+async function start(network) {
   if (source) throw Error("Already connected");
   signal = new AbortController().signal;
   const rpc = rpcSource(batch, signal);
+  // Testnet is a single development node. Pin the network and check
+  // each body against its header, without using mainnet PoW or checkpoints.
+  if (network === "testnet") {
+    source = rpc;
+    const { height, hash, timestamp } = await source.identify(TESTNET);
+    if (timestamp <= 0 || timestamp > Date.now() + 90000) throw Error("Invalid testnet tip timestamp.");
+    snapshot = { height, hash, timestampMs: timestamp };
+    return { ...snapshot, genesis: TESTNET.tip.hash };
+  }
+  if (network !== "mainnet") throw Error("Unknown wallet network.");
   source = {
     ...rpc,
     async *candidates(height, latest, network) {
@@ -87,9 +97,21 @@ async function start() {
 }
 
 async function part(height, index) {
-  const tip = chain[height];
+  let tip = chain?.[height];
+  if (!chain) {
+    if (!height || height > snapshot.height) throw Error("Missing testnet block.");
+    const hash = await source.hashAt(height);
+    const [header] = await batch(["chain_getHeader", hash]);
+    if (
+      header?.number !== "0x" + height.toString(16) ||
+      header.chainId !== TESTNET.chainId ||
+      header.rulesHash !== TESTNET.rulesHash
+    )
+      throw Error("Unexpected testnet header.");
+    tip = { hash, parentHash: header.parentHash, actionRoot: header.extrinsicsRoot };
+  }
   if (!tip || !height) throw Error("Missing verified wallet header.");
-  if (index === 0) {
+  if (chain && index === 0) {
     const row = await publicBody(height, snapshot.height);
     if (row && row.hash !== tip.hash) throw Error("Wallet range changed branches. Scan again.");
     if (row?.body.length) {
@@ -113,7 +135,7 @@ async function part(height, index) {
   if (
     c.parent_hash !== tip.parentHash ||
     c.extrinsics_root !== tip.actionRoot ||
-    c.tx_count !== tip.txCount
+    (chain && c.tx_count !== tip.txCount)
   )
     throw Error("Wallet body disagrees with the verified header.");
   return {
@@ -122,7 +144,7 @@ async function part(height, index) {
       hash: tip.hash,
       parent: tip.parentHash,
       root: tip.actionRoot,
-      count: tip.txCount,
+      count: c.tx_count,
       size: c.action_body_len,
       digest: c.action_body_hash,
     },
@@ -133,7 +155,7 @@ async function part(height, index) {
 }
 
 async function checkTip(sending) {
-  const tip = await source.identify(verifier.network);
+  const tip = await source.identify(verifier?.network ?? TESTNET);
   if (tip.height < snapshot.height || (await source.hashAt(snapshot.height)) !== snapshot.hash)
     throw Error("The selected chain changed. Scan again.");
   if (sending && (tip.height - snapshot.height > 12 || Date.now() - snapshot.timestampMs > 3600000))
@@ -144,8 +166,12 @@ async function checkTip(sending) {
 async function handle(message) {
   switch (message.op) {
     case "start":
-      return start();
+      return start(message.network);
     case "matches":
+      if (!chain)
+        return (
+          message.height <= snapshot.height && (await source.hashAt(message.height)) === message.hash
+        );
       return chain[message.height]?.hash === message.hash;
     case "chunk":
       return part(message.height, message.index);

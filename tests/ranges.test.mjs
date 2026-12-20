@@ -12,7 +12,7 @@ import {
   MAX_PAGE_BYTES,
   paged,
   rangePath,
-} from "../extension/wallet-ranges.js";
+} from "../ops/lib/wallet-ranges.js";
 import { json, load, replayRpc } from "./node.mjs";
 
 async function setup(t) {

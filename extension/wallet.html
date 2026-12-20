@@ -7,9 +7,8 @@
       content="default-src 'self'; connect-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; object-src 'none'; form-action 'none'; base-uri 'none'"
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Wallet · Hegemon Light Client</title>
+    <title>Hegemon Wallet</title>
     <link rel="icon" href="icon32.png" />
-    <link rel="stylesheet" href="style.css" />
     <link rel="stylesheet" href="wallet.css" />
     <script type="module" src="wallet.js"></script>
   </head>
@@ -22,110 +21,268 @@
       <symbol id="downloadIcon" viewBox="0 0 24 24">
         <path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" />
       </symbol>
+      <symbol id="walletIcon" viewBox="0 0 24 24">
+        <path
+          d="M19 8V5a2 2 0 0 0-2-2H5a3 3 0 0 0 0 6h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a3 3 0 0 1-3-3V6m20 7h-5a2 2 0 0 0 0 4h5"
+        />
+      </symbol>
     </svg>
     <header>
       <div class="wrap nav">
         <div class="brand">
-          <img src="mark.svg" alt="" width="38" height="38" />HEGEMON<span>Light Client</span>
+          <img src="mark.svg" alt="" width="38" height="38" />HEGEMON<span>Wallet</span>
         </div>
+        <button type="button" id="wallet-balance" hidden aria-live="polite" aria-atomic="true">
+          <span id="balance-caption">Estimated available</span>
+          <span id="balance-amount"></span>
+        </button>
         <div class="tools">
-          <span class="network">SMZL · v0.12.0</span>
-          <button id="overview">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>Chain
-            overview
+          <button
+            type="button"
+            id="wallet-picker"
+            aria-haspopup="dialog"
+            aria-controls="wallets"
+            title="Switch or add wallet"
+            hidden
+          >
+            <span class="planet" aria-hidden="true"></span>
+            <svg id="wallets-icon" hidden aria-hidden="true"><use href="#walletIcon" /></svg>
+            <bdi id="current-wallet"></bdi>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+          </button>
+          <button
+            type="button"
+            class="network"
+            id="settings"
+            aria-haspopup="dialog"
+            title="Settings"
+            aria-label="Settings"
+            disabled
+          >
+            <span id="network-name">Mainnet</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 7h4m5 0h9M3 17h9m5 0h4" />
+              <circle cx="9.5" cy="7" r="2.5" />
+              <circle cx="14.5" cy="17" r="2.5" />
+            </svg>
+          </button>
+          <button
+            id="lock"
+            aria-label="Lock all wallets in this tab"
+            title="Lock all wallets in this tab"
+            hidden
+          >
+            <svg aria-hidden="true"><use href="#lockIcon" /></svg><span>Lock all</span>
           </button>
         </div>
       </div>
     </header>
-    <main class="wrap">
-      <div class="heading">
-        <h1>Wallet</h1>
-        <button id="lock" hidden>
-          <svg aria-hidden="true"><use href="#lockIcon" /></svg>Lock wallet
+    <dialog id="contacts" aria-labelledby="contacts-heading">
+      <div class="settings-heading">
+        <h2 id="contacts-heading">Contacts</h2>
+        <button id="contacts-close">Close</button>
+      </div>
+      <p id="contacts-scope"></p>
+      <div id="contact-list"></div>
+      <form id="contact-form" autocomplete="off">
+        <label for="contact-name">Contact name</label>
+        <input id="contact-name" maxlength="48" required placeholder="Name" />
+        <label for="contact-address">Shielded address</label>
+        <textarea
+          id="contact-address"
+          rows="3"
+          maxlength="2800"
+          spellcheck="false"
+          required
+          placeholder="Paste the full shca1 address"
+        ></textarea>
+        <p role="alert" id="contact-error"></p>
+        <button class="primary">Save contact</button
+        ><button type="button" hidden id="cancel-edit">Cancel rename</button>
+      </form>
+    </dialog>
+    <dialog id="networks" aria-labelledby="settings-title">
+      <div class="settings-heading">
+        <h2 id="settings-title">Settings</h2>
+        <button type="button" id="dismiss" aria-label="Close settings">×</button>
+      </div>
+      <fieldset id="scan-modes">
+        <legend>Balance scanning · <span id="mode-network"></span></legend>
+        <label
+          ><input type="radio" name="mode" id="thin" value="thin" />
+          <span
+            >Thin <em>Default</em
+            ><small
+              >Fast scans and sending. With your approval, the server gets your decryption key. It can
+              see your transactions but cannot spend your HGN.</small
+            ></span
+          >
+        </label>
+        <label
+          ><input type="radio" name="mode" id="standard" value="standard" />
+          <span
+            >Standard <em>Experimental</em
+            ><small id="standard-info"
+              >View balances on this device. Skips verification of other users’ private proofs. Sending
+              is off.</small
+            ></span
+          >
+        </label>
+        <label
+          ><input type="radio" name="mode" id="enhanced" value="enhanced" />
+          <span
+            >Enhanced <em>Experimental</em
+            ><small id="enhanced-info"
+              >Scan and send on this device. Checks every private proof, which takes more time and
+              memory.</small
+            ></span
+          >
+        </label>
+      </fieldset>
+      <p>
+        This setting applies to all wallets on this network. Local scans keep your key on this device.
+        Switching cannot revoke a shared key. Returning to Thin reuses saved approvals.
+      </p>
+      <p id="mode-error" role="alert" hidden></p>
+      <h3>Network</h3>
+      <div class="net-options">
+        <button type="button" data-network="mainnet">
+          <span>Mainnet<small>Real HGN · SMZL</small></span>
+        </button>
+        <button type="button" data-network="testnet">
+          <span>Testnet<small>Test HGN · No value</small></span>
         </button>
       </div>
-      <div class="panel wallet-panel">
-        <aside>
-          <svg class="art" viewBox="0 0 320 208" aria-hidden="true">
-            <defs>
-              <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1">
-                <stop stop-color="#0b4163" />
-                <stop offset="1" stop-color="#0baeca" stop-opacity=".42" />
-              </linearGradient>
-              <linearGradient id="rim" x2="0" y2="1">
-                <stop stop-color="#a8fbff" />
-                <stop offset="1" stop-color="#16c9f2" />
-              </linearGradient>
-            </defs>
-            <g stroke="#2385a8" stroke-width="1">
-              <path
-                d="M-10 92 160 181 330 92M-10 135 160 46 330 135M-10 65 160 154 330 65M-10 163 160 74 330 163"
-                opacity=".42"
-              />
-              <path d="m66 144 94-49 94 49-94 49z" fill="#0c3250" />
-              <path d="m66 133 94-49 94 49v11l-94 49-94-49zM160 182v11" fill="url(#glass)" />
-              <path d="m66 133 94-49 94 49-94 49z" fill="#0e4564" stroke="#25c2dc" />
-              <path d="m98 133 62-32 62 32-62 32z" stroke="#27b6ce" stroke-dasharray="4 5" />
-              <path d="M23 83h34l52 27M292 74h-26l-45 24M252 163h47" />
-              <g fill="#74f2ff" stroke="#045571" stroke-width="5">
-                <circle cx="23" cy="83" r="5" />
-                <circle cx="292" cy="74" r="5" />
-                <circle cx="299" cy="163" r="5" />
-              </g>
-            </g>
-            <path
-              d="M108 48 160 24l52 24v33q0 44-52 70-52-26-52-70z"
-              fill="#0c3655"
-              stroke="#16c2de"
-              transform="translate(-7 4)"
-            />
-            <path
-              d="M108 48 160 24l52 24v33q0 44-52 70-52-26-52-70z"
-              fill="url(#glass)"
-              stroke="url(#rim)"
-              stroke-width="2"
-            />
-            <path
-              d="M118 55 160 35l42 20v25q0 39-42 60-42-21-42-60z"
-              stroke="#7fefef"
-              opacity=".65"
-              stroke-width="1"
-            />
-            <g stroke="#c6fcff" stroke-width="4">
-              <rect x="140" y="76" width="40" height="31" rx="5" fill="#084667" />
-              <path d="M148 76v-7a12 12 0 0 1 24 0v7m-12 13v6" />
-            </g>
-          </svg>
-          <div class="policy">
-            <div class="eyebrow">Hegemon · SMZL</div>
-            <h2>Shielded wallet</h2>
-            <p>Keys are generated and encrypted on this device. Wallet setup works offline.</p>
-            <p>
-              Your browser scans notes and creates private spend proofs. Your keys and passphrase stay on
-              this device.
-            </p>
+      <p>
+        Switching networks locks all wallets here. Check the network before sending. Both use the same
+        address format.
+      </p>
+      <details id="advanced">
+        <summary>Advanced</summary>
+        <button type="button" id="dashboard">Open mainnet chain overview ↗</button>
+      </details>
+    </dialog>
+    <dialog id="wallets" aria-labelledby="wallets-title">
+      <div class="settings-heading">
+        <h2 id="wallets-title">Your wallets</h2>
+        <span class="network" id="wallet-network"></span>
+        <button type="button" id="close-wallets" aria-label="Close wallets">×</button>
+      </div>
+      <div id="wallet-options">
+        <p id="switch-hint">Switch back within 5 minutes without entering your passphrase again.</p>
+        <div id="wallet-list" role="list"></div>
+        <template id="wallet-item">
+          <div class="wallet-row" role="listitem">
+            <button type="button" class="choose">
+              <span class="planet" aria-hidden="true"></span>
+              <span class="wallet-label"><bdi></bdi><small>Backup needed</small></span>
+              <svg class="selected-icon" aria-hidden="true" viewBox="0 0 24 24">
+                <path d="m5 12 4 4L19 6" />
+              </svg>
+            </button>
+            <button type="button" class="rename" title="Rename wallet">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
+              </svg>
+            </button>
+          </div>
+        </template>
+        <div class="wallet-actions">
+          <button type="button" class="primary" id="add-wallet">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>Create wallet
+          </button>
+          <button type="button" id="restore-wallet">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 4v6h6M3 10a9 9 0 1 1 1.2 7M12 7v5l3 2" /></svg
+            >Restore backup
+          </button>
+        </div>
+      </div>
+      <form id="rename-form" autocomplete="off" hidden>
+        <label for="rename-input">Wallet name</label>
+        <input type="text" id="rename-input" maxlength="32" spellcheck="false" required />
+        <p>
+          Names are visible on this device when the wallet is locked. Renaming keeps the same address and
+          backup.
+        </p>
+        <div class="wallet-actions">
+          <button type="button" id="cancel-rename">Cancel</button>
+          <button type="submit" id="save-name" class="primary">Save name</button>
+        </div>
+      </form>
+      <p class="error" role="alert" id="picker-error" hidden></p>
+    </dialog>
+    <main class="wrap">
+      <p hidden id="test-warning">Testnet · Use test HGN only. Never import a mainnet backup here.</p>
+      <div class="wallet-panel">
+        <aside id="scene" aria-label="Space courier">
+          <!-- courier.svg -->
+          <template id="scientist"><!-- scientist.svg --></template>
+          <div class="scene-tools">
+            <button id="wave" type="button">
+              <svg aria-hidden="true" viewBox="0 0 24 24">
+                <path
+                  d="M3 9a10 10 0 0 1 5-6m7 0a10 10 0 0 1 6 6M7 14 5 9Q5 7 7 8l2 4-1-6q1-2 2 0l2 5V5q1-2 2 0l1 6 1-4q2-1 2 1v6l2-1q2 0 1 2l-5 6H9q-4-2-5-7 0-2 3 0Z"
+                />
+              </svg>
+              Wave hello
+            </button>
+            <button id="change-art" type="button" hidden>Show courier</button>
+            <button type="button" id="motion" aria-label="Pause animation">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path class="pause" d="M9 6v12M15 6v12" />
+                <path class="play" d="m8 6 10 6-10 6Z" />
+              </svg>
+            </button>
           </div>
         </aside>
         <div class="content">
-          <h2 id="title" tabindex="-1">Opening wallet…</h2>
+          <h1 id="title" tabindex="-1">Opening wallet…</h1>
           <p id="lead"></p>
           <form id="access" autocomplete="off" hidden>
+            <button type="button" class="mode-link" id="access-mode"></button>
+            <div id="naming">
+              <label for="wallet-name">Wallet name <span class="hint">Visible when locked</span></label>
+              <input
+                id="wallet-name"
+                aria-label="Wallet name"
+                aria-describedby="name-error"
+                type="text"
+                maxlength="32"
+                spellcheck="false"
+                required
+              />
+              <p class="error" role="alert" id="name-error" hidden></p>
+            </div>
             <div id="import" hidden>
               <label for="file">Encrypted backup (.db)</label>
               <input id="file" type="file" accept=".db" />
             </div>
-            <label for="password">Passphrase <span id="length">12+ characters</span></label>
+            <label for="password">Passphrase <span id="length" class="hint">12+ characters</span></label>
             <input id="password" type="password" autocomplete="off" spellcheck="false" required />
             <div id="repeat">
               <label for="confirmation">Confirm passphrase</label>
               <input id="confirmation" type="password" autocomplete="off" spellcheck="false" />
             </div>
             <p class="warning" id="warning">
-              Keep your passphrase separate from your backup. If you lose either one, you could lose
-              access to your funds.
+              Keep your passphrase and backup separate. You need both to recover your wallet.
             </p>
+            <label class="check" id="birthday-choice"
+              ><input type="checkbox" id="birthday" checked />Use the public RPC to save the current
+              block for faster scans. Uncheck to create offline.</label
+            >
             <button id="submit" class="primary"></button>
             <button type="button" id="switch"></button>
+            <button
+              type="button"
+              id="more-wallets"
+              aria-haspopup="dialog"
+              aria-controls="wallets"
+              hidden
+            >
+              <svg aria-hidden="true"><use href="#walletIcon" /></svg>Switch or add wallet
+            </button>
+            <button type="button" id="cancel-add" hidden>Cancel</button>
           </form>
           <section id="backup" hidden>
             <button id="download" class="primary">
@@ -139,8 +296,11 @@
             </p>
           </section>
           <section id="receive" hidden>
-            <button id="account">Balance &amp; send <span aria-hidden="true">→</span></button>
-            <label for="address">Shielded address #0 <span>2,672 characters</span></label>
+            <button id="account">
+              <span id="account-label">Balance &amp; send</span> <span aria-hidden="true">→</span>
+            </button>
+            <button id="open-contacts" aria-haspopup="dialog">Contacts</button>
+            <label for="address">Shielded address #0 <span class="hint">2,672 characters</span></label>
             <textarea id="address" rows="4" spellcheck="false" readonly></textarea>
             <div class="actions">
               <button class="primary" id="copy-address">
@@ -163,30 +323,55 @@
           </section>
           <section id="payments" hidden>
             <form id="scan-form" autocomplete="off">
-              <fieldset id="scan-modes">
-                <legend>Verification</legend>
-                <label>
-                  <input type="radio" name="mode" id="enhanced" value="enhanced" checked />
-                  <span
-                    ><strong>Enhanced</strong>Checks every PrivateSpend proof locally. Required to
-                    send.</span
-                  >
-                </label>
-                <label>
-                  <input type="radio" name="mode" id="standard" value="standard" />
-                  <span
-                    ><strong>Standard · View only</strong>Relies on full nodes to validate PrivateSpend
-                    proofs. Keeps a separate balance cache.</span
-                  >
-                </label>
-              </fieldset>
-              <label for="wallet-url">Wallet RPC</label>
-              <input id="wallet-url" type="url" placeholder="HTTPS or local RPC endpoint" required />
-              <p id="connection">
-                Use the public Hegemon v0.12 node or enter a custom RPC. Sending requires public
-                submission.
-                <button type="button" id="wallet-public">Use public RPC</button>
-              </p>
+              <button class="mode-link" id="choose-scanning" type="button"></button>
+              <label for="wallet-url"
+                ><span id="rpc-label">Scan server</span>
+                <button type="button" id="wallet-public">Use default</button></label
+              >
+              <input id="wallet-url" type="url" placeholder="Pinned scanner URL" required />
+              <div id="thin-fields">
+                <label for="thin-from">First block to scan</label>
+                <input
+                  type="number"
+                  min="0"
+                  max="4294967295"
+                  step="1"
+                  id="thin-from"
+                  value="0"
+                  required
+                />
+                <p>Use 0 for full history. Starting too late can hide funds.</p>
+                <div class="thin-notice">
+                  <div id="scan-approved" hidden>
+                    <strong>Automatic scans on</strong>
+                    <button type="button" id="forget-scanner">Forget approval</button>
+                  </div>
+                  <strong id="scan-disclosure">Share your address decryption key</strong>
+                  <code id="thin-server"></code>
+                  <div id="scan-permission">
+                    <p>
+                      <strong>What the server can see</strong><br />
+                      The server receives your decryption key. It can see all past and future payments to
+                      your primary address, including amounts and dates. It also sees change returned to
+                      you, which can reveal when you send HGN.
+                    </p>
+                    <p>
+                      <strong>No one can spend your HGN with this key.</strong>
+                      Your spending key and passphrase stay on this device.
+                    </p>
+                    <p>
+                      The server can keep a copy of the key. Forgetting approval stops future sharing but
+                      cannot revoke a copy it already has.
+                    </p>
+                    <label class="check"
+                      ><input type="checkbox" id="thin-consent" required />In Thin mode, I agree to share
+                      my decryption key with this server now, each time I open this wallet, when I rescan
+                      and before each payment.</label
+                    >
+                  </div>
+                </div>
+              </div>
+              <p id="local-info" hidden></p>
               <details id="previous" hidden>
                 <summary>Move an existing payment history</summary>
                 <p>
@@ -200,8 +385,6 @@
                   wallet.
                 </label>
               </details>
-              <label for="scan-password">Wallet passphrase</label>
-              <input id="scan-password" type="password" autocomplete="off" required />
               <button class="primary" id="scan">Scan balance</button>
             </form>
             <div id="inventory" hidden>
@@ -217,19 +400,27 @@
               <p id="attempts"></p>
               <p id="sent" role="status"></p>
               <button class="primary" id="send">Send HGN</button>
-              <button class="primary" id="verify-balance" hidden>Switch to Enhanced</button>
-              <button id="again">Rescan</button>
-              <button id="save-journal">Download encrypted working copy</button>
+              <button id="verify-balance" hidden>Change mode to send</button>
+              <button id="again">Rescan</button
+              ><button id="save-journal" hidden>Save encrypted working copy</button>
             </div>
             <form id="compose" hidden autocomplete="off">
-              <label for="destination">Recipient <span>Full shca1 address</span></label>
+              <div class="recipient-heading">
+                <label for="destination">Recipient</label
+                ><button id="manage-contacts" type="button" aria-haspopup="dialog">Contacts</button>
+              </div>
               <textarea
                 id="destination"
+                placeholder="Search contacts or paste a shca1 address"
+                aria-autocomplete="list"
+                aria-controls="matches"
                 rows="3"
                 maxlength="2800"
                 spellcheck="false"
                 required
               ></textarea>
+              <div id="matches" role="listbox" aria-label="Matching contacts" hidden></div>
+              <bdi class="contact-label" id="chosen-contact"></bdi>
               <div class="amounts">
                 <div>
                   <label for="amount">Amount (HGN)</label
@@ -243,7 +434,10 @@
               <button class="primary">Review payment</button>
             </form>
             <form id="review" hidden autocomplete="off">
-              <label for="pay-to">Confirm recipient</label>
+              <div class="source">From <bdi id="pay-from"></bdi></div>
+              <label for="pay-to"
+                >Confirm recipient <bdi class="contact-label" id="review-contact"></bdi
+              ></label>
               <textarea id="pay-to" rows="3" readonly></textarea>
               <dl>
                 <dt>Amount</dt>
@@ -255,8 +449,13 @@
               </dl>
               <p class="warning">
                 Check the full address. Sending is irreversible. The network fee is public. Local proving
-                may take several minutes. Keep this tab open.
+                usually takes about five minutes. Keep this tab open.
               </p>
+              <div class="thin-notice" id="thin-review">
+                Your approved server will receive your decryption key again to check your balance. This
+                key cannot authorize a payment.
+                <code id="thin-pay-server"></code>
+              </div>
               <label for="pay-password">Confirm with your wallet passphrase</label>
               <input id="pay-password" type="password" autocomplete="off" required />
               <button id="confirm-send" class="primary">Prove and send</button>
@@ -264,16 +463,42 @@
             <button id="back">Back to receive</button>
             <details id="setup">
               <summary>Privacy and storage</summary>
-              <p>
-                Enhanced stores scan progress and pending payments in an encrypted working copy. Standard
-                keeps a separate encrypted balance cache. Both modes unlock your wallet locally. Your
-                original backup restores keys but omits pending payments. Use one wallet at a time.
+              <p id="thin-storage">
+                The wallet encrypts your decryption key for the scanner using ML-KEM-1024. The scanner
+                can read and keep the key, see your IP address and starting block, and link incoming
+                payments and change at your primary address. It can hide payments or spends and show an
+                incorrect balance. It cannot spend your HGN with this key.
               </p>
               <p>
-                The explorer and header proofs alone cannot scan notes. Your RPC sees your IP, requested
-                blocks and submissions. This experimental wallet has not been audited.
+                Pending payments are encrypted in this profile. Your backup does not include them. Wait
+                for confirmation before moving wallets and use only one copy at a time. This wallet is
+                experimental and unaudited.
               </p>
             </details>
+          </section>
+          <section id="journey" hidden>
+            <div class="eyebrow" id="stage-count"></div>
+            <div role="status" aria-live="polite" aria-atomic="true">
+              <h1 id="stage-title" tabindex="-1"></h1>
+              <p id="stage-info"></p>
+            </div>
+            <div class="time-row">
+              <div>
+                <div class="eyebrow">Elapsed time</div>
+                <div id="elapsed" role="timer">00:00</div>
+              </div>
+              <div id="workers"></div>
+            </div>
+            <ol id="steps" aria-label="Payment progress">
+              <li>Refresh balance</li>
+              <li>Build and verify proof</li>
+              <li>Check payment reference</li>
+              <li>Submit to the network</li>
+            </ol>
+            <p id="keep-open">
+              <svg aria-hidden="true"><use href="#lockIcon" /></svg>Keep this tab open. You can use other
+              tabs.
+            </p>
           </section>
           <p id="feedback" role="status" aria-live="polite"></p>
         </div>

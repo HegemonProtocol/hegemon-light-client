@@ -7,7 +7,9 @@ cd "$(dirname "$0")"
 /usr/bin/node --input-type=module -e 'import {statfs} from "node:fs/promises"; if (!statfs || !globalThis.fetch || !AbortSignal.any) throw Error("Use Node.js 18.17+");'
 root=/opt/hegemon-wallet-cache
 install -d -m755 "$root" "$root/extension" "$root/ops" "$root/ops/public-rpc"
-install -m644 ../../extension/{rpc,chain,wallet-ranges}.js "$root/extension/"
+install -m644 ../../extension/rpc.js "$root/extension/"
+install -d -m755 "$root/ops/lib"
+install -m644 ../lib/{rpc,chain,wallet-ranges}.js "$root/ops/lib/"
 install -m644 ranges.mjs "$root/ops/public-rpc/"
 printf '%s\n' '{"type":"module"}' > "$root/package.json"
 chmod 644 "$root/package.json"

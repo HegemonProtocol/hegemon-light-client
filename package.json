@@ -1,6 +1,6 @@
 {
   "name": "hegemon-light-client",
-  "version": "0.8.0",
+  "version": "0.12.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,23 +9,31 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "cargo test --workspace --locked && npm run build && node scripts/build.mjs --vectors && node --test tests/*.test.mjs",
-    "test:browser": "node tests/browser.mjs && node tests/wallet-browser.mjs && node tests/scan-browser.mjs && node tests/range-browser.mjs",
-    "bench:scan": "node tests/range-browser.mjs test-results/517.json 100",
-    "bench:modes": "node tests/range-browser.mjs test-results/934.json 0 modes",
+    "test:browser": "node tests/browser.mjs && node tests/wallet-browser.mjs && node tests/scan-browser.mjs && node tests/range-browser.mjs && node tests/local-testnet.mjs && node tests/journey-browser.mjs",
+    "test:thin": "cargo build --release --locked --manifest-path wallet-reference/Cargo.toml --bin thin-index && npm run build && node tests/thin-browser.mjs",
     "check": "npm run lint && npm test && npm run test:browser",
-    "lint": "cargo fmt --all --check && cargo fmt --manifest-path wallet-browser/Cargo.toml --check && cargo fmt --manifest-path wallet-reference/Cargo.toml --check && cargo clippy --workspace --locked --target wasm32-unknown-unknown --all-targets -- -D warnings && prettier --check extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs ops/public-rpc/*.mjs",
-    "format": "cargo fmt --all && cargo fmt --manifest-path wallet-browser/Cargo.toml && cargo fmt --manifest-path wallet-reference/Cargo.toml && prettier --write extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs ops/public-rpc/*.mjs",
+    "lint": "cargo fmt --all --check && cargo fmt --manifest-path wallet-browser/Cargo.toml --check && cargo fmt --manifest-path wallet-reference/Cargo.toml --check && cargo clippy --workspace --locked --target wasm32-unknown-unknown --all-targets -- -D warnings && prettier --check extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs ops/public-rpc/*.mjs ops/lib/*.js",
+    "format": "cargo fmt --all && cargo fmt --manifest-path wallet-browser/Cargo.toml && cargo fmt --manifest-path wallet-reference/Cargo.toml && prettier --write extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs ops/public-rpc/*.mjs ops/lib/*.js",
     "test:reference": "cargo test --release --locked --manifest-path wallet-reference/Cargo.toml -- --nocapture",
-    "bench:wallet": "npm run build && npm run test:reference && node tests/proof-benchmark.mjs"
+    "bench:wallet": "npm run test:reference && npm run test:thin && node tests/proof-benchmark.mjs",
+    "preview": "node scripts/preview.mjs",
+    "bench:scan": "node tests/range-browser.mjs test-results/517.json 100",
+    "bench:modes": "node tests/range-browser.mjs test-results/934.json 0 modes"
   },
   "devDependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@fontsource-variable/space-grotesk": "5.3.1",
+    "esbuild": "0.28.2",
     "fflate": "0.8.4",
     "playwright-core": "1.66.1",
     "prettier": "3.10.3"
   },
   "prettier": {
     "printWidth": 105
+  },
+  "dependencies": {
+    "@hpke/core": "1.10.1",
+    "@hpke/ml-kem": "0.3.1",
+    "bech32": "2.0.0"
   }
 }
