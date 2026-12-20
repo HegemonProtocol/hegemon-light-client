@@ -395,6 +395,16 @@ input[type="checkbox"] {
   margin-top: 18px;
   border: 1px solid #2e4667;
 }
+#scan-approved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+#scan-approved strong {
+  color: #85efcf;
+}
 .thin-notice p,
 #thin-from + p,
 details p {
@@ -421,21 +431,26 @@ code {
   background: #382a26;
 }
 #back,
+#forget-scanner,
 #wallet-public {
   background: none;
   border: none;
   color: #8fedff;
 }
 #back:enabled:hover,
+#forget-scanner:hover,
 #wallet-public:hover {
   text-decoration: underline;
 }
+#forget-scanner,
 #wallet-public {
   width: auto;
   min-height: 0;
   padding: 0;
   margin: 0;
   font-size: 14px;
+}
+#wallet-public {
   float: right;
 }
 summary {
@@ -1144,6 +1159,9 @@ footer svg,
   display: block;
   font-size: 13px;
   font-weight: 500;
+}
+.wallet-label small.open {
+  color: var(--teal);
 }
 .wallet-row [aria-pressed="false"] .selected-icon {
   display: none;

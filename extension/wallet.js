@@ -54,10 +54,14 @@ if (testnet) {
 }
 let screen, record, address, worker, timer, expires;
 let busy = false;
+// The network is fixed for this tab. Only worker handles and public or
+// already encrypted data live here. Never serialize an unlocked session.
+const sessions = new Map();
 const unlocked = () => screen === "backup" || screen === "receive";
 const payments = initPayments({
   network,
-  wallet: () => ({ walletId: record.id, backup: record.backup, address, birthday: record.birthday }),
+  wallet: () => record,
+  session: () => sessions.get(record.id),
   feedback,
   resetTimer,
   receive: () => show("receive"),
@@ -67,14 +71,14 @@ const changes = new BroadcastChannel("wallet-names-" + network);
 const picker = initWalletPicker({
   network,
   current: () => record,
+  isOpen: (id) => sessions.has(id),
   busy: () => busy || payments.running(),
   choose(next) {
-    record = next;
-    lock();
-    $("password").focus();
+    leave();
+    select(next);
   },
   add(action, name) {
-    address = undefined;
+    leave();
     show(action, name);
     $("wallet-name").select();
   },
@@ -140,15 +144,54 @@ function show(next, name = "") {
   $("switch").hidden = Boolean(record);
   $("backup").hidden = screen !== "backup";
   $("receive").hidden = screen !== "receive";
-  $("lock").hidden = !unlocked();
+  $("lock").hidden = !sessions.size;
   identity();
   feedback();
   $("title").focus({ preventScroll: true });
   resetTimer();
 }
 
-function lock() {
+function forget(id) {
+  const session = sessions.get(id);
+  if (!session) return;
+  clearTimeout(session.timer);
+  session.worker.terminate();
+  sessions.delete(id);
+  $("lock").hidden = !sessions.size;
+  picker.refreshStatus();
+}
+
+// Each inactive wallet expires independently. Activity in another wallet
+// must not extend its lifetime, even while a long payment is in progress.
+function leave() {
+  if (!unlocked()) return;
+  const id = record.id;
+  const session = sessions.get(id);
+  session.until = Date.now() + TIMEOUT;
+  session.timer = setTimeout(() => forget(id), TIMEOUT);
   address = undefined;
+}
+function select(next) {
+  record = next;
+  const session = sessions.get(record.id);
+  if (session && Date.now() < session.until && sameFile(record.backup, session.backup)) {
+    clearTimeout(session.timer);
+    session.until = Infinity;
+    address = session.address;
+    show(record.verified ? "receive" : "backup");
+  } else {
+    forget(record.id);
+    address = undefined;
+    show("unlock");
+    $("password").focus();
+  }
+}
+function clearSessions() {
+  for (const id of sessions.keys()) forget(id);
+  address = undefined;
+}
+function lock() {
+  clearSessions();
   show("unlock");
 }
 
@@ -160,10 +203,11 @@ function resetTimer() {
   }
 }
 function expire() {
+  for (const [id, session] of sessions) if (Date.now() >= session.until) forget(id);
   if (Date.now() < expires || busy || payments.running()) return;
   $("wallets").close();
   $("networks").close();
-  if (unlocked()) lock();
+  if (sessions.size) lock();
   else if (adding()) show(screen, $("wallet-name").value);
   else $("access").reset();
 }
@@ -180,8 +224,10 @@ for (const event of ["keydown", "pointerdown", "input"]) {
 document.addEventListener("visibilitychange", expire);
 window.addEventListener("pagehide", () => {
   worker?.terminate();
+  worker = undefined;
+  clearSessions();
   $("access").reset();
-  if (unlocked()) lock();
+  if (unlocked()) show("unlock");
 });
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
@@ -199,12 +245,12 @@ for (const option of document.querySelectorAll("[data-network]")) {
     $("networks").close();
     if (network === next) return;
     localStorage.setItem("walletNetwork", next);
-    if (unlocked()) lock();
+    clearSessions();
     location.reload();
   };
 }
 $("switch").onclick = () => show(screen === "create" ? "restore" : "create", $("wallet-name").value);
-$("cancel-add").onclick = lock;
+$("cancel-add").onclick = () => select(record);
 $("wallet-name").onfocus = () => {
   if ($("wallet-name").value === suggestedName(picker.entries())) $("wallet-name").select();
 };
@@ -219,7 +265,7 @@ function nameError(message) {
 
 function setBusy(value) {
   busy = value;
-  $("wallet-picker").disabled = $("settings").disabled = value;
+  $("wallet-picker").disabled = $("settings").disabled = $("lock").disabled = value;
 
   for (const field of document.querySelectorAll(".content button, .content input"))
     field.disabled = value;
@@ -238,11 +284,7 @@ function operate(password, backup) {
       clearTimeout(end);
       resolve(data);
     };
-    worker.postMessage({ password, backup }, [password.buffer]);
-  }).finally(() => {
-    worker?.terminate();
-    worker = undefined;
-    if (password.byteLength) password.fill(0);
+    worker.postMessage({ password, backup, network }, [password.buffer]);
   });
 }
 
@@ -315,8 +357,11 @@ $("access").onsubmit = async (event) => {
       }
       record = await saveWallet(network, name, result.backup, restoring, birthday);
     }
-    address = result.address;
-    show(record.verified ? "receive" : "backup");
+    if (!worker) return;
+    worker.onmessage = worker.onmessageerror = worker.onerror = null;
+    sessions.set(record.id, { worker, address: result.address, backup: record.backup, until: Infinity });
+    worker = undefined;
+    select(record);
   } catch (error) {
     feedback(
       error instanceof WalletError
@@ -325,6 +370,8 @@ $("access").onsubmit = async (event) => {
       true,
     );
   } finally {
+    worker?.terminate();
+    worker = undefined;
     if (password.byteLength) password.fill(0);
     setBusy(false);
   }

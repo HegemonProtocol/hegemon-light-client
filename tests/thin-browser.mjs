@@ -170,10 +170,13 @@ try {
     // Exercise the real scanner, prover and journal with a non-default ID.
     await page.fill("#wallet-name", "Everyday");
     await page.uncheck("#birthday");
-    await page.fill("#password", pass);
-    await page.fill("#confirmation", pass);
+    await page.fill("#password", pass + " for Everyday");
+    await page.fill("#confirmation", pass + " for Everyday");
     await page.click("#submit");
-    await page.locator("#download").waitFor();
+    const saved = page.waitForEvent("download");
+    await page.click("#download");
+    await page.setInputFiles("#check-file", await (await saved).path());
+    await page.locator("#account").waitFor();
     await page.click("#wallet-picker");
     await page.click("#restore-wallet");
     await page.fill("#wallet-name", "Loopback");
@@ -194,7 +197,7 @@ try {
   await page.fill("#wallet-url", url + "other");
   assert(!(await page.isChecked("#thin-consent")));
   await page.fill("#wallet-url", url);
-  await page.fill("#scan-password", pass);
+  assert.equal(await page.locator('#scan-form input[type="password"]').count(), 0);
   await page.click("#scan");
   assert.equal(scans, 0);
   assert(await page.isHidden("#inventory"));
@@ -216,10 +219,14 @@ try {
     );
     if (!(await page.isVisible("#inventory"))) throw Error(await page.textContent("#feedback"));
   }
-  async function scan() {
-    assert(!(await page.isChecked("#thin-consent")));
-    await page.fill("#scan-password", pass);
-    await page.check("#thin-consent");
+  async function scan(first = false) {
+    if (first) {
+      assert(!(await page.isChecked("#thin-consent")));
+      await page.check("#thin-consent");
+    } else {
+      assert(await page.isHidden("#thin-consent"));
+      assert(await page.isVisible("#forget-scanner"));
+    }
     await page.click("#scan");
     await result();
     assert.match(await page.textContent("#balance-label"), /Estimated/);
@@ -227,7 +234,7 @@ try {
     assert.equal(await page.locator("#save-journal, #verify-balance").count(), 0);
   }
   const start = performance.now();
-  await scan();
+  await scan(true);
   console.log(
     "Thin",
     index.tip.height,
@@ -244,15 +251,42 @@ try {
   if (!capture) {
     assert.match(await page.innerText("#immature"), /4.00000000.*121/);
     await page.click("#again");
-    await page.check("#thin-consent");
+    assert(await page.isHidden("#thin-consent"));
+    await page.screenshot({ path: "test-results/scan-approved.png", fullPage: true });
+    await page.fill("#wallet-url", "http://127.0.0.1:1111/");
+    assert(await page.isVisible("#thin-consent"));
+    await page.click("#scan");
+    assert.equal(scans, 1);
+    await page.fill("#wallet-url", url);
+    assert(await page.isHidden("#thin-consent"));
+    await page.click("#wallet-picker");
+    await page.locator(".choose", { hasText: "Everyday" }).click();
+    await page.click("#account");
+    await page.fill("#wallet-url", url);
+    assert(await page.isVisible("#thin-consent"));
+    await page.click("#wallet-picker");
+    await page.locator(".choose", { hasText: "Loopback" }).click();
+    await page.click("#account");
+    assert.equal(await page.inputValue("#wallet-url"), url);
+    assert.equal(scans, 1);
     await page.fill("#thin-from", "2");
     await scan();
     assert.equal(await page.innerText("#immature"), "0.00000000");
     assert.match(await page.textContent("#at-block"), /from block 2/);
     await page.click("#again");
     await page.fill("#thin-from", "1");
-    await scan();
+    await page.click("#forget-scanner");
+    await page.locator("#thin-consent").waitFor();
+    await page.click("#scan");
+    assert.equal(scans, 2);
+    await scan(true);
     assert.match(await page.innerText("#immature"), /4.00000000.*121/);
+    await page.reload();
+    await page.fill("#password", pass);
+    await page.click("#submit");
+    await page.click("#account");
+    await scan();
+    console.log("First approval, port and wallet isolation, switch, revocation and reload passed.");
     console.log("Full restore, exclusive skip and inclusive start passed.");
     for (const row of blocks.slice(119)) await append(row);
     await page.click("#again");
@@ -275,7 +309,7 @@ try {
     await review();
     const beforeError = scans;
     await page.fill("#pay-password", pass + "!");
-    await page.check("#thin-pay-consent");
+    assert.equal(await page.locator('#review input[type="checkbox"]').count(), 0);
     await page.click("#confirm-send");
     await page.locator("#feedback.error").waitFor();
     assert.match(await page.innerText("#feedback"), /passphrase/);
@@ -290,15 +324,33 @@ try {
     await scan();
     assert.equal(await page.innerText("#available"), "4.00000000");
     console.log("Failed payment cleared the animation and released the UI without sharing a key.");
+    // Revoke from outside this tab, without notifying the open review screen.
+    // A valid passphrase still cannot approve another disclosure by itself.
+    await review();
+    const beforeRevoke = scans;
+    const other = await context.newPage();
+    await other.goto(page.url());
+    await other.evaluate(async (destination) => {
+      const { scannerApprovals, loadWallet } = await import("./wallet-store.js");
+      await scannerApprovals("mainnet", await loadWallet("mainnet", 2), { destination, allow: false });
+    }, new URL(THIN_PATH, url).href);
+    await other.close();
+    await page.fill("#pay-password", pass);
+    await page.click("#confirm-send");
+    await page.locator("#feedback.error").waitFor();
+    assert.match(await page.innerText("#feedback"), /approval was removed/);
+    assert.equal(scans, beforeRevoke);
+    assert(!payment);
+    await scan(true);
+    console.log("A stale payment screen honored a scanner revocation in another tab.");
     if (process.env.SCAN_ONLY) {
       console.log("Scan-only run complete.");
     } else {
       await review();
-      await page.fill("#pay-password", pass);
       const before = scans;
       await page.click("#confirm-send");
       assert.equal(scans, before);
-      await page.check("#thin-pay-consent");
+      await page.fill("#pay-password", pass);
       await page.evaluate(() => {
         window.paymentStages = [];
         const status = document.getElementById("stage-title");
@@ -347,9 +399,9 @@ try {
       assert.equal(await page.innerText("#reserved"), "4.00000000");
       await page.click("#wallet-picker");
       await page.locator(".choose", { hasText: "Everyday" }).click();
-      await page.locator("#more-wallets").waitFor();
+      await page.locator("#current-wallet", { hasText: "Everyday" }).waitFor();
       assert.equal(await page.innerText("#current-wallet"), "Everyday");
-      await page.click("#more-wallets");
+      await page.click("#wallet-picker");
       await page.locator(".choose", { hasText: "Loopback" }).click();
       await page.locator("#current-wallet", { hasText: "Loopback" }).waitFor();
       await page.reload();

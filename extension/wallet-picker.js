@@ -15,7 +15,7 @@ function paint(icon, id) {
   icon.dataset.planet = String((id - 1) % 6);
 }
 
-export function initWalletPicker({ network, current, busy, choose, add, renamed, feedback }) {
+export function initWalletPicker({ network, current, isOpen, busy, choose, add, renamed, feedback }) {
   const dialog = $("wallets");
   const list = $("wallet-list");
   const trigger = $("wallet-picker");
@@ -53,6 +53,14 @@ export function initWalletPicker({ network, current, busy, choose, add, renamed,
     if (wallet) input.select();
   }
 
+  function refreshStatus() {
+    for (const [i, label] of list.querySelectorAll("small").entries()) {
+      const wallet = wallets[i];
+      label.hidden = wallet.verified && !isOpen(wallet.id);
+      label.classList.toggle("open", wallet.verified);
+      label.textContent = wallet.verified ? "Unlocked" : "Backup needed";
+    }
+  }
   function render() {
     edit();
     list.replaceChildren();
@@ -63,7 +71,6 @@ export function initWalletPicker({ network, current, busy, choose, add, renamed,
       const selected = wallet.id === current().id;
       paint(row.querySelector(".planet"), wallet.id);
       row.querySelector("bdi").textContent = wallet.name;
-      row.querySelector("small").hidden = wallet.verified;
       button.setAttribute("aria-pressed", String(selected));
       button.onclick = async () => {
         if (pending || busy()) return;
@@ -83,6 +90,7 @@ export function initWalletPicker({ network, current, busy, choose, add, renamed,
       rename.onclick = () => edit(wallet);
       list.append(row);
     }
+    refreshStatus();
   }
 
   // Move focus without switching until the user presses Enter or Space.
@@ -150,5 +158,5 @@ export function initWalletPicker({ network, current, busy, choose, add, renamed,
       add(action, suggestedName(wallets));
     };
   }
-  return { update, entries: () => wallets };
+  return { update, refreshStatus, entries: () => wallets };
 }

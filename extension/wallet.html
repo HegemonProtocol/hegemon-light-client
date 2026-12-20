@@ -57,8 +57,13 @@
             <span id="network-name">Mainnet</span>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
           </button>
-          <button id="lock" aria-label="Lock wallet" hidden>
-            <svg aria-hidden="true"><use href="#lockIcon" /></svg><span>Lock wallet</span>
+          <button
+            id="lock"
+            aria-label="Lock all wallets in this tab"
+            title="Lock all wallets in this tab"
+            hidden
+          >
+            <svg aria-hidden="true"><use href="#lockIcon" /></svg><span>Lock all</span>
           </button>
         </div>
       </div>
@@ -68,7 +73,7 @@
         <h2 id="settings-title">Network settings</h2>
         <button type="button" id="dismiss" aria-label="Close settings">×</button>
       </div>
-      <p>Switching networks locks this wallet. Each network has its own wallets.</p>
+      <p>Switching networks locks all wallets in this tab. Each network has its own wallets.</p>
       <button type="button" data-network="mainnet">
         <span>Mainnet<small>Real HGN · SMZL</small></span>
       </button>
@@ -84,7 +89,7 @@
         <button type="button" id="close-wallets" aria-label="Close wallets">×</button>
       </div>
       <div id="wallet-options">
-        <p id="switch-hint">Switching wallets locks the current one.</p>
+        <p id="switch-hint">Switch back within 5 minutes without entering your passphrase again.</p>
         <div id="wallet-list" role="list"></div>
         <template id="wallet-item">
           <div class="wallet-row" role="listitem">
@@ -242,19 +247,24 @@
               <input type="number" min="0" max="4294967295" step="1" id="thin-from" value="0" required />
               <p>Use 0 for full history. Starting too late can hide funds.</p>
               <div class="thin-notice">
-                <strong>Share your address decryption key</strong>
+                <div id="scan-approved" hidden>
+                  <strong>Approved for this wallet</strong>
+                  <button type="button" id="forget-scanner">Forget approval</button>
+                </div>
+                <strong id="scan-disclosure">Share your address decryption key</strong>
                 <code id="thin-server"></code>
-                <p>
-                  This server sees your start block and can read and link past and future incoming notes
-                  and change. It can hide notes or spends. Your spending key stays on this device.
-                </p>
-                <label class="check"
-                  ><input type="checkbox" id="thin-consent" required />I agree to share my decryption key
-                  for this scan.</label
-                >
+                <div id="scan-permission">
+                  <p>
+                    This server sees your start block and can read and link past and future incoming
+                    notes and change. It can hide notes or spends. Your spending key stays on this
+                    device.
+                  </p>
+                  <label class="check"
+                    ><input type="checkbox" id="thin-consent" required />Allow this server to receive my
+                    decryption key for this and future scans, including before payments.</label
+                  >
+                </div>
               </div>
-              <label for="scan-password">Wallet passphrase</label>
-              <input id="scan-password" type="password" autocomplete="off" required />
               <button class="primary" id="scan">Scan balance</button>
             </form>
             <div id="inventory" hidden>
@@ -310,12 +320,9 @@
                 usually takes about five minutes. Keep this tab open.
               </p>
               <div class="thin-notice">
-                <strong>Refresh the server-reported balance</strong>
+                Your approved server will receive your decryption key to refresh the balance before
+                proving.
                 <code id="thin-pay-server"></code>
-                <label class="check"
-                  ><input type="checkbox" id="thin-pay-consent" required />Share my decryption key again
-                  with this server before proving locally.</label
-                >
               </div>
               <label for="pay-password">Confirm with your wallet passphrase</label>
               <input id="pay-password" type="password" autocomplete="off" required />
@@ -326,7 +333,8 @@
               <summary>Privacy and storage</summary>
               <p>
                 Use only a trusted Hegemon scanner. It sees your IP address and can retain your
-                decryption key. This wallet scans ordinary HGN at your primary address only.
+                decryption key. Forgetting approval stops future sharing. The server may still have a
+                copy. This wallet scans ordinary HGN at your primary address only.
               </p>
               <p>
                 Pending payments are encrypted in this profile. Your backup does not include them. Wait

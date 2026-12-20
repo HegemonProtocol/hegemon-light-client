@@ -151,6 +151,23 @@ export function confirmBackup(backup, network, id) {
   });
 }
 
+// A saved RPC preference or a grant for another wallet must never authorize
+// disclosure. Read the latest record, preserving renames and journal revisions.
+export function scannerApprovals(network, { id, backup }, change) {
+  return transaction(network, Boolean(change), async (store) => {
+    const k = key("primary", id);
+    const record = checked(await read(store.get(k)), id);
+    if (!record.verified || !sameFile(record.backup, backup)) throw Error("Backup mismatch");
+    const scanners = new Set(record.scanners ?? []);
+    if (change) {
+      if (change.allow) scanners.add(change.destination);
+      else scanners.delete(change.destination);
+      store.put({ ...record, scanners: [...scanners] }, k);
+    }
+    return [...scanners];
+  });
+}
+
 // A missing or inconsistent journal must never release reserved inputs.
 async function journal(store, backup, id, thin) {
   const record = checked(await read(store.get(key("primary", id))), id);

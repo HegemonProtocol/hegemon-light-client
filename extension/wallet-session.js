@@ -1,7 +1,7 @@
 import { backgroundRequest } from "./background-rpc.js";
 import { thinDestination } from "./thin.js";
 import { networkFor, spendEnvelope } from "./rpc.js";
-// One private worker per operation. Send only explicitly allowed fields to the background transport.
+// Send only explicitly allowed fields to the background transport.
 const errors = {
   thin: "The scan server sent inconsistent notes or nullifiers. Balance unavailable.",
   password: "Check the passphrase and the encrypted wallet in this profile.",
@@ -51,6 +51,8 @@ export async function transact({
   backup,
   address,
   password,
+  scanner,
+  authorize,
   payment,
   progress = () => {},
   stage = () => {},
@@ -67,11 +69,18 @@ export async function transact({
       Object.keys(unknown).length ||
       !consent ||
       consent !== thinDestination(url) ||
+      typeof authorize !== "function" ||
+      (payment ? !password || scanner : !scanner || password) ||
       (payment && payment.url !== url)
     )
       throw Error("Confirm the exact scan server before sharing a decryption key.");
     signal.throwIfAborted();
-    port = new Worker("wallet-local.js", { type: "module" });
+    if (payment) port = new Worker("wallet-worker.js", { type: "module" });
+    else {
+      const { port1, port2 } = new MessageChannel();
+      port = port1;
+      scanner.postMessage({}, [port2]);
+    }
     const local = channel((data) => port.postMessage(data), signal);
     port.onmessage = ({ data, ports }) => {
       if (!data.watchThread) return local.receive(data);
@@ -111,11 +120,11 @@ export async function transact({
       fromHeight = 0;
     if (!Number.isSafeInteger(fromHeight) || fromHeight < 0 || fromHeight > height)
       throw Error("Choose a starting block between 0 and " + height + ".");
-    progress("Opening your encrypted wallet…");
+    progress("Checking your wallet…");
     await local.call({
       op: "open",
       backup,
-      password: Array.from(password),
+      ...(payment && { password: Array.from(password) }),
       address,
       config,
       parameters,
@@ -123,12 +132,17 @@ export async function transact({
       height,
       hash,
     });
-    password.fill(0);
+    password?.fill(0);
     let balance;
     signal.throwIfAborted();
     progress("Finding matching notes on the trusted server…");
     const scan = await local.call({ op: "scanKey" });
     try {
+      // Recheck the wallet's current approval after the public preflight.
+      // A displayed approval may have been revoked from another tab.
+      signal.throwIfAborted();
+      await authorize(consent);
+      signal.throwIfAborted();
       const data = await read("thinScan", {
         consent,
         height,
@@ -181,8 +195,11 @@ export async function transact({
       );
     }
   } finally {
-    password.fill(0);
-    port?.terminate();
+    password?.fill(0);
+    if (port && !payment) {
+      port.postMessage({ op: "close" });
+      port.close();
+    } else port?.terminate();
     for (const fault of faults) fault.close();
   }
 }

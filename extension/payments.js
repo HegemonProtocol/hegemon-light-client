@@ -3,6 +3,7 @@ import { defaultRPC } from "./background-rpc.js";
 import { transact } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
 import { setupJourney } from "./journey.js";
+import { scannerApprovals } from "./wallet-store.js";
 
 const $ = (id) => document.getElementById(id);
 const text = (id, value) => {
@@ -21,11 +22,11 @@ export function hgn(value) {
   return String(n / unit) + "." + String(n % unit).padStart(8, "0");
 }
 
-export function initPayments({ wallet, feedback, resetTimer, receive, network }) {
+export function initPayments({ wallet, session, feedback, resetTimer, receive, network }) {
   // Preserve the original wallet’s choice without sharing it with new wallets.
   function rpcKey() {
     const base = network === "testnet" ? "testnetRPC" : "thinRPC";
-    const id = wallet().walletId;
+    const id = wallet().id;
     return id === 1 ? base : base + ":" + id;
   }
   const rpc = defaultRPC(network);
@@ -120,7 +121,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
     controller = balance = payment = screen = undefined;
     disable(false);
     $("payments").hidden = true;
-    approved = undefined;
+    checkedServer = undefined;
     text("thin-server", "");
     text("thin-pay-server", "");
     $("setup").open = false;
@@ -139,20 +140,65 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
       text(id, "");
     $("pay-to").value = "";
   }
-  let approved;
-  function disclosure() {
-    approved = undefined;
-    $("thin-consent").checked = false;
-    try {
-      text("thin-server", thinDestination($("wallet-url").value.trim()));
-    } catch {
-      text("thin-server", "Enter the root URL of your trusted RPC.");
-    }
+  // Form consent is provisional until Scan balance. A saved RPC alone is
+  // never permission to use the key. The durable grant belongs to the file.
+  let checkedServer;
+  const changes = new BroadcastChannel("scanner-approvals-" + network);
+  function approved(destination) {
+    return Boolean(destination && wallet().scanners?.includes(destination));
   }
-  $("wallet-url").oninput = disclosure;
-  $("thin-from").oninput = disclosure;
+  function disclosure() {
+    checkedServer = undefined;
+    $("thin-consent").checked = false;
+    let destination;
+    try {
+      destination = thinDestination($("wallet-url").value.trim());
+    } catch {
+      // Leave invalid input unapproved.
+    }
+    text("thin-server", destination || "Enter the root URL of your trusted RPC.");
+    const known = approved(destination);
+    $("thin-consent").required = !known;
+    $("scan-permission").hidden = $("scan-disclosure").hidden = known;
+    $("scan-approved").hidden = !known;
+  }
+  async function refresh(record, change) {
+    record.scanners = await scannerApprovals(network, record, change);
+    if (change) changes.postMessage(record.id);
+    if (wallet() === record && screen === "scan-form") disclosure();
+  }
+  changes.onmessage = async ({ data }) => {
+    const record = wallet();
+    if (record?.id !== data) return;
+    try {
+      await refresh(record);
+    } catch {
+      record.scanners = [];
+      if (screen === "scan-form") disclosure();
+    }
+  };
+  $("forget-scanner").onclick = async () => {
+    const record = wallet();
+    try {
+      const destination = thinDestination($("wallet-url").value.trim());
+      $("forget-scanner").disabled = $("scan").disabled = true;
+      await refresh(record, { destination, allow: false });
+      if (wallet() === record && screen === "scan-form")
+        feedback("Approval removed. The server may still have a copy of your decryption key.");
+    } catch {
+      if (wallet() === record && screen === "scan-form")
+        feedback("Could not remove approval. Try again.", true);
+    } finally {
+      if (!controller) $("forget-scanner").disabled = $("scan").disabled = false;
+    }
+  };
+  function editServer() {
+    feedback();
+    disclosure();
+  }
+  $("wallet-url").oninput = editServer;
   $("thin-consent").onchange = () => {
-    approved = $("thin-consent").checked ? $("thin-server").textContent : undefined;
+    checkedServer = $("thin-consent").checked ? $("thin-server").textContent : undefined;
   };
   function scan() {
     $("thin-from").value = String(balance?.fromHeight ?? wallet().birthday?.height ?? 0);
@@ -162,7 +208,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
   }
   $("wallet-public").onclick = () => {
     $("wallet-url").value = rpc;
-    disclosure();
+    editServer();
   };
   $("account").onclick = $("again").onclick = scan;
   $("back").onclick = () => {
@@ -199,7 +245,6 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
       text("pay-amount", hgn(amount) + " " + currency);
       text("pay-fee", hgn(fee) + " " + currency);
       text("total", hgn(amount + fee) + " " + currency);
-      $("thin-pay-consent").checked = false;
       text("thin-pay-server", thinDestination(payment.url));
       change("review");
     } catch (error) {
@@ -211,21 +256,27 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
     if (controller) return;
     feedback();
     const sending = screen === "review";
-    const input = $(sending ? "pay-password" : "scan-password");
-    if (!input.value.isWellFormed()) return feedback("Invalid text in passphrase.", true);
-    const password = new TextEncoder().encode(input.value);
-    input.value = "";
+    const record = wallet();
+    const active = session();
+    if (!active) return feedback("Unlock your wallet to continue.", true);
+    let password;
+    if (sending) {
+      const input = $("pay-password");
+      if (!input.value.isWellFormed()) return feedback("Invalid text in passphrase.", true);
+      password = new TextEncoder().encode(input.value);
+      input.value = "";
+    }
     const current = (controller = new AbortController());
     const { signal } = current;
     $("wallet-picker").disabled = $("settings").disabled = true;
     try {
-      if (password.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
+      if (password?.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
       const { url, permission } = endpoint(sending ? payment.url : $("wallet-url").value.trim());
-      const consent = sending ? $("thin-pay-server").textContent : approved;
-      if (!$("thin-" + (sending ? "pay-" : "") + "consent").checked || consent !== thinDestination(url))
+      const consent = thinDestination(url);
+      const grant = !sending && $("thin-consent").checked && checkedServer === consent;
+      const displayed = $(sending ? "thin-pay-server" : "thin-server").textContent;
+      if (consent !== displayed || (!grant && !approved(consent)))
         throw Error("Confirm the exact scan server before sharing a decryption key.");
-      $("thin-pay-consent").checked = false;
-      disclosure();
       disable(true);
       if (!(await chrome.permissions.request({ origins: [permission] })))
         throw Error("Allow access to the selected wallet RPC to continue.");
@@ -238,7 +289,16 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
           network,
           url,
           consent,
-          ...wallet(),
+          async authorize(destination) {
+            await refresh(record, grant ? { destination, allow: true } : undefined);
+            if (!record.scanners.includes(destination))
+              throw Error("Scanner approval was removed. Approve the server to scan again.");
+          },
+          walletId: record.id,
+          backup: record.backup,
+          birthday: record.birthday,
+          address: active.address,
+          scanner: sending ? undefined : active.worker,
           fromHeight: sending ? balance.fromHeight : Number($("thin-from").value),
           password,
           payment: sending ? payment : null,
@@ -269,7 +329,7 @@ export function initPayments({ wallet, feedback, resetTimer, receive, network })
       feedback(error.message || "Unable to complete wallet operation. Scan before retrying.", true);
     } finally {
       $("wallet-picker").disabled = $("settings").disabled = false;
-      password.fill(0);
+      password?.fill(0);
       if (controller === current) {
         controller = undefined;
         if (screen !== "inventory") disable(false);

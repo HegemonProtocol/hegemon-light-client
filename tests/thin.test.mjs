@@ -34,6 +34,17 @@ test("Thin requires the selected root URL and explicit consent before opening a 
   }
 });
 
+test("An unlocked scan worker cannot serve as payment authorization", async () => {
+  const scanner = { postMessage: () => assert.fail("wrong worker") };
+  const base = { url, consent, scanner, authorize: () => true, signal: controller.signal };
+  const password = Uint8Array.of(1, 2, 3);
+  await assert.rejects(transact({ ...base, payment: { url } }), /Confirm/);
+  await assert.rejects(transact({ ...base, payment: { url }, password }), /Confirm/);
+  assert.deepEqual(password, new Uint8Array(3));
+  await assert.rejects(transact({ ...base, authorize: undefined }), /Confirm/);
+  await assert.rejects(transact({ ...base, password }), /Confirm/);
+});
+
 test("The key is POST-only, scoped to one origin and tip, never retried or echoed", async (t) => {
   let calls = 0;
   t.mock.method(globalThis, "fetch", async (dest, opt) => {

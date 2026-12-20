@@ -363,12 +363,11 @@ await exercise(async (page, context) => {
     await page.locator(".choose", { hasText: name }).click();
     await page.locator("#wallets").waitFor({ state: "hidden" });
     await active(name);
-    assert(await page.isVisible("#more-wallets"));
-    assert.equal(await page.inputValue("#address"), "");
     assert.equal(await page.inputValue("#password"), "");
-    assert.equal(await page.inputValue("#scan-password"), "");
+    assert.equal(await page.inputValue("#pay-password"), "");
     assert.equal(await page.isChecked("#thin-consent"), false);
   };
+  await page.clock.install();
   await page.reload();
   await active("Wallet 1");
   await submit(page, pass);
@@ -385,10 +384,10 @@ await exercise(async (page, context) => {
   assert.equal(await page.inputValue("#thin-from"), "29");
   assert.equal(await page.inputValue("#wallet-url"), "http://127.0.0.1:9911/");
   await page.check("#thin-consent");
-  await page.fill("#scan-password", pass);
+  assert.equal(await page.locator("#scan-password").count(), 0);
   await page.click("#wallet-picker");
   await page.click("#add-wallet");
-  assert.equal(await page.inputValue("#scan-password"), "");
+  assert(!(await page.isChecked("#thin-consent")));
   assert.equal(await page.inputValue("#address"), "");
   assert.equal(await page.inputValue("#wallet-name"), "Wallet 2");
   await page.uncheck("#birthday");
@@ -417,8 +416,16 @@ await exercise(async (page, context) => {
   await page.getByText(/does not match this wallet/).waitFor();
   await page.click("#wallet-picker");
   await page.locator("#wallets[open]").waitFor();
-  assert.equal(await page.locator(".choose small:visible").count(), 1);
+  assert.deepEqual(await page.locator(".choose small:visible").allInnerTexts(), [
+    "Unlocked",
+    "Backup needed",
+  ]);
   await page.press("#close-wallets", "Escape");
+  await pick("Everyday");
+  assert.equal(await ready(page), first);
+  await pick("Savings");
+  assert(await page.isVisible("#download"));
+  assert.equal(await page.inputValue("#address"), "");
   await select(page, "#check-file", secondBackup);
   const second = await ready(page);
   assert.notEqual(first, second);
@@ -426,8 +433,21 @@ await exercise(async (page, context) => {
   assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
   assert.equal(await page.inputValue("#thin-from"), "0");
   await page.check("#thin-consent");
-  await page.fill("#scan-password", secondPass);
   await pick("Everyday");
+  assert.equal(await ready(page), first);
+  await page.click("#account");
+  assert(!(await page.isChecked("#thin-consent")));
+  await pick("Savings");
+  assert.equal(await ready(page), second);
+  // Working in Savings must not keep Everyday open indefinitely.
+  await page.clock.fastForward(180000);
+  await page.click("#account");
+  await page.clock.fastForward(121000);
+  assert(await page.isVisible("#scan"));
+  await pick("Everyday");
+  assert(await page.isVisible("#password"));
+  assert.equal(await page.inputValue("#address"), "");
+  assert(await page.isVisible("#lock"));
   await submit(page, secondPass);
   await page.getByText(/Incorrect passphrase/).waitFor();
   await submit(page, pass);
@@ -443,8 +463,9 @@ await exercise(async (page, context) => {
   assert.equal(await ready(page), original);
   await active("Travel fund");
   await pick("Everyday");
+  assert.equal(await ready(page), first);
   await page.setViewportSize({ width: 1280, height: 830 });
-  await page.click("#more-wallets");
+  await page.click("#wallet-picker");
   await page.locator("#wallets[open]").waitFor();
   assert.deepEqual(await page.locator(".choose bdi").allInnerTexts(), [
     "Everyday",
@@ -469,6 +490,15 @@ await exercise(async (page, context) => {
   await page.click("#save-name");
   await page.locator(".choose", { hasText: "Rainy day" }).click();
   await active("Rainy day");
+  assert.equal(await ready(page), second);
+  await page.click("#lock");
+  assert(await page.isHidden("#lock"));
+  await pick("Everyday");
+  assert(await page.isVisible("#password"));
+  await pick("Rainy day");
+  assert(await page.isVisible("#password"));
+  await submit(page, secondPass);
+  assert.equal(await ready(page), second);
   await page.reload();
   await active("Rainy day");
   await submit(page, secondPass);
@@ -505,28 +535,36 @@ await exercise(async (page, context) => {
   await page.click("#add-wallet");
   await page.click("#cancel-add");
   await active(longName);
-  assert.equal(await page.inputValue("#address"), "");
-  assert(await page.isVisible("#password"));
+  assert.equal(await ready(page), second);
 
   const result = await page.evaluate(async () => {
-    const { loadWallet, legacyCopy, thinCopy, listWallets } = await import("./wallet-store.js");
+    const { loadWallet, legacyCopy, thinCopy, listWallets, scannerApprovals, renameWallet } =
+      await import("./wallet-store.js");
     const first = await loadWallet("mainnet", 1);
     const second = await loadWallet("mainnet", 2);
+    const destination = "http://127.0.0.1:9911/wallet-sync/v1/thin";
+    const approve = { destination, allow: true };
+    await scannerApprovals("mainnet", second, approve);
+    await renameWallet("mainnet", 2, "Renamed");
     await thinCopy(second.backup, "mainnet", 2, 0, "second reservation");
     const failures = await Promise.allSettled([
       thinCopy(first.backup, "mainnet", 2),
       thinCopy(second.backup, "mainnet", 2, 0, "stale"),
       legacyCopy(second.backup, "mainnet", 1),
+      scannerApprovals("mainnet", { ...second, backup: first.backup }, approve),
+      scannerApprovals("testnet", second, approve),
     ]);
     return [
       (await listWallets("mainnet")).wallets.length,
       (await thinCopy(first.backup, "mainnet", 1)).ledger,
       (await thinCopy(second.backup, "mainnet", 2)).ledger,
       (await legacyCopy(first.backup, "mainnet", 1)).bytes[0],
+      (await scannerApprovals("mainnet", first)).length,
+      (await scannerApprovals("mainnet", second)).join() === destination,
       failures.every((f) => f.status === "rejected"),
     ];
   });
-  assert.deepEqual(result, [3, "existing reservation", "second reservation", 42, true]);
+  assert.deepEqual(result, [3, "existing reservation", "second reservation", 42, 0, true, true]);
 });
 console.log(
   "Named wallets, v0.8 storage, switch, rename, backups, consent and separate journals passed.",
