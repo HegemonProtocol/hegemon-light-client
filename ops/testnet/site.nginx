@@ -31,7 +31,7 @@ server {
     proxy_read_timeout 115s;
     location = / { proxy_pass http://127.0.0.1:19944; }
     location = /wallet-sync/v1/thin {
-        client_max_body_size 4608;
+        client_max_body_size 6192;
         proxy_pass http://127.0.0.1:19944;
     }
     location / { return 404; }

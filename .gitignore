@@ -5,6 +5,8 @@
 *.log
 *.db
 *.db.lock
+*.seed
+scan-kem
 .DS_Store
 
 /wallet-reference/target/

@@ -3,7 +3,7 @@
 import { chromium } from "playwright-core";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile, mkdtemp, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -12,13 +12,16 @@ import { json, load, replayRpc } from "./node.mjs";
 import { follower, indexProcess, thinHandler } from "../ops/public-rpc/thin.mjs";
 import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { THIN_PATH, GENESIS } from "../extension/thin.js";
+import { keyId, scanSize, scanSuite } from "../extension/scan-crypto.js";
 
 const pass = "disposable test passphrase";
 const { config, parameters } = json("wallet-identity");
 const genesis = json("genesis");
 await mkdir("test-results", { recursive: true });
 const root = await mkdtemp(resolve("test-results/thin-"));
-const extension = resolve("dist/chromium");
+const extension = join(root, "extension");
+const keys = await scanSuite.kem.generateKeyPair();
+const pin = Buffer.from(await scanSuite.kem.serializePublicKey(keys.publicKey));
 const capture = process.argv[2];
 async function fixture() {
   execFileSync(
@@ -51,27 +54,30 @@ let context,
   responseBytes = 0,
   corrupt = false;
 const stats = { inbound: 0, outbound: 0, count: 0 };
-const handler = thinHandler({
-  get tip() {
-    return index.tip;
+const handler = thinHandler(
+  {
+    get tip() {
+      return index.tip;
+    },
+    async scan(query) {
+      scans++;
+      assert.equal(query.key.length, 4224);
+      assert.equal(query.recipient.length, 66);
+      assert.equal(query.key.includes(pass), false);
+      if (expectedScan) {
+        const hash = createHash("sha256").update(Buffer.from(query.key, "base64")).digest("hex");
+        assert.equal(hash, expectedScan.keyDigest);
+        assert.equal(query.recipient, expectedScan.tag);
+      }
+      const encoded = await index.scan(query);
+      const bytes = Buffer.from(encoded, "base64");
+      responseBytes = bytes.length;
+      if (corrupt) bytes[44] ^= 1; // root after magic, height and hash
+      return bytes.toString("base64");
+    },
   },
-  async scan(query) {
-    scans++;
-    assert.equal(query.key.length, 4224);
-    assert.equal(query.recipient.length, 66);
-    assert.equal(query.key.includes(pass), false);
-    if (expectedScan) {
-      const hash = createHash("sha256").update(Buffer.from(query.key, "base64")).digest("hex");
-      assert.equal(hash, expectedScan.keyDigest);
-      assert.equal(query.recipient, expectedScan.tag);
-    }
-    const encoded = await index.scan(query);
-    const bytes = Buffer.from(encoded, "base64");
-    responseBytes = bytes.length;
-    if (corrupt) bytes[44] ^= 1; // root after magic, height and hash
-    return bytes.toString("base64");
-  },
-});
+  { keys, keyId: await keyId(pin) },
+);
 const methods = {
   rpc_methods: { methods: ["chain_getBlockActionsChunk", "hegemon_submitAction"] },
   hegemon_nodeConfig: config,
@@ -104,6 +110,10 @@ try {
     };
     if (req.url === THIN_PATH) {
       assert(!req.headers.cookie && !req.headers.referer);
+      if (req.method === "POST") {
+        assert.equal(req.headers["content-type"], "application/octet-stream");
+        assert.equal(Number(req.headers["content-length"]), scanSize);
+      }
       if (req.method === "GET" && holdStatus) {
         server.emit("held-status");
         await holdStatus.promise;
@@ -158,6 +168,13 @@ try {
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
   const url = "http://127.0.0.1:" + server.address().port + "/";
+  // Give this temporary installation exactly one disposable, loopback-only pin.
+  await cp(resolve("dist/chromium"), extension, { recursive: true });
+  const pins = { mainnet: { [new URL(THIN_PATH, url).href]: pin.toString("base64") } };
+  await writeFile(
+    join(extension, "scanner-pins.js"),
+    "export const scannerPins = " + JSON.stringify(pins) + ";",
+  );
   context = await chromium.launchPersistentContext(join(root, "profile"), {
     channel: "chromium",
     headless: true,
@@ -264,7 +281,7 @@ try {
     responseBytes,
     "binary bytes",
     stats.bytes,
-    "JSON bytes",
+    "encrypted reply bytes",
     stats,
   );
   assert.equal(await page.innerText("#available"), "0.00000000");

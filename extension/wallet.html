@@ -246,7 +246,7 @@
               <label for="wallet-url"
                 >Scan server <button type="button" id="wallet-public">Use default</button></label
               >
-              <input id="wallet-url" type="url" placeholder="HTTPS or local RPC endpoint" required />
+              <input id="wallet-url" type="url" placeholder="Pinned scanner URL" required />
               <label for="thin-from">First block to scan</label>
               <input type="number" min="0" max="4294967295" step="1" id="thin-from" value="0" required />
               <p>Use 0 for full history. Starting too late can hide funds.</p>
@@ -259,9 +259,9 @@
                 <code id="thin-server"></code>
                 <div id="scan-permission">
                   <p>
-                    This server sees your start block and can read and link past and future incoming
-                    notes and change. It can hide notes or spends. Your spending key stays on this
-                    device.
+                    Your request is encrypted for the selected scanner. It sees your start block and can
+                    link past and future incoming notes and change. It can hide notes or spends. Your
+                    spending key stays on this device.
                   </p>
                   <label class="check"
                     ><input type="checkbox" id="thin-consent" required />Share my decryption key with
@@ -337,9 +337,10 @@
             <details id="setup">
               <summary>Privacy and storage</summary>
               <p>
-                Use only a trusted Hegemon scanner. It sees your IP address and can retain your
-                decryption key. Forgetting approval stops future sharing. The server may still have a
-                copy. This wallet scans ordinary HGN at your primary address only.
+                The wallet uses a built-in ML-KEM-1024 public key for each scanner. Use only a trusted
+                Hegemon scanner. It sees your IP address and can retain your decryption key. Forgetting
+                approval stops future sharing. The server may still have a copy. This wallet scans
+                ordinary HGN at your primary address only.
               </p>
               <p>
                 Pending payments are encrypted in this profile. Your backup does not include them. Wait

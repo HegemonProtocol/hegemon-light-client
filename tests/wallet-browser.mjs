@@ -258,7 +258,7 @@ await exercise(async (page) => {
   await select(page, "#file", native);
   await submit(page, pass);
   await ready(page);
-  const url = "https://scanner.invalid:8443/";
+  const url = PUBLIC_RPC;
   await page.evaluate(async (url) => {
     const { scannerApprovals, loadWallet } = await import("./wallet-store.js");
     const { thinDestination } = await import("./thin.js");
@@ -271,6 +271,7 @@ await exercise(async (page) => {
   await page.reload();
   await page.evaluate(() => {
     window.requests = 0;
+    chrome.permissions.contains = async () => false;
     chrome.permissions.request = async () => {
       window.requests++;
       return false;
@@ -291,6 +292,11 @@ await exercise(async (page) => {
   assert(await page.isVisible("#forget-scanner"));
   await page.click("#scan");
   await page.getByText(/Allow access to the selected wallet RPC/).waitFor();
+  assert.equal(await page.evaluate(() => window.requests), 1);
+  await page.fill("#wallet-url", "https://scanner.invalid:8443/");
+  await page.check("#thin-consent");
+  await page.click("#scan");
+  await page.getByText(/No pinned scanner key/).waitFor();
   assert.equal(await page.evaluate(() => window.requests), 1);
 });
 console.log("Automatic scans respect the exact server and existing Chromium permissions.");

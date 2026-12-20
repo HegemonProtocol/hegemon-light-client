@@ -5,6 +5,7 @@ Wants=hegemon-testnet.service
 
 [Service]
 DynamicUser=yes
+LoadCredential=scan-kem:/etc/hegemon-scanner/mlkem1024.seed
 WorkingDirectory=/opt/hgn-test/scan
 ExecStart=/usr/bin/node ops/testnet/server.mjs
 Restart=on-failure

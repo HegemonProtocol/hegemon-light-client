@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { bundleScan } from "./bundle-scan.mjs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { zipSync } from "fflate";
@@ -105,11 +106,19 @@ for (const path of [process.cwd(), cargoHome, sysroot])
 
 // Cargo crates can share license text. Collect each unique notice once.
 const files = {
+  "scan-crypto.js": await bundleScan(),
   "wallet.wasm": wallet,
   "wallet-engine.wasm": engine.wasm,
   "testnet-engine.wasm": testnet.wasm,
 };
 const notices = new Map();
+for (const name of ["@hpke/common", "@hpke/core", "@hpke/ml-kem", "mlkem"]) {
+  const dir = join("node_modules", name);
+  const license = readFileSync(join(dir, "LICENSE"), "utf8").trim();
+  const { version } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+  if (!notices.has(license)) notices.set(license, []);
+  notices.get(license).push(name + " " + version);
+}
 const dependencies = new Map(
   [...meta.packages, ...engine.packages, ...testnet.packages].map((pkg) => [pkg.id, pkg]),
 );
@@ -153,6 +162,7 @@ for (const name of [
   "wallet-thread.js",
   "wallet-session.js",
   "thin.js",
+  "scanner-pins.js",
   "payments.js",
   "rpc.js",
   "journey.js",

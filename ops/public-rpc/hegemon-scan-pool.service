@@ -8,6 +8,7 @@ StartLimitBurst=6
 [Service]
 WorkingDirectory=/opt/hegemon-scan-pool
 DynamicUser=yes
+LoadCredential=scan-kem:/etc/hegemon-scanner/mlkem1024.seed
 ExecStart=/usr/bin/node ops/public-rpc/scanner.mjs
 Restart=always
 RestartSec=15

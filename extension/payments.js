@@ -1,4 +1,4 @@
-import { thinDestination } from "./thin.js";
+import { scannerPin, thinDestination } from "./thin.js";
 import { defaultRPC } from "./background-rpc.js";
 import { transact } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
@@ -332,6 +332,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
         autoURL ?? (sending ? payment.url : $("wallet-url").value.trim()),
       );
       const consent = thinDestination(url);
+      scannerPin(network, consent);
       const grant = !automatic && !sending && $("thin-consent").checked && checkedServer === consent;
       const fromHeight = automatic
         ? (record.birthday?.height ?? 0)

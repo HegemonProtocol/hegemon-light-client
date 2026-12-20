@@ -2,7 +2,20 @@
 
 Thin delegates note discovery and chain history to a trusted server. You keep custody and generate each payment proof in Chromium. **Anyone who receives your primary address decryption key can read past and future incoming notes and change for that address.** Changing your scanner, changing your passphrase or deleting the server cannot revoke a copy. Try this branch with a separate disposable wallet and browser profile.
 
-The trust model resembles a self-custodial wallet using a remote RPC for balances and broadcast. There is an extra privacy cost here. Hegemon normally hides incoming transfers from an RPC operator. A Thin scanner can associate your IP, recipient, incoming values, timing and change. It may infer outgoing activity by correlating that information with submissions. Treat the scanner, its TLS terminator and anyone with access to their memory as recipients of the key.
+The trust model resembles a self-custodial wallet using a remote RPC for balances and broadcast. There is an extra privacy cost here. Hegemon normally hides incoming transfers from an RPC operator. A Thin scanner can associate your IP, recipient, incoming values, timing and change. It may infer outgoing activity by correlating that information with submissions. The TLS proxy can see the IP, timing, endpoint and response length. It sees ciphertext for the scan body and reply. Treat anyone with access to the scanner process or its private credential as a recipient of the key.
+
+## Pinned scanner encryption
+
+Starting with 0.11.0, each network and exact destination has its own [built-in public key](../extension/scanner-pins.js). The extension accepts no key from the HTTP server, browser settings or wallet backup. A status response exposes only the SHA-256 fingerprint of the raw 1,568-byte public key. The wallet checks the fingerprint and schema before asking the local worker for a scan key. The fingerprint is a compatibility check. The installed key determines who can open the encrypted request.
+
+[The transport](../extension/scan-crypto.js) uses HPKE base mode from `@hpke/core` with the `@hpke/ml-kem` ML-KEM-1024 extension, HKDF-SHA-512 and AES-256-GCM. ML-KEM-1024 is the highest strength parameter set in FIPS 203. The HPKE mapping for ML-KEM is a draft. Both ends use the same locked implementation. This is application encryption over HTTPS. Keep TLS certificate verification enabled.
+
+- The wire schema is `hegemon.smzl.thin.v2`. The URL is unchanged to preserve existing approvals. Pre-0.11 clients reject the new schema on GET. The server rejects plaintext POSTs. The wallet has no fallback to an older protocol.
+- Every request has a fresh HPKE encapsulation. The HPKE info string includes the protocol version, direction and genesis hash. The binary POST is exactly 6,192 bytes, comprising a 1,568-byte encapsulation, 4,608 bytes of encrypted space-padded JSON and a 16-byte tag.
+- The scanner seals the JSON reply using a separate AES-256-GCM key from the HPKE exporter, a fresh 12-byte random IV and the same context as associated data. The IV precedes the ciphertext and tag. A reply for a different scan fails authentication. The encrypted reply is capped at 12 MiB. Scanning is read-only. An observer able to replay a valid encrypted request at the same tip might cause repeated work.
+- This does not make the operator blind. The scanner must decrypt the wallet key to find notes. There is no application-level forward secrecy for a recorded scan envelope if the scanner's static private key is later exposed. Keep request and response bodies out of logs. A compromised scanner can retain wallet keys it has already received. Changing pins cannot revoke those copies.
+
+See [scanner provisioning and rotation](../ops/public-rpc/README.md#scanner-credentials) for the deployment procedure.
 
 ## Why the server returns candidates
 
@@ -31,6 +44,16 @@ npm run test:thin
 This builds both components and runs a disposable wallet against a synthetic chain on loopback. The real WASM prover can take several minutes and substantial memory. The harness uses a native reference wallet to check the completed payment and change. It never submits to mainnet.
 
 To run your own scanner, start a synced Hegemon v0.12 SMZL node with historical action chunks available. Run these commands from the repository root with Node.js 24 and the pinned Rust toolchain.
+
+Generate a separate identity outside the checkout. The command refuses to overwrite an existing credential. For later builds use `public` in place of `init`.
+
+```sh
+export CREDENTIALS_DIRECTORY="$HOME/.config/hegemon-local-scanner"
+install -d -m 700 "$CREDENTIALS_DIRECTORY"
+node ops/public-rpc/scan-keys.mjs init "$CREDENTIALS_DIRECTORY/scan-kem"
+```
+
+In your local copy of `extension/scanner-pins.js`, add an entry to `mainnet` with the exact URL `http://127.0.0.1:8796/wallet-sync/v1/thin` and the printed base64 public key. Verify its fingerprint directly on the host. Keep local pins out of release builds. Use the same terminal for the following commands.
 
 ```sh
 npm run build
@@ -69,8 +92,8 @@ The scanner uses binary search on creation heights, then attempts decryption onl
 
 1. The [follower](../ops/public-rpc/thin.mjs) checks release identity, replays headers, checks action bodies and builds an in-memory [index](../wallet-reference/src/bin/thin-index.rs) of public ciphertexts, reward openings, spend IDs, nullifiers and the note tree. It obtains history from the configured loopback full node, relies on that node for execution and rebuilds on restart or fork. No wallet registration is needed.
 2. The extension checks the RPC's release and advertised tip and makes a key-free GET to `/wallet-sync/v1/thin`. An incompatible response stops the scan. A successful preflight only establishes protocol compatibility. A dishonest service can pass it.
-3. With consent, the extension service worker makes a single JSON POST to that same URL. The required fields are `height`, `hash`, the primary address ML-KEM secret `key` (3,168 bytes, base64 encoded) and the public reward `recipient` tag. A nonzero start adds `fromHeight`. The normal JSON-RPC channel never carries these requests. The wallet root, passphrase, backup, spending key and derived spending secrets stay on the device. The scanner does no intentional key storage or logging. JavaScript, OS buffers and intermediaries cannot guarantee erasure.
-4. The scanner trial-decrypts transfer outputs and filters public rewards. It returns a base64 [SCALE snapshot](../src/thin_wire.rs) bound to the requested height and hash. Each spend contributes 160 bytes before encoding. Each mature matching note has a 32-level path. The 8 MiB binary limit fails closed. CPU cost scales with the selected transfer outputs and response size grows with every spend. Two native workers receive identical public updates from one follower. Each private request goes to one worker. Up to 64 more requests wait in memory in arrival order for at most 15 seconds. Disconnected clients leave the queue. A full queue returns HTTP 429. When the tip advances, queued requests for the previous tip return HTTP 409. Select **Scan balance** to try again.
+3. With consent, the extension service worker makes a single encrypted binary POST to that same URL. The required fields are `height`, `hash`, the primary address ML-KEM secret `key` (3,168 bytes, base64 encoded) and the public reward `recipient` tag. A nonzero start adds `fromHeight`. The normal JSON-RPC channel never carries these requests. The wallet root, passphrase, backup, spending key and derived spending secrets stay on the device. The scanner does no intentional key storage or logging. JavaScript, OS buffers and intermediaries cannot guarantee erasure.
+4. The scanner trial-decrypts transfer outputs and filters public rewards. It returns an encrypted response containing a base64 [SCALE snapshot](../src/thin_wire.rs) bound to the requested height and hash. Each spend contributes 160 bytes before encoding. Each mature matching note has a 32-level path. The 8 MiB binary limit fails closed. CPU cost scales with the selected transfer outputs and response size grows with every spend. Two native workers receive identical public updates from one follower. Each private request goes to one worker. Up to 64 more requests wait in memory in arrival order for at most 15 seconds. Disconnected clients leave the queue. A full queue returns HTTP 429. When the tip advances, queued requests for the previous tip return HTTP 409. Select **Scan balance** to try again.
 5. The [private worker](../wallet-browser/src/thin.rs) independently decrypts and checks ownership, note commitments, path consistency, maturity and spent status. A malicious scanner can omit notes or spends, supply a false root or report a stale fork. Agreement with a server-supplied root does not authenticate history. Thin skips local header replay and verification of other people's proofs. The header STARK system is unchanged.
 6. Thin supports ordinary HGN at address zero, including ordinary change and direct rewards. Solo mining child addresses, other address indices and specialized notes are outside this balance. A payment uses at most two notes. The wallet rechecks the reference before releasing a proof and records encrypted reservations in IndexedDB first. The service receives the completed public transaction through `hegemon_submitAction`. It cannot authorize another payment with the scan key.
 

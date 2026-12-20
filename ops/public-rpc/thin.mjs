@@ -11,6 +11,8 @@ import { rpcClient, chunk } from "../../ops/lib/rpc.js";
 import { rpcInput, rpcSource } from "../../ops/lib/chain.js";
 import { openVerifier } from "../../ops/lib/verifier.js";
 import { GENESIS, THIN_SCHEMA, THIN_PATH, scanFields } from "../../extension/thin.js";
+import { openScan, scanSize } from "../../extension/scan-crypto.js";
+import { scannerIdentity } from "./scan-keys.mjs";
 
 const binary = fileURLToPath(
   new URL("../../wallet-reference/target/release/thin-index", import.meta.url),
@@ -77,7 +79,7 @@ export function indexProcess(path = binary, genesis = GENESIS) {
   };
 }
 
-export function thinHandler(index, healthy = () => true, genesis = GENESIS) {
+export function thinHandler(index, { keys, keyId }, healthy = () => true, genesis = GENESIS) {
   return async function handle(req, res) {
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.setHeader("Content-Type", "application/json");
@@ -90,21 +92,20 @@ export function thinHandler(index, healthy = () => true, genesis = GENESIS) {
     if (req.headers.origin !== undefined && !/^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin))
       return reject(403);
     if (!healthy() || index.busy || index.stopped) return reject(503);
-    const meta = { supportsFromHeight: true, schema: THIN_SCHEMA, genesis, ...index.tip };
+    const meta = { supportsFromHeight: true, schema: THIN_SCHEMA, keyId, genesis, ...index.tip };
     if (req.method === "GET") return res.end(JSON.stringify(meta));
     if (
       req.method !== "POST" ||
-      req.headers["content-type"] !== "application/json" ||
+      req.headers["content-type"] !== "application/octet-stream" ||
       req.headers["content-encoding"] ||
       req.headers["transfer-encoding"] ||
-      !/^\d+$/.test(req.headers["content-length"] ?? "") ||
-      Number(req.headers["content-length"]) > 4608
+      req.headers["content-length"] !== String(scanSize)
     )
       return reject(400);
     const controller = new AbortController();
     const cancel = () => controller.abort();
     res.once("close", cancel);
-    const body = Buffer.alloc(Number(req.headers["content-length"]));
+    const body = Buffer.alloc(scanSize);
     try {
       let offset = 0;
       for await (const part of req) {
@@ -112,7 +113,8 @@ export function thinHandler(index, healthy = () => true, genesis = GENESIS) {
         offset += part.copy(body, offset);
         part.fill(0);
       }
-      const query = JSON.parse(body.toString());
+      if (offset !== scanSize) return reject(400);
+      const { query, seal } = await openScan(keys, genesis, body);
       if (
         !["hash,height,key,recipient", "fromHeight,hash,height,key,recipient"].includes(
           Object.keys(query).sort().join(),
@@ -124,7 +126,9 @@ export function thinHandler(index, healthy = () => true, genesis = GENESIS) {
       body.fill(0);
       const snapshot = await index.scan(fields, controller.signal);
       if (res.destroyed) return;
-      res.end(JSON.stringify({ ...meta, fromHeight: fields.fromHeight ?? 0, snapshot }));
+      const reply = await seal({ ...meta, fromHeight: fields.fromHeight ?? 0, snapshot });
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.end(reply);
     } catch (err) {
       if (!res.destroyed) reject(err instanceof ScanError ? err.status : 400);
     } finally {
@@ -219,7 +223,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   );
   const index = scanPool([indexProcess(process.env.THIN_INDEX), indexProcess(process.env.THIN_INDEX)]);
   const sync = await follower(index, rpcClient(upstream), verifier);
-  const server = gateway(upstream, thinHandler(index, sync.healthy));
+  const server = gateway(upstream, thinHandler(index, await scannerIdentity(), sync.healthy));
   server.listen(Number(process.env.THIN_PORT ?? 8796), "127.0.0.1");
   while (!index.stopped) {
     try {

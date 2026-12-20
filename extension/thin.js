@@ -1,9 +1,20 @@
 // Separate transport. The normal RPC client has no method for disclosing keys.
 import { endpoint, readJson, GENESIS, networkFor } from "./rpc.js";
+import { keyId, maxReply, sealScan } from "./scan-crypto.js";
+import { scannerPins } from "./scanner-pins.js";
 
 export const THIN_PATH = "/wallet-sync/v1/thin";
-export const THIN_SCHEMA = "hegemon.smzl.thin.v1";
+export const THIN_SCHEMA = "hegemon.smzl.thin.v2";
 export { GENESIS };
+
+export function scannerPin(network, destination) {
+  const pin = scannerPins[network]?.[destination];
+  if (!pin)
+    throw Error(
+      "No pinned scanner key for this network and URL. No key was sent. Use the default server.",
+    );
+  return pin;
+}
 
 export function thinDestination(input) {
   const { url } = endpoint(input);
@@ -32,13 +43,34 @@ export function scanFields({ key, recipient, height, hash, fromHeight = 0 }) {
   return { key, recipient, height, hash, ...(fromHeight ? { fromHeight } : {}) };
 }
 
+async function readReply(response) {
+  if (!response.ok || response.headers.get("content-type") !== "application/octet-stream") throw Error();
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > maxReply) {
+      await reader.cancel();
+      throw Error();
+    }
+    chunks.push(value);
+  }
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
+}
+
 // Check support with a public GET before requesting a key from the local worker.
 // No redirects, cookies, referrers, automatic retries or fallback transports.
 export async function thinRequest(message, signal) {
   const dest = thinDestination(message.url);
-  const network = networkFor(message.network ?? "mainnet");
+  const name = message.network ?? "mainnet";
+  const network = networkFor(name);
   if (dest !== message.consent) throw Error("Confirm the exact scan server first.");
+  const pin = scannerPin(name, dest);
   const send = message.op === "thinScan";
+  const fields = send && scanFields(message);
   const options = {
     credentials: "omit",
     cache: "no-store",
@@ -46,16 +78,23 @@ export async function thinRequest(message, signal) {
     referrerPolicy: "no-referrer",
     signal: AbortSignal.any([signal, AbortSignal.timeout(25000)]),
   };
-  if (send) {
-    options.method = "POST";
-    options.headers = { "Content-Type": "application/json" };
-    options.body = JSON.stringify(scanFields(message));
-  }
   try {
+    const publicKey = Uint8Array.from(atob(pin), (c) => c.charCodeAt(0));
+    const fingerprint = await keyId(publicKey);
+    const request = send && (await sealScan(publicKey, network.tip.hash, fields));
+    if (request) {
+      options.method = "POST";
+      options.headers = { "Content-Type": "application/octet-stream" };
+      options.body = request.body;
+    }
+    options.signal.throwIfAborted();
     const res = await fetch(dest, options);
-    const data = await readJson(res, send ? 12 << 20 : 1024, "Scan server");
+    const data = request
+      ? await request.open(await readReply(res))
+      : await readJson(res, 1024, "Scan server");
     if (
       data?.schema !== THIN_SCHEMA ||
+      data.keyId !== fingerprint ||
       data.genesis !== network.tip.hash ||
       data.height !== message.height ||
       data.hash !== message.hash
@@ -71,7 +110,7 @@ export async function thinRequest(message, signal) {
     throw Error(
       send
         ? "Scan failed. Check the server and try again."
-        : "No compatible thin scanner at this RPC tip. No key was sent. Choose another server or try again.",
+        : "Could not confirm the scanner key and latest block. No key was sent. Retry or check for a wallet update.",
     );
   }
 }

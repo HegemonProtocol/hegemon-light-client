@@ -6,6 +6,7 @@ import { rpcClient } from "../lib/rpc.js";
 import { gateway } from "../public-rpc/gateway.mjs";
 import { indexProcess, follower, thinHandler } from "../public-rpc/thin.mjs";
 import { scanPool } from "../public-rpc/scan-pool.mjs";
+import { scannerIdentity } from "../public-rpc/scan-keys.mjs";
 
 const genesis = TESTNET.tip.hash;
 const index = scanPool([indexProcess(undefined, genesis)], { capacity: 8 });
@@ -42,7 +43,10 @@ const sync = await follower(
   source,
   genesis,
 );
-gateway(node, thinHandler(index, sync.healthy, genesis)).listen(19944, "127.0.0.1");
+gateway(node, thinHandler(index, await scannerIdentity(), sync.healthy, genesis)).listen(
+  Number(process.env.THIN_PORT ?? 19944),
+  "127.0.0.1",
+);
 while (!index.stopped) {
   try {
     const old = index.tip.height;

@@ -73,6 +73,23 @@ Check `journalctl -u hegemon-wallet-cache` and compare its published height with
 
 ### Hosted scanner
 
-The [pool service](hegemon-scan-pool.service) uses `/opt/hegemon-scan-pool` as its working directory. Keep the repository layout for `package.json`, `ops/public-rpc/{scanner,thin,scan-pool,gateway}.mjs`, `extension/{rpc,thin}.js`, `ops/lib/{rpc,chain,verifier}.js`, `dist/scanner/verifier.wasm` and the executable `wallet-reference/target/release/thin-index`. Build the WASM and native binary from the same branch. The native executable must support the optional starting height.
+The [pool service](hegemon-scan-pool.service) uses `/opt/hegemon-scan-pool` as its working directory. Keep the repository layout for `package.json`, `ops/public-rpc/{scanner,thin,scan-pool,scan-keys,gateway}.mjs`, `extension/{rpc,thin,scanner-pins}.js`, `ops/lib/{rpc,chain,verifier}.js`, `dist/scanner/verifier.wasm` and the executable `wallet-reference/target/release/thin-index`. Build the WASM and native binary from the same branch. The native executable must support the optional starting height. The scanner needs Node.js 22 or later. Copy the bundled `dist/chromium/scan-crypto.js` into `extension/scan-crypto.js` **in the deployment directory only** to run without npm on the host. In a source checkout use `npm ci --ignore-scripts` and keep the original module.
 
-The service exposes only the scan route on IPv4 loopback port 8797. Its follower paces block downloads from port 9944. The root JSON-RPC route remains on the node. Use a dedicated exact HTTPS location for `/wallet-sync/v1/thin`, with body logging, caching, disk buffering, proxy retries and credentials disabled. Limit body size to 4,608 bytes and use per-IP request and connection limits. Keep the cache route unchanged. Wait for the height and hash to match the upstream node before switching traffic. The [capacity report](../../docs/scanner-capacity.md) describes the test setup and limits.
+The service exposes only the scan route on IPv4 loopback port 8797. Its follower paces block downloads from port 9944. The root JSON-RPC route remains on the node. Use a dedicated exact HTTPS location for `/wallet-sync/v1/thin`, with body logging, caching, disk buffering, proxy retries and credentials disabled. Limit body size to 6,192 bytes and use per-IP request and connection limits. Keep the cache route unchanged. Wait for the height and hash to match the upstream node before switching traffic. The [capacity report](../../docs/scanner-capacity.md) describes the test setup and limits.
+
+### Scanner credentials
+
+The dedicated mainnet RPC and testnet scanner each need a different ML-KEM-1024 identity. Run these commands as root in the deployment directory on **each scanner host**. The command uses the OS random generator to create a root-only 64-byte seed. It refuses to overwrite an existing file. Keep the directory outside the web root, source checkout, release directories and deployment archives.
+
+```sh
+install -d -m 0700 /etc/hegemon-scanner
+node ops/public-rpc/scan-keys.mjs init /etc/hegemon-scanner/mlkem1024.seed
+```
+
+To redisplay the public pin and SHA-256 fingerprint, substitute `public` for `init`. The command writes only the base64 public key to stdout and its fingerprint to stderr. Verify the fingerprint out of band over an authenticated administrative connection. Add the public key to [scanner-pins.js](../../extension/scanner-pins.js) under the correct network and exact destination before building Chromium. Never trust a key fetched from the scanner API.
+
+The systemd units use `LoadCredential=scan-kem:/etc/hegemon-scanner/mlkem1024.seed`. The service reads the per-unit credential at startup. It fails to start without the expected 64 bytes. Never put the seed in an environment variable, command argument, browser, log or repository. Preserve it across redeployments. Protect any backup as carefully as the original. A copy could expose previously captured scan requests.
+
+During rollout, start a second process with the new code on an unused loopback port. Check that its GET returns the expected `keyId`, schema `hegemon.smzl.thin.v2` and the same height and hash as the local RPC. Test an encrypted request with a disposable wallet and check that a plain JSON POST is rejected. Make the matching wallet build available, then switch the exact proxy route after `nginx -t` passes. Keep TLS, disable proxy retries and run the checks again through the public hostname. Check that the upstream RPC still answers. No changes to the prover, node consensus or mining settings are needed.
+
+For planned rotation, generate a fresh seed at a new protected path. Verify the public key and release the new pin in a coordinated wallet update. Each build trusts one key per network and URL. Old clients will stop scanning at the public status check. If the old identity may be compromised, stop serving it immediately and investigate previously disclosed wallet keys. A pin change does not erase earlier disclosures.

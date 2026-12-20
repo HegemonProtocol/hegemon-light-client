@@ -28,14 +28,17 @@ These numbers measure scanner bursts. They exclude public TLS, network transit, 
 
 The test bursts completed at a stable tip. A tip change during a queued scan can require a fresh scan. The server queue expires after 15 seconds. The scanner does not retry key-bearing POSTs. Recheck capacity as the number of outputs grows.
 
+These historical timings predate the 0.11.0 encrypted transport. The current benchmark includes encapsulation, server decryption and encrypted replies.
+
 ## Reproduction
 
 Build the release index, verifier and test example from this branch. Run the [scanner service](../ops/public-rpc/hegemon-scan-pool.service) on an isolated loopback staging port on the RPC host. Wait for its status at port 8797 to match the upstream node at port 9944. The example uses publicly known deterministic secrets. Never fund these addresses or substitute personal keys.
 
 ```sh
 cargo build --manifest-path wallet-reference/Cargo.toml --locked --release --example scan-fixtures
+export BENCH_PIN="$(node ops/public-rpc/scan-keys.mjs public /etc/hegemon-scanner/mlkem1024.seed)"
 wallet-reference/target/release/examples/scan-fixtures | node tests/bench-thin-pool.mjs pool
 wallet-reference/target/release/examples/scan-fixtures | node tests/bench-thin-pool.mjs recent
 ```
 
-The example can run on a build host with its stdout piped into the benchmark on the staging server over SSH. The optional baseline mode uses the old single-worker port 8796. The normal browser client uses HTTPS alone.
+The example can run on a build host with its stdout piped into the benchmark on the staging server over SSH. Set `BENCH_PIN` to the public pin for the scanner under test and keep its private credential on the scanner host. The optional baseline mode expects an encrypted scanner on port 8796. The normal browser client uses HTTPS alone.

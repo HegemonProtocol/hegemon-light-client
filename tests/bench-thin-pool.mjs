@@ -3,6 +3,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+import { keyId, sealScan } from "../extension/scan-crypto.js";
+import { GENESIS, THIN_SCHEMA } from "../extension/thin.js";
+const pin = Buffer.from(process.env.BENCH_PIN ?? "", "base64");
+assert.equal(pin.length, 1568, "Set BENCH_PIN to the staging scanner public key");
+const fingerprint = await keyId(pin);
 const rows = JSON.parse(readFileSync(0, "utf8"));
 assert.equal(new Set(rows.map((r) => r.key)).size, 96);
 const recent = process.argv[2] === "recent";
@@ -33,7 +38,12 @@ async function burst(n) {
   const pre = await Promise.all(
     rows.slice(0, n).map(async () => {
       const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
-      return (await res.json()).hash === tip.hash;
+      const meta = await res.json();
+      if (!res.ok) return false;
+      assert.equal(meta.keyId, fingerprint);
+      assert.equal(meta.schema, THIN_SCHEMA);
+      assert.equal(meta.genesis, GENESIS);
+      return meta.hash === tip.hash;
     }),
   );
   if (!pre.every(Boolean)) return null;
@@ -47,19 +57,20 @@ async function burst(n) {
   })().catch(() => false);
   const result = await Promise.all(
     rows.slice(0, n).map(async (row) => {
+      const request = await sealScan(pin, GENESIS, {
+        ...row,
+        height: tip.height,
+        hash: tip.hash,
+        ...(recent ? { fromHeight: tip.height - 99 } : {}),
+      });
       const res = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...row,
-          height: tip.height,
-          hash: tip.hash,
-          ...(recent ? { fromHeight: tip.height - 99 } : {}),
-        }),
+        headers: { "Content-Type": "application/octet-stream" },
+        body: request.body,
         signal: AbortSignal.timeout(20000),
       });
-      const data = await res.json();
       if (!res.ok) return { status: res.status };
+      const data = await request.open(new Uint8Array(await res.arrayBuffer()));
       const b = Buffer.from(data.snapshot, "base64");
       assert(
         b.subarray(0, 8).toString() === "HGTHIN01" &&

@@ -1,4 +1,5 @@
 import { scanPool } from "./scan-pool.mjs";
+import { scannerIdentity } from "./scan-keys.mjs";
 import { readFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createServer } from "node:http";
@@ -26,7 +27,7 @@ const sync = await follower(
 );
 const server = createServer(
   { requestTimeout: 10000, headersTimeout: 5000 },
-  thinHandler(index, sync.healthy),
+  thinHandler(index, await scannerIdentity(), sync.healthy),
 );
 server.maxConnections = 160;
 server.listen(Number(process.env.THIN_PORT ?? 8797), "127.0.0.1");

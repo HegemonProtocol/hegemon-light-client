@@ -19,6 +19,8 @@ npm run build
 
 Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** and choose **`dist/chromium`**. When rebuilding in place, reload the extension after the build finishes. Wait for any active payment to finish first. The optional archive retains its existing filename, `dist/hegemon-light-client.zip`. The server verifier is built separately under `dist/scanner` and stays out of both the ZIP and the unpacked extension.
 
+**Upgrading to 0.11.0** requires running `npm ci --ignore-scripts` before rebuilding. Reload the same unpacked extension in the same profile to preserve your wallets and scanner approvals. The hosted scanners now require encrypted requests. Earlier clients stop at the public compatibility check.
+
 [Watch the chalkboard animation](docs/scientist.webp) or [see the courier](docs/courier.webp). For an interactive demo, run `npm run preview` after building and open `test-results/Hegemon-Scientist.html`. Use **Next step** to simulate the payment stages. This offline page has no wallet forms and makes no network requests.
 
 ## Switch or add a wallet
@@ -57,6 +59,8 @@ The top bar shows **Estimated available** for the selected wallet. Immature rewa
 ![An unlocked disposable wallet showing the available balance from a local test chain](docs/balance.png)
 
 **Unavailable** means the scan failed. Select it to review the error or retry. **Scan balance** means you can set up a scan. Locking clears the displayed amount.
+
+The wallet encrypts each scan for a [pinned ML-KEM-1024 public key](extension/scanner-pins.js) and authenticates the encrypted reply. HTTPS stays on. Mainnet and testnet use different keys. Only scanner URLs with a key built into this extension can receive requests. [Self-hosted scanners](docs/thin-client.md#try-it-on-loopback) require a custom build.
 
 **The scanner receives a long-lived address decryption key.** It can read and link past and future incoming notes and change, hide notes or spends and report a false balance. To stop future sharing, open **Balance & send**, choose **Rescan** if you see a balance, then select **Forget approval** beside the server. A server may already have saved a copy. Your wallet root, spending key and passphrase stay on your device. The scanner cannot authorize a payment. See [what the wallet checks](docs/verification.md).
 
