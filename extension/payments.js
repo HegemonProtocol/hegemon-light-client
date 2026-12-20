@@ -1,3 +1,4 @@
+import { initContacts, validAddress } from "./contacts.js";
 import { scannerPin, thinDestination } from "./thin.js";
 import { defaultRPC } from "./background-rpc.js";
 import { transact } from "./wallet-session.js";
@@ -29,6 +30,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     const id = wallet().id;
     return id === 1 ? base : base + ":" + id;
   }
+  const contacts = initContacts(network);
   const rpc = defaultRPC(network);
   const currency = network === "testnet" ? "Test HGN" : "HGN";
   const journey = setupJourney();
@@ -154,6 +156,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     hide();
   }
   function hide() {
+    contacts.reset();
     payment = screen = undefined;
     bar.disabled = false;
     disable(false);
@@ -277,14 +280,15 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
   $("send").onclick = () => {
     if (!balance || $("send").disabled) return;
     $("compose").reset();
+    contacts.reset();
     change("compose");
   };
   $("compose").onsubmit = (event) => {
     event.preventDefault();
     try {
       const recipient = $("destination").value.trim();
-      if (!/^shca1[023456789acdefghjklmnpqrstuvwxyz]{2667}$/.test(recipient))
-        throw Error("Enter a full 2,672-character lowercase shca1 address.");
+      if (!validAddress(recipient))
+        throw Error("Select a contact or enter a valid 2,672-character lowercase shca1 address.");
       const amount = atoms($("amount").value);
       const fee = atoms($("fee").value);
       if (!amount || amount + fee > BigInt(balance.available))
@@ -296,6 +300,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
         url: balance.url,
         available: balance.available,
       });
+      text("review-contact", contacts.nameFor(recipient));
       $("pay-to").value = recipient;
       text("pay-amount", hgn(amount) + " " + currency);
       text("pay-fee", hgn(fee) + " " + currency);

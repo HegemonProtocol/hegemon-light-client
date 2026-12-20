@@ -72,6 +72,30 @@
         </div>
       </div>
     </header>
+    <dialog id="contacts" aria-labelledby="contacts-heading">
+      <div class="settings-heading">
+        <h2 id="contacts-heading">Contacts</h2>
+        <button id="contacts-close">Close</button>
+      </div>
+      <p id="contacts-scope"></p>
+      <div id="contact-list"></div>
+      <form id="contact-form" autocomplete="off">
+        <label for="contact-name">Contact name</label>
+        <input id="contact-name" maxlength="48" required placeholder="Name" />
+        <label for="contact-address">Shielded address</label>
+        <textarea
+          id="contact-address"
+          rows="3"
+          maxlength="2800"
+          spellcheck="false"
+          required
+          placeholder="Paste the full shca1 address"
+        ></textarea>
+        <p role="alert" id="contact-error"></p>
+        <button class="primary">Save contact</button
+        ><button type="button" hidden id="cancel-edit">Cancel rename</button>
+      </form>
+    </dialog>
     <dialog id="networks" aria-labelledby="settings-title">
       <div class="settings-heading">
         <h2 id="settings-title">Network settings</h2>
@@ -220,6 +244,7 @@
           </section>
           <section id="receive" hidden>
             <button id="account">Balance &amp; send <span aria-hidden="true">→</span></button>
+            <button id="open-contacts" aria-haspopup="dialog">Contacts</button>
             <label for="address">Shielded address #0 <span>2,672 characters</span></label>
             <textarea id="address" rows="4" spellcheck="false" readonly></textarea>
             <div class="actions">
@@ -297,14 +322,22 @@
               <button id="again">Rescan</button>
             </div>
             <form id="compose" hidden autocomplete="off">
-              <label for="destination">Recipient <span>Full shca1 address</span></label>
+              <div class="recipient-heading">
+                <label for="destination">Recipient</label
+                ><button id="manage-contacts" type="button" aria-haspopup="dialog">Contacts</button>
+              </div>
               <textarea
                 id="destination"
+                placeholder="Search contacts or paste a shca1 address"
+                aria-autocomplete="list"
+                aria-controls="matches"
                 rows="3"
                 maxlength="2800"
                 spellcheck="false"
                 required
               ></textarea>
+              <div id="matches" role="listbox" aria-label="Matching contacts" hidden></div>
+              <bdi class="contact-label" id="chosen-contact"></bdi>
               <div class="amounts">
                 <div>
                   <label for="amount">Amount (HGN)</label
@@ -319,7 +352,9 @@
             </form>
             <form id="review" hidden autocomplete="off">
               <div class="source">From <bdi id="pay-from"></bdi></div>
-              <label for="pay-to">Confirm recipient</label>
+              <label for="pay-to"
+                >Confirm recipient <bdi class="contact-label" id="review-contact"></bdi
+              ></label>
               <textarea id="pay-to" rows="3" readonly></textarea>
               <dl>
                 <dt>Amount</dt>

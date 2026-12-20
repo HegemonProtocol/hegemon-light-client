@@ -1,10 +1,10 @@
 import { build } from "esbuild";
 import { resolve } from "node:path";
 
-export async function bundleScan() {
+export async function bundleModule(name) {
   const webcrypto = resolve("scripts/webcrypto.js");
   const result = await build({
-    entryPoints: ["extension/scan-crypto.js"],
+    entryPoints: ["extension/" + name],
     bundle: true,
     platform: "browser",
     format: "esm",

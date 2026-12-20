@@ -315,6 +315,19 @@ await exercise(async (page) => {
   await select(page, "#file", native);
   await submit(page, pass);
   const main = await ready(page);
+  await page.click("#open-contacts");
+  await page.fill("#contact-name", "Avery");
+  await page.fill("#contact-address", main);
+  await page.click("#contact-form .primary");
+  await page.locator("#contact-list .contact-row").waitFor();
+  await page.setViewportSize({ width: 320, height: 800 });
+  assert(
+    await page.evaluate(() => {
+      const d = document.querySelector("#contacts");
+      return d.scrollWidth <= d.clientWidth;
+    }),
+  );
+  await page.click("#contacts-close");
   await page.evaluate(() => localStorage.setItem("thinRPC", "http://127.0.0.1:9922/"));
   await choose("testnet");
   await page.locator("#confirmation").waitFor();
@@ -328,6 +341,9 @@ await exercise(async (page) => {
   await submit(page, pass);
   const test = await ready(page);
   assert.notEqual(main, test);
+  await page.click("#open-contacts");
+  assert.equal(await page.locator("#contact-list .contact-row").count(), 0);
+  await page.click("#contacts-close");
   await responsive(page);
   await page.click("#account");
   assert.equal(await page.inputValue("#wallet-url"), TESTNET_RPC);
@@ -342,6 +358,16 @@ await exercise(async (page) => {
   assert(await page.isHidden("#address"));
   await submit(page, pass);
   assert.equal(await ready(page), main);
+  await page.click("#open-contacts");
+  await page.locator("#contact-list .contact-row").click();
+  assert.equal(await page.inputValue("#contact-address"), main);
+  await page.fill("#contact-name", "Avery Jones");
+  await page.click("#contact-form .primary");
+  await page.getByText("Avery Jones", { exact: true }).waitFor();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "Remove Avery Jones" }).click();
+  await page.locator("#contact-list .contact-row").waitFor({ state: "detached" });
+  await page.click("#contacts-close");
   await page.click("#account");
   assert.equal(await page.inputValue("#wallet-url"), "http://127.0.0.1:9922/");
   assert(!(await page.isChecked("#thin-consent")));

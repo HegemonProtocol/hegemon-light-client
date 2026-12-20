@@ -68,6 +68,12 @@ This branch supports primary address zero, ordinary HGN and direct rewards. It e
 
 ![Creating a wallet in Chromium](docs/wallet.png)
 
+## Contacts
+
+Select **Contacts** on the receive screen to save a name and full address. Select a saved entry to rename it. To change an address, remove the contact and add it again. Contacts are shared across wallets on the same network and stored unencrypted in the local Chromium profile. They are excluded from wallet backups.
+
+In **Send**, type a name or address fragment in **Recipient**. Click a match or use the arrow keys and Enter. You can also paste a full address and choose **Contacts** to save it. Check the full address on the review screen before authorizing a payment. Mainnet and testnet share an address format, so confirm the network with the recipient.
+
 ## Send HGN
 
 Review the destination, amount, public fee and approved scanner. A payment can use at most two available notes. Enter your wallet passphrase for each payment and select **Prove and send**.

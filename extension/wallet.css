@@ -1351,3 +1351,70 @@ footer svg,
     padding-block: 10px;
   }
 }
+.recipient-heading,
+#contact-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.recipient-heading {
+  margin: 14px 0 6px;
+}
+.recipient-heading label {
+  margin: 0;
+}
+.content #manage-contacts,
+#contact-list button:not(.contact-row) {
+  width: auto;
+  margin: 0;
+  padding: 5px 10px;
+  min-height: 34px;
+  font-size: 13px;
+  color: var(--teal);
+}
+#matches,
+#contact-list {
+  max-height: min(260px, 32vh);
+  overflow: auto;
+  margin-top: 8px;
+}
+#contact-list > div {
+  padding: 4px 0;
+}
+#contacts .contact-row,
+#matches .contact-row {
+  display: block;
+  text-align: left;
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  padding: 9px 12px;
+  overflow-wrap: anywhere;
+}
+.contact-row code {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#matches [aria-selected="true"] {
+  border-color: var(--teal);
+  background: #183d56;
+}
+.contact-label {
+  display: block;
+  color: var(--teal);
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.contact-label:empty,
+#contact-list:empty {
+  display: none;
+}
+#contact-error {
+  color: #ffbd87;
+}
+#contact-form button {
+  width: 100%;
+  margin-top: 16px;
+}

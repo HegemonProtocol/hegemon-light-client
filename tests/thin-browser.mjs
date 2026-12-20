@@ -398,12 +398,37 @@ try {
     await header("ready", "4.00000000 HGN");
     assert.equal(scans, beforeDetails + 1);
     console.log("Automatic balance, cancellation, navigation, recovery and responsive header passed.");
+    let reviews = 0;
     const review = async () => {
       await page.click("#send");
-      await page.fill("#destination", recipient);
+      if (!reviews++) {
+        await page.fill("#destination", recipient);
+        await page.click("#manage-contacts");
+        assert.equal(await page.inputValue("#contact-address"), recipient);
+        await page.fill("#contact-name", "Avery");
+        await page.fill(
+          "#contact-address",
+          recipient.slice(0, -1) + (recipient.endsWith("a") ? "q" : "a"),
+        );
+        await page.click("#contact-form .primary");
+        assert.match(await page.innerText("#contact-error"), /checksum/);
+        await page.fill("#contact-address", recipient);
+        await page.click("#contact-form .primary");
+        await page.locator("#contacts").waitFor({ state: "hidden" });
+        await page.fill("#destination", "ave");
+        await page.click("#matches .contact-row");
+      } else {
+        await page.fill("#destination", "VERY");
+        await page.press("#destination", "ArrowDown");
+        await page.press("#destination", "Enter");
+      }
+      assert.equal(await page.inputValue("#destination"), recipient);
+      assert.equal(await page.innerText("#chosen-contact"), "Avery");
       await page.fill("#amount", "1");
       await page.fill("#fee", "0.00005");
-      await page.click("#compose button");
+      await page.click("#compose button.primary");
+      assert.equal(await page.innerText("#review-contact"), "Avery");
+      assert.equal(await page.inputValue("#pay-to"), recipient);
       assert.equal(await page.innerText("#pay-from"), "Loopback");
     };
     // Refusing an incorrect passphrase must unwind the busy UI and the
