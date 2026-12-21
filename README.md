@@ -106,7 +106,7 @@ Review the destination, amount and public fee. A payment can use at most two ava
 
 Chromium refreshes the balance, generates and verifies your STARK proof, checks the reference again and submits once. Keep the tab open. You can use other tabs. Allow several minutes and substantial memory. The elapsed clock covers the entire operation. The current step changes when the wallet reaches it.
 
-Each payment step has its own drawing, made of the same dots as the rest of the wallet: a stack of notes while the balance is checked, a crystal while Chromium builds and checks your proof, a chain of blocks for the reference check and a dart when the payment is submitted. The drawings are illustrative and contain no transaction data. **Pause animation** affects only the artwork. It respects reduced motion and pauses in background tabs.
+Each payment step has its own drawing, made of the same fine particles as the mark: plates of notes while the balance is checked, a lattice that assembles while Chromium builds and checks your proof, a chain of blocks for the reference check and a point of light on its orbits when the payment is submitted. The drawings are illustrative and contain no transaction data. **Pause animation** affects only the artwork. It respects reduced motion and pauses in background tabs.
 
 **RPC acceptance is pending.** Scan again to check inclusion. If the response is missing, keep the original profile, check the transaction independently and avoid paying twice. The encrypted payment log lives in this browser profile. It is absent from the original backup. Use one profile at a time and resolve pending payments before a move or upgrade. The wallet locks after five idle minutes outside manual scans and payments.
 
