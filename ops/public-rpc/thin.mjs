@@ -7,8 +7,8 @@ import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { rpcClient } from "../../ops/lib/rpc.js";
 import { openVerifier } from "../../ops/lib/verifier.js";
-import { GENESIS, THIN_SCHEMA, THIN_PATH, scanFields } from "../../extension/thin.js";
-import { openScan, scanSize } from "../../extension/scan-crypto.js";
+import { GENESIS, THIN_SCHEMA, THIN_PATH, scanFields } from "../lib/thin.js";
+import { openScan, scanSize } from "../lib/scan-crypto.js";
 import { scannerIdentity } from "./scan-keys.mjs";
 
 import { startIndex, follower } from "./index.mjs";

@@ -1,5 +1,5 @@
-//! The engine has no HTTP client. Chrome supplies public data and the pinned
-//! verifier's header fields. Never accept filenames, arbitrary RPC or shell commands.
+//! The engine has no HTTP client. Chromium supplies public Compact pages.
+//! Only the native reference wallet takes verified headers and action bodies.
 #[cfg(not(target_family = "wasm"))]
 use crate::{body::checked_actions, spend};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -57,22 +57,11 @@ pub fn hex_bytes<const N: usize>(s: &str) -> Result<[u8; N]> {
     Ok(out)
 }
 
-#[cfg(not(target_family = "wasm"))]
-#[derive(Clone, Copy, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ScanMode {
-    #[default]
-    Enhanced,
-}
-
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
     Hello,
     Open {
-        #[cfg(not(target_family = "wasm"))]
-        #[serde(default)]
-        mode: ScanMode,
         #[cfg(target_family = "wasm")]
         ledger: Option<String>,
         backup: String,
@@ -102,6 +91,7 @@ pub enum Request {
         index: usize,
         data: String,
     },
+    #[cfg(not(target_family = "wasm"))]
     Balance,
     Pay {
         recipient: String,
@@ -131,7 +121,7 @@ pub struct Session {
     pub authority: Authority,
     pub(super) target: (u64, [u8; 32]),
     #[cfg(target_family = "wasm")]
-    pub(super) thin: crate::thin::State,
+    pub(super) payments: crate::payments::State,
     #[cfg(target_family = "wasm")]
     pub(super) compact: Option<crate::compact::State>,
     #[cfg(not(target_family = "wasm"))]
@@ -161,7 +151,7 @@ fn open_store(
         if !data.starts_with(&bytes[..28]) {
             return Err(Error("identity"));
         }
-        WalletStore::open_browser(data, pass, true, false).map_err(|_| "password")?
+        WalletStore::open_browser(data, pass).map_err(|_| "password")?
     };
     #[cfg(not(target_family = "wasm"))]
     let store = native_store(source, &bytes, pass, address)?;
@@ -291,8 +281,6 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
     match req {
         Request::Hello => Ok(json!({"protocol":1})),
         Request::Open {
-            #[cfg(not(target_family = "wasm"))]
-                mode: ScanMode::Enhanced,
             #[cfg(target_family = "wasm")]
             ledger,
             backup,
@@ -346,10 +334,10 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                 }
             }
             #[cfg(target_family = "wasm")]
-            let thin = crate::thin::State::open(&store, ledger)?;
+            let payments = crate::payments::State::open(&store, ledger)?;
             let s = Session {
                 #[cfg(target_family = "wasm")]
-                thin,
+                payments,
                 #[cfg(target_family = "wasm")]
                 compact: None,
                 store,
@@ -372,18 +360,17 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                     Request::CompactResume { cache } if compact => crate::compact::resume(s, cache),
                     Request::CompactPage { page } if compact => crate::compact::page(s, page),
                     Request::CompactFinish if compact => crate::compact::finish(s),
-                    Request::Balance => crate::thin::balance(s),
                     Request::Pay {
                         recipient,
                         amount,
                         fee,
-                    } if s.sent.is_none() => crate::thin::pay(s, &recipient, &amount, &fee),
+                    } if s.sent.is_none() => crate::payments::pay(s, &recipient, &amount, &fee),
                     Request::Ack { hash } => {
                         let (_, expected) = s.sent.ok_or("invalid")?;
                         if hex_bytes::<48>(&hash)? != expected {
                             return Err(Error("uncertain"));
                         }
-                        crate::thin::ack(s, expected)
+                        crate::payments::ack(s, expected)
                     }
                     _ => Err(Error("invalid")),
                 };

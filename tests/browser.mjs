@@ -15,15 +15,13 @@ await mkdir(output, { recursive: true });
 async function dashboard(vectors) {
   const dir = await mkdtemp(resolve(output, "dashboard-"));
   await cp("dist/chromium", dir, { recursive: true });
-  for (const name of ["app.js", "index.html", "style.css", "store.js", "ledger.svg", "proof-worker.js"])
-    await cp("extension/" + name, resolve(dir, name));
+  await cp("tests/dashboard", dir, { recursive: true });
   for (const name of ["proofs.js", "verifier.js"]) await cp("ops/lib/" + name, resolve(dir, name));
   await cp(
     (vectors ? "target/vectors" : "dist/scanner") + "/verifier.wasm",
     resolve(dir, "verifier.wasm"),
   );
-  await writeFile(resolve(dir, "chain.js"), await bundleModule("chain.js"));
-  await cp("tests/dashboard-worker.js", resolve(dir, "worker.js"));
+  await writeFile(resolve(dir, "chain.js"), await bundleModule("tests/dashboard/chain.js"));
   return dir;
 }
 

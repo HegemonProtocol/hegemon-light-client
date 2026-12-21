@@ -4,7 +4,7 @@ import { cp, mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import assert from "node:assert/strict";
 import { json, load, replayRpc, serve } from "./node.mjs";
-import { follower } from "../ops/public-rpc/thin.mjs";
+import { follower } from "../ops/public-rpc/index.mjs";
 import { compactIndex, compactHandler } from "../ops/public-rpc/compact.mjs";
 
 const [capture] = process.argv.slice(2);

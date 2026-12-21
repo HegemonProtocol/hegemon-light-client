@@ -55,6 +55,7 @@ pub struct State {
     inventory: Option<Inventory>,
 }
 
+// Keep the original derivation domains so existing reservations remain readable.
 fn cipher(store: &WalletStore) -> Result<ChaCha20Poly1305> {
     local_cipher(
         store,
@@ -129,13 +130,13 @@ pub(super) fn canonical(d: &Digest) -> bool {
 }
 
 pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> {
-    if s.thin.inventory.is_some()
+    if s.payments.inventory.is_some()
         || data.format != FORMAT
         || (data.height as u64, data.hash) != s.target
         || !canonical(&data.root)
         || data.leaves > 1 << 32
     {
-        return Err(Error("thin"));
+        return Err(Error("compact"));
     }
     let keys = s.store.derived_keys()?.ok_or("locked")?;
     let chain = s.authority.context().chain_id();
@@ -153,7 +154,7 @@ pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> 
         if inv.transactions.insert(id, nfs).is_some()
             || !nfs.iter().all(|nf| canonical(nf) && inv.spent.insert(*nf))
         {
-            return Err(Error("thin"));
+            return Err(Error("compact"));
         }
     }
     let mut positions = BTreeSet::new();
@@ -167,7 +168,7 @@ pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> 
             || !canonical(&item.commitment)
             || !commitments.insert(item.commitment)
         {
-            return Err(Error("thin"));
+            return Err(Error("compact"));
         }
         let reward = matches!(item.output, Output::Reward(_));
         let opening = match item.output {
@@ -181,7 +182,7 @@ pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> 
             },
             Output::Transfer { slot, ciphertext } => {
                 if slot > 1 {
-                    return Err(Error("thin"));
+                    return Err(Error("compact"));
                 }
                 let recovered = recover_private_spend_note(
                     &keys,
@@ -192,7 +193,7 @@ pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> 
                     item.commitment,
                     &ciphertext,
                 )?
-                .ok_or("thin")?;
+                .ok_or("compact")?;
                 if !matches!(recovered.payload.state, NoteState::Ordinary { .. }) {
                     continue;
                 }
@@ -212,12 +213,12 @@ pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> 
             || opening.recipient_key != keys.poseidon2_v8_recipient_words(0)?
             || relation::note_commitment(opening).ok() != Some(item.commitment)
         {
-            return Err(Error("thin"));
+            return Err(Error("compact"));
         }
         let immature =
             reward && !protocol_versioning::coinbase_mature_in_block(height, s.target.0 + 1);
         if immature != item.witness.is_none() {
-            return Err(Error("thin"));
+            return Err(Error("compact"));
         }
         let (position, path) = item.witness.unwrap_or_default();
         let mut view = Poseidon2V8OwnedNoteView {
@@ -234,21 +235,21 @@ pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> 
         };
         let (_, legacy) = view.spending_authority(&keys, chain)?;
         if legacy != reward {
-            return Err(Error("thin"));
+            return Err(Error("compact"));
         }
         if immature {
             inv.immature += u128::from(opening.value);
-            let at = protocol_versioning::coinbase_maturity_height(height).ok_or("thin")?;
+            let at = protocol_versioning::coinbase_maturity_height(height).ok_or("compact")?;
             inv.maturity = Some(inv.maturity.unwrap_or(at).min(at));
             continue;
         }
         if view.position >= data.leaves || !positions.insert(position) {
-            return Err(Error("thin"));
+            return Err(Error("compact"));
         }
         let mut node = item.commitment;
         for (level, sibling) in path.iter().enumerate() {
             if !canonical(sibling) {
-                return Err(Error("thin"));
+                return Err(Error("compact"));
             }
             node = if position >> level & 1 == 0 {
                 compress(node, *sibling)
@@ -261,13 +262,13 @@ pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> 
             return Err(Error("witness"));
         }
         let nf = relation::real_nullifier(keys.spend.poseidon2_v8_words()?, position, opening)
-            .map_err(|_| "thin")?;
+            .map_err(|_| "compact")?;
         view.nullifier = nf;
         if !inv.spent.contains(&nf) && opening.value > 0 {
             inv.notes.push(view);
         }
     }
-    s.thin.inventory = Some(inv);
+    s.payments.inventory = Some(inv);
     balance(s)
 }
 
@@ -281,12 +282,12 @@ fn other_pending(s: &Session) -> Result<bool> {
     )
 }
 
-pub fn balance(s: &Session) -> Result<Value> {
-    let inv = s.thin.inventory.as_ref().ok_or("incomplete")?;
+fn balance(s: &Session) -> Result<Value> {
+    let inv = s.payments.inventory.as_ref().ok_or("incomplete")?;
     let mut included = 0;
     let mut pending = vec![];
     let mut reserved = BTreeSet::new();
-    for a in &s.thin.attempts {
+    for a in &s.payments.attempts {
         if inv.transactions.get(&a.id) == Some(&a.nullifiers) {
             included += 1;
         } else {
@@ -307,7 +308,7 @@ pub fn balance(s: &Session) -> Result<Value> {
         }
     }
     if held + available + inv.immature > 2_100_000_000_000_000 {
-        return Err(Error("thin"));
+        return Err(Error("compact"));
     }
     Ok(
         json!({"height":s.target.0,"available":available.to_string(),"reserved":held.to_string(),
@@ -322,7 +323,7 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
     if b["pending"] != 0 || other_pending(s)? {
         return Err(Error("pending"));
     }
-    let inv = s.thin.inventory.as_ref().ok_or("incomplete")?;
+    let inv = s.payments.inventory.as_ref().ok_or("incomplete")?;
     let (amount, fee) = (spend::atoms(amount)?, spend::atoms(fee)?);
     let needed = amount.checked_add(fee).ok_or("amount")?;
     if amount == 0 || s.target.0 == 0 {
@@ -371,13 +372,11 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
     if nfs[0] != inv.notes[a].nullifier || b.is_some_and(|i| nfs[1] != inv.notes[i].nullifier) {
         return Err(Error("witness"));
     }
-    let start = std::time::Instant::now();
     // The pinned library generates and verifies our own proof locally.
     #[cfg(not(feature = "testnet"))]
     let carrier = prepared.prove_authorized(context).map_err(|_| "proof")?;
     #[cfg(feature = "testnet")]
     let carrier = prepared.prove_local_candidate().map_err(|_| "proof")?;
-    let proof_ms = start.elapsed().as_millis() as u64;
     let action = encode_private_spend_candidate_action(context, &carrier)?;
     let (id, carrier) = project_private_spend_candidate_action(&action)?;
     #[cfg(not(feature = "testnet"))]
@@ -389,7 +388,7 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
         s.target.0 + 1,
         &carrier,
     )?;
-    s.thin.attempts.push(Attempt {
+    s.payments.attempts.push(Attempt {
         id,
         nullifiers: nfs,
         inputs: if b.is_some() { 2 } else { 1 },
@@ -400,17 +399,17 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
     // The worker must commit the encrypted reservation before release.
     Ok(
         json!({"id":format!("0x{}",hex::encode(id)),"attempt":hex::encode(attempt),"request":request,
-        "proofMs":proof_ms,"ledger":s.thin.seal(&s.store)?}),
+        "ledger":s.payments.seal(&s.store)?}),
     )
 }
 
 pub fn ack(s: &mut Session, expected: [u8; 48]) -> Result<Value> {
-    let a = s.thin.attempts.last_mut().ok_or("invalid")?;
+    let a = s.payments.attempts.last_mut().ok_or("invalid")?;
     if a.id != expected || a.acknowledged {
         return Err(Error("invalid"));
     }
     a.acknowledged = true;
     let mut result = balance(s)?;
-    result["ledger"] = Value::String(s.thin.seal(&s.store)?);
+    result["ledger"] = Value::String(s.payments.seal(&s.store)?);
     Ok(result)
 }

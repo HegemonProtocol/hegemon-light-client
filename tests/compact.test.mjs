@@ -59,7 +59,7 @@ test("Compact WASM refuses scan key export, malformed history and Thin snapshots
   assert.equal(wasm.wallet_run(0, password.length), 0);
   const address = Buffer.from(wasm.memory.buffer, offset + file.length, 2672).toString();
   const engine = await instantiateWallet(await readFile("dist/chromium/wallet-engine.wasm"), false);
-  const run = (q) => engine.run(q).reply;
+  const { run } = engine;
   const { height, hash } = json("wallet-blocks").at(-1).latest;
   const open = {
     op: "open",
@@ -73,8 +73,14 @@ test("Compact WASM refuses scan key export, malformed history and Thin snapshots
   };
   for (const mode of ["thin", "standard", "enhanced"])
     assert.equal(run({ ...open, mode }).error, "invalid");
-  const opened = run(open);
+  const damaged = Buffer.from(file);
+  damaged[damaged.length - 1] ^= 1;
+  assert.equal(run(open, damaged).error, "password");
+  damaged[27] ^= 1;
+  assert.equal(run(open, damaged).error, "identity");
+  const opened = run(open, file);
   assert(!opened.error, opened.error);
+  assert.equal(run({ op: "balance" }).error, "invalid");
   assert.equal(run({ op: "scanKey" }).error, "invalid");
   assert.equal(run({ op: "thinSnapshot", snapshot: "" }).error, "invalid");
   const resume = (cache) => run({ op: "compactResume", cache }).ok;

@@ -3,8 +3,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
-import { keyId, sealScan } from "../extension/scan-crypto.js";
-import { GENESIS, THIN_SCHEMA } from "../extension/thin.js";
+import { keyId, sealScan } from "../ops/lib/scan-crypto.js";
+import { GENESIS, THIN_SCHEMA } from "../ops/lib/thin.js";
 const pin = Buffer.from(process.env.BENCH_PIN ?? "", "base64");
 assert.equal(pin.length, 1568, "Set BENCH_PIN to the staging scanner public key");
 const fingerprint = await keyId(pin);

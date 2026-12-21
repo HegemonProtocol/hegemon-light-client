@@ -113,7 +113,7 @@ export const renameWallet = (network, id, input) =>
     return name;
   });
 
-export function saveWallet(network, input, backup, verified, birthday) {
+export function saveWallet(network, input, backup, verified) {
   // The two networks use separate databases. Serialize imports across both
   // so two tabs cannot restore the same file onto different networks.
   return navigator.locks.request("wallet-import", async () => {
@@ -134,7 +134,7 @@ export function saveWallet(network, input, backup, verified, birthday) {
         );
       const name = walletName(input, all);
       const id = (all.at(-1)?.id ?? 0) + 1;
-      const record = checked({ id, name, backup, verified, birthday }, id);
+      const record = checked({ id, name, backup, verified }, id);
       store.add(record, key("primary", id));
       store.put(id, "selected");
       return record;
@@ -152,38 +152,53 @@ export function confirmBackup(backup, network, id) {
 }
 
 // A missing or inconsistent journal must never release reserved inputs.
-async function journal(store, backup, id, thin) {
-  const record = checked(await read(store.get(key("primary", id))), id);
-  const version = (thin ? record.thinRevision : record.revision) ?? 0;
-  const copy = await read(store.get(key(thin ? "thin" : "working", id)));
+async function journal(store, kind, id, version) {
+  const copy = await read(store.get(key(kind, id)));
   if (
-    !record.verified ||
-    !sameFile(record.backup, backup) ||
     !Number.isSafeInteger(version) ||
     version < 0 ||
-    (version === 0
-      ? copy !== undefined
-      : copy?.revision !== version ||
-        (thin ? !validLedger(copy.ledger) : !(copy.bytes instanceof Uint8Array) || !copy.bytes.length))
+    (version === 0 ? copy !== undefined : copy?.revision !== version)
   )
     throw Error("Wallet journal mismatch");
-  return { record, version, copy };
+  return copy;
 }
 
-function validateSnapshot(bytes) {
-  if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.byteLength !== bytes.buffer.byteLength)
-    throw Error("Invalid wallet snapshot");
+async function verifiedWallet(store, backup, id) {
+  const record = checked(await read(store.get(key("primary", id))), id);
+  if (!record.verified || !sameFile(record.backup, backup)) throw Error("Invalid wallet");
+  return record;
 }
 
-export function workingCopy(backup, expected, snapshot, network = "mainnet", id = 1) {
-  return transaction(network, snapshot !== undefined, async (store) => {
-    const { record, version, copy } = await journal(store, backup, id, false);
-    if (snapshot === undefined) return copy;
-    if (version !== expected) throw Error("Invalid wallet revision");
-    validateSnapshot(snapshot);
-    store.put({ ...record, revision: version + 1 }, key("primary", id));
-    store.put({ bytes: snapshot, revision: version + 1 }, key("working", id));
-    store.delete(key("observer", id));
+function validLedger(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 2 * 1024 * 1024;
+}
+
+// Compact continues to use the original "thin" storage keys for reservations.
+async function reservations(store, record, id) {
+  const revision = record.thinRevision ?? 0;
+  const copy = await journal(store, "thin", id, revision);
+  if (copy && !validLedger(copy.ledger)) throw Error("Invalid payment ledger");
+  return { revision, ledger: copy?.ledger ?? null };
+}
+
+export function loadPaymentState(backup, network, id) {
+  return transaction(network, false, async (store) => {
+    const record = await verifiedWallet(store, backup, id);
+    // Enhanced working copies can still hold pending spends. Only read them.
+    const legacy = await journal(store, "working", id, record.revision ?? 0);
+    if (legacy && (!(legacy.bytes instanceof Uint8Array) || !legacy.bytes.length))
+      throw Error("Invalid wallet snapshot");
+    return { ...(await reservations(store, record, id)), previous: legacy?.bytes };
+  });
+}
+
+export function saveReservations(backup, network, id, expected, ledger) {
+  return transaction(network, true, async (store) => {
+    const record = await verifiedWallet(store, backup, id);
+    const { revision } = await reservations(store, record, id);
+    if (revision !== expected || !validLedger(ledger)) throw Error("Invalid wallet revision");
+    store.put({ ...record, thinRevision: revision + 1 }, key("primary", id));
+    store.put({ ledger, revision: revision + 1 }, key("thin", id));
   });
 }
 
@@ -191,8 +206,7 @@ const maxCompactBytes = 45 << 20;
 // Scope the Compact cache to one wallet, network and RPC. Payment reservations stay separate.
 export function compactCopy(backup, network, id, url, cache) {
   return transaction(network, cache !== undefined, async (store) => {
-    const record = checked(await read(store.get(key("primary", id))), id);
-    if (!record.verified || !sameFile(record.backup, backup)) throw Error("Invalid wallet");
+    await verifiedWallet(store, backup, id);
     const name = key("compact", id);
     if (cache === undefined) {
       const previous = await read(store.get(name));
@@ -205,19 +219,5 @@ export function compactCopy(backup, network, id, url, cache) {
     if (typeof cache !== "string" || !cache.length || cache.length > maxCompactBytes)
       throw Error("Invalid compact cache");
     store.put({ url, cache }, name);
-  });
-}
-
-function validLedger(value) {
-  return typeof value === "string" && value.length > 0 && value.length <= 2 * 1024 * 1024;
-}
-
-export function thinCopy(backup, network, id, expected, ledger) {
-  return transaction(network, ledger !== undefined, async (store) => {
-    const { record, version, copy } = await journal(store, backup, id, true);
-    if (ledger === undefined) return copy;
-    if (version !== expected || !validLedger(ledger)) throw Error("Invalid wallet revision");
-    store.put({ ...record, thinRevision: version + 1 }, key("primary", id));
-    store.put({ ledger, revision: version + 1 }, key("thin", id));
   });
 }

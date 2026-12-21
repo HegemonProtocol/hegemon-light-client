@@ -152,13 +152,7 @@ await exercise(async (page, context, service) => {
       Object.keys(localStorage),
     ];
   });
-  assert.deepEqual(saved, [
-    ["backup", "birthday", "id", "name", "verified"],
-    true,
-    Array.from(backup),
-    [],
-    [],
-  ]);
+  assert.deepEqual(saved, [["backup", "id", "name", "verified"], true, Array.from(backup), [], []]);
   await page.clock.install();
   await submit(page, pass);
   await ready(page);
@@ -535,25 +529,51 @@ await exercise(async (page, context) => {
   assert.equal(await ready(page), second);
 
   const result = await page.evaluate(async () => {
-    const { loadWallet, workingCopy, thinCopy, listWallets, renameWallet } =
+    const { loadWallet, loadPaymentState, saveReservations, listWallets, renameWallet } =
       await import("./wallet-store.js");
     const first = await loadWallet("mainnet", 1);
     const second = await loadWallet("mainnet", 2);
     await renameWallet("mainnet", 2, "Renamed");
-    await thinCopy(second.backup, "mainnet", 2, 0, "second reservation");
+    await saveReservations(second.backup, "mainnet", 2, 0, "second reservation");
     const failures = await Promise.allSettled([
-      thinCopy(first.backup, "mainnet", 2),
-      thinCopy(second.backup, "mainnet", 2, 0, "stale"),
-      workingCopy(second.backup, undefined, undefined, "mainnet", 1),
+      loadPaymentState(first.backup, "mainnet", 2),
+      saveReservations(second.backup, "mainnet", 2, 0, "stale"),
+      saveReservations(second.backup, "mainnet", 2, 1, ""),
+      loadPaymentState(second.backup, "mainnet", 1),
     ]);
+    const original = await loadPaymentState(first.backup, "mainnet", 1);
+    const added = await loadPaymentState(second.backup, "mainnet", 2);
     return [
       (await listWallets("mainnet")).wallets.length,
-      (await thinCopy(first.backup, "mainnet", 1)).ledger,
-      (await thinCopy(second.backup, "mainnet", 2)).ledger,
-      (await workingCopy(first.backup)).bytes[0],
+      original.ledger,
+      added.ledger,
+      original.previous[0],
+      added.previous === undefined,
       failures.every((f) => f.status === "rejected"),
     ];
   });
-  assert.deepEqual(result, [3, "existing reservation", "second reservation", 42, true]);
+  assert.deepEqual(result, [3, "existing reservation", "second reservation", 42, true, true]);
+
+  // A missing legacy working copy must not make its reserved funds spendable.
+  await assert.rejects(
+    page.evaluate(async () => {
+      const { loadWallet, loadPaymentState } = await import("./wallet-store.js");
+      const { backup } = await loadWallet("mainnet", 1);
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.open("hegemon-wallet", 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("wallet", "readwrite");
+          tx.objectStore("wallet").delete("working");
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+          db.close();
+        };
+      });
+      await loadPaymentState(backup, "mainnet", 1);
+    }),
+    /Wallet journal mismatch/,
+  );
 });
 console.log("Named wallets, v0.8 storage, switch, rename, backups and separate journals passed.");

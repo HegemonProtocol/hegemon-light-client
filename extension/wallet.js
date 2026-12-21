@@ -371,7 +371,7 @@ $("access").onsubmit = async (event) => {
       };
       return feedback(errors[result.error] || wasmError, true);
     }
-    if (create || restoring) record = await saveWallet(network, name, result.backup, restoring, null);
+    if (create || restoring) record = await saveWallet(network, name, result.backup, restoring);
     if (!worker) return;
     worker.onmessage = worker.onmessageerror = worker.onerror = null;
     sessions.set(record.id, { worker, address: result.address, backup: record.backup, until: Infinity });

@@ -73,7 +73,7 @@ Compact can check inclusion for earlier Thin and Compact payments using the shar
 
 Select **Mainnet** or **Testnet** in the top right to open **Settings**. Mainnet is the initial default. Switching locks all wallets in this tab and opens the selected network. New tabs remember the selection. Other open tabs keep their own network, and switching is disabled during manual scans and payments.
 
-**Use a separate testnet wallet.** Create it while the amber Testnet indicator is visible. Testnet backup filenames start with `hegemon-testnet-wallet-`. The mainnet wallet, scan start, server preference and payment reservations stay separate. Both networks use the same address format. Never import a mainnet backup on testnet or assume a pasted address identifies the correct chain.
+**Use a separate testnet wallet.** Create it while the amber Testnet indicator is visible. Testnet backup filenames start with `hegemon-testnet-wallet-`. Each network has separate wallets, scan caches, server preferences and payment reservations. Both networks use the same address format. Never import a mainnet backup on testnet or assume a pasted address identifies the correct chain.
 
 For test funds, send the operator your full **testnet receiving address** and requested amount. You can attach the file from **Save .txt**. Keep your backup and passphrase private. Test HGN has no monetary value. Once the payment is mined, unlock your wallet or use **Rescan** in the balance details. See [operator notes](ops/testnet/README.md).
 

@@ -16,9 +16,9 @@ import {
   thinRequest,
   thinDestination,
   scannerPin,
-} from "../extension/thin.js";
+} from "../ops/lib/thin.js";
 import { PUBLIC_RPC as url } from "../extension/background-rpc.js";
-import { keyId, sealScan, openScan, scanSuite, scanSize } from "../extension/scan-crypto.js";
+import { keyId, sealScan, openScan, scanSuite, scanSize } from "../ops/lib/scan-crypto.js";
 import { TESTNET } from "../extension/rpc.js";
 
 const TESTNET_SCANNER_RPC = "https://static.77.36.222.5.clients.your-server.de/";

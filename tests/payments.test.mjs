@@ -22,6 +22,7 @@ const id = "0x" + "ba".repeat(48);
 
 test("retired client options never authorize sharing a scan key", async () => {
   for (const options of [
+    { authorize: () => assert.fail("retired callback"), payment: {} },
     { mode: "standard", payment: {} },
     { mode: "thin", consent: "https://old.example" },
     { mode: "enhanced" },

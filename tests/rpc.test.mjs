@@ -20,7 +20,6 @@ test("distribution contains the checked release Wasm and no test or page integra
     "style.css",
     "ledger.svg",
     "chain.js",
-
     "verifier.js",
     "verifier.wasm",
     "proofs.js",
@@ -33,7 +32,10 @@ test("distribution contains the checked release Wasm and no test or page integra
     .filter((k) => k.endsWith(".html") || k.endsWith(".js"))
     .map((k) => Buffer.from(files[k]).toString())
     .join("\n");
-  assert.doesNotMatch(source, /Sync headers|openDashboard|STARK checkpoints/);
+  assert.doesNotMatch(
+    source,
+    /Sync headers|openDashboard|STARK checkpoints|backgroundReads|decodeRange/,
+  );
   assert.ok(files["wallet-ranges.js"] && files["rpc-settings.js"]);
   assert.ok(files["wallet.html"] && files["journey.js"]);
   assert.match(source, /class="courier"/);
@@ -79,6 +81,10 @@ test("distribution contains the checked release Wasm and no test or page integra
   assert.equal(Buffer.from(files["wallet.wasm"]).includes("disposable test passphrase"), false);
   const engine = files["wallet-engine.wasm"];
   const dev = files["testnet-engine.wasm"];
+  for (const bytes of [engine, dev]) {
+    const names = WebAssembly.Module.exports(new WebAssembly.Module(bytes)).map((entry) => entry.name);
+    assert.ok(!names.includes("snapshot_ptr") && !names.includes("snapshot_len"));
+  }
   assert.ok(Buffer.from(dev).equals(readFileSync("dist/chromium/testnet-engine.wasm")));
   assert.equal(Buffer.from(engine).includes(TESTNET.tip.hash), false);
   assert.equal(Buffer.from(dev).includes(TESTNET.tip.hash), true);

@@ -3,8 +3,8 @@
 //! a verified wallet state or as a payment journal.
 use super::{
     compact_wire::Block,
+    payments::{accept_snapshot, canonical, local_cipher},
     session::{hex_bytes, Session, GENESIS},
-    thin::{accept_snapshot, canonical, local_cipher},
     thin_wire::{Candidate, Output, Snapshot, FORMAT},
     Error, Result,
 };

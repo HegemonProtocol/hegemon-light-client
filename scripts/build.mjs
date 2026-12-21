@@ -111,7 +111,7 @@ if (!vectors)
 // Cargo crates can share license text. Collect each unique notice once.
 const files = {
   ...(vectors && { "verifier.wasm": wasm }),
-  "contacts.js": await bundleModule("contacts.js"),
+  "contacts.js": await bundleModule("extension/contacts.js"),
   "wallet.wasm": wallet,
   ...(!vectors && { "wallet-engine.wasm": engine.wasm, "testnet-engine.wasm": testnet.wasm }),
 };

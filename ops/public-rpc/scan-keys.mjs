@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { keyId, scanSuite } from "../../extension/scan-crypto.js";
+import { keyId, scanSuite } from "../lib/scan-crypto.js";
 
 export async function scannerIdentity(path) {
   const seed = await readFile(path ?? join(process.env.CREDENTIALS_DIRECTORY, "scan-kem"));

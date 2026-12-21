@@ -62,7 +62,6 @@ fn open(dir: &Path, h: u64) -> Option<Session> {
     let id: Value =
         serde_json::from_str(include_str!("../../tests/fixtures/wallet-identity.json")).unwrap();
     let req = Request::Open {
-        mode: Default::default(),
         backup: STANDARD.encode(include_bytes!("../../tests/fixtures/wallet-v20.bin")),
         password: b"disposable test passphrase".to_vec(),
         address: address(42).encode().unwrap(),
@@ -125,16 +124,7 @@ fn browser_fixture() {
         let after = handle(dir, &mut state, Request::Balance).unwrap();
         assert_eq!(after["available"], "299995000");
     }
-    // Compare the complete wire disclosure with the independent native
-    // address-zero key. Never write the key itself to the test directory.
-    use sha2::{Digest, Sha256};
-    let keys = RootSecret::from_bytes([42; 32]).derive();
-    let primary = keys.poseidon2_v8_address(0).unwrap();
-    let scan = json!({
-        "keyDigest":hex::encode(Sha256::digest(primary.secret_key().to_bytes())),
-        "tag":format!("0x{}",hex::encode(keys.poseidon2_v8_recipient_words(0).unwrap().encode()))
-    });
-    let data = json!({"blocks":blocks,"recipient":address(53).encode().unwrap(),"receipt":receipt, "scan":scan});
+    let data = json!({"blocks":blocks,"recipient":address(53).encode().unwrap(),"receipt":receipt});
     std::fs::write(out.join("inputs.json"), serde_json::to_vec(&data).unwrap()).unwrap();
 }
 

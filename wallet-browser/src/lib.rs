@@ -3,9 +3,9 @@
 mod compact;
 #[path = "../../src/compact_wire.rs"]
 mod compact_wire;
+mod payments;
 mod session;
 mod spend;
-mod thin;
 #[path = "../../src/thin_wire.rs"]
 mod thin_wire;
 
@@ -19,7 +19,6 @@ struct Engine {
     state: Option<Session>,
     input: Vec<u8>,
     reply: Vec<u8>,
-    snapshot: Vec<u8>,
 }
 
 thread_local! {
@@ -58,13 +57,8 @@ pub extern "C" fn run(json_len: usize) -> usize {
             .map_err(|_| Error("invalid"))
             .and_then(|req| session::handle(store, &mut e.state, req));
         e.input.zeroize();
-        let snapshot = wallet::store::take_snapshot();
-        e.snapshot.clear();
         let reply = match result {
-            Ok(value) => {
-                e.snapshot = snapshot.unwrap_or_default();
-                json!({"ok":value})
-            }
+            Ok(value) => json!({"ok":value}),
             Err(Error(code)) => json!({"error":code}),
         };
         e.reply.zeroize();
@@ -76,14 +70,4 @@ pub extern "C" fn run(json_len: usize) -> usize {
 #[no_mangle]
 pub extern "C" fn reply_ptr() -> *const u8 {
     ENGINE.with_borrow(|e| e.reply.as_ptr())
-}
-
-#[no_mangle]
-pub extern "C" fn snapshot_ptr() -> *const u8 {
-    ENGINE.with_borrow(|e| e.snapshot.as_ptr())
-}
-
-#[no_mangle]
-pub extern "C" fn snapshot_len() -> usize {
-    ENGINE.with_borrow(|e| e.snapshot.len())
 }

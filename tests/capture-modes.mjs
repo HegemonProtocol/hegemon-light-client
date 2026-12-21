@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { PUBLIC_RPC } from "../extension/background-rpc.js";
 import { rpcSource } from "../ops/lib/chain.js";
 import { chunk, rpcClient } from "../ops/lib/rpc.js";
-import { downloadRange, hex, paged } from "../ops/lib/wallet-ranges.js";
+import { downloadRange } from "../ops/lib/wallet-ranges.js";
+import { hex, paged } from "./range-reader.mjs";
 import { load } from "./node.mjs";
 
 const end = Number(process.argv[2] ?? 934);
