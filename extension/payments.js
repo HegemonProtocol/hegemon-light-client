@@ -1,6 +1,6 @@
 import { initContacts, validAddress } from "./contacts.js";
 import { initRPCSettings } from "./rpc-settings.js";
-import { transact } from "./wallet-session.js";
+import { transact, checkPassphrase } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
 import { setupJourney } from "./journey.js";
 
@@ -9,6 +9,8 @@ const text = (id, value) => {
   $(id).textContent = value;
 };
 const unit = 100000000n;
+const slowCheck =
+  "Checking the passphrase took too long. Close other tabs or apps to free memory and try again.";
 export function atoms(s) {
   const match = /^(0|[1-9][0-9]{0,7})(?:\.([0-9]{1,8}))?$/.exec(s);
   if (!match) throw Error("Use a nonnegative HGN amount with up to 8 decimal places.");
@@ -20,6 +22,8 @@ export function hgn(value) {
   const n = BigInt(value);
   return String(n / unit) + "." + String(n % unit).padStart(8, "0");
 }
+export const count = (n, one, many) => n + " " + (Number(n) === 1 ? one : many);
+class PassphraseError extends Error {}
 
 export function initPayments({ wallet, session, feedback, resetTimer, receive, network }) {
   function autoKey() {
@@ -48,7 +52,8 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     window.removeEventListener("beforeunload", confirmLeave);
     journey.finish();
   }
-  let operation, balance, payment, screen, loadError;
+  // lastKnown keeps the latest scanned balance after a failed refresh, for display only.
+  let operation, balance, lastKnown, payment, screen, loadError;
   const bar = $("wallet-balance");
   function display(state) {
     bar.hidden = false;
@@ -58,6 +63,10 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     if (state === "ready") {
       text("balance-amount", hgn(balance.available) + " " + currency);
       bar.title = "View balance at block " + balance.height;
+    } else if (state === "error" && lastKnown) {
+      text("balance-caption", "Last known · block " + lastKnown.height);
+      text("balance-amount", hgn(lastKnown.available) + " " + currency);
+      bar.title = "Refresh failed. Review scan settings";
     } else {
       const labels = { idle: "Scan balance", loading: "Checking…", error: "Unavailable" };
       text("balance-amount", labels[state]);
@@ -82,10 +91,26 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     compose: ["Send " + currency, ""],
     review: [network === "testnet" ? "Review test payment" : "Review payment", ""],
   };
+  function payError(message = "") {
+    $("pay-error").textContent = message;
+    $("pay-error").hidden = !message;
+    $("pay-password").setAttribute("aria-invalid", String(Boolean(message)));
+  }
+  // An edit or a new submit attempt removes an earlier error, including when
+  // the browser's own validation stops the submit.
+  function clearError() {
+    if ($("feedback").classList.contains("error")) feedback();
+    payError();
+  }
+  for (const id of ["compose", "review"]) {
+    $(id).addEventListener("input", clearError);
+    $(id).addEventListener("invalid", clearError, true);
+  }
   function change(next) {
     screen = next;
     bar.disabled = true;
     feedback();
+    payError();
     $("receive").hidden = true;
     $("payments").hidden = false;
     for (const id of Object.keys(screens)) $(id).hidden = id !== next;
@@ -120,10 +145,9 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       "Block " +
         data.height +
         " · " +
-        data.notes +
-        " available notes" +
+        count(data.notes, "available note", "available notes") +
         " · full history" +
-        (data.behind ? " · " + data.behind + " new blocks since scan" : ""),
+        (data.behind ? " · " + count(data.behind, "new block", "new blocks") + " since scan" : ""),
     );
     text("immature", hgn(data.immature) + (data.maturity ? " · next at #" + data.maturity : ""));
     text("reserved", hgn(data.reserved));
@@ -158,7 +182,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
   function close() {
     operation?.controller.abort();
     finishPayment();
-    operation = balance = loadError = selectedURL = undefined;
+    operation = balance = lastKnown = loadError = selectedURL = undefined;
     bar.hidden = true;
     bar.removeAttribute("title");
     delete bar.dataset.state;
@@ -169,6 +193,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
   }
   function hide() {
     contacts.reset();
+    payError();
     payment = screen = undefined;
     bar.disabled = false;
     disable(false);
@@ -233,12 +258,17 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
   $("compose").onsubmit = (event) => {
     event.preventDefault();
     if (!balance) return;
+    // Move focus to the field an error is about.
+    let field = $("destination");
     try {
       const recipient = $("destination").value.trim();
       if (!validAddress(recipient))
         throw Error("Select a contact or enter a valid 2,672-character lowercase shca1 address.");
+      field = $("amount");
       const amount = atoms($("amount").value);
+      field = $("fee");
       const fee = atoms($("fee").value);
+      field = $("amount");
       if (!amount || amount + fee > BigInt(balance.available))
         throw Error("Enter a positive amount within your available balance, including the fee.");
       payment = Object.freeze({
@@ -256,6 +286,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       change("review");
     } catch (error) {
       feedback(error.message, true);
+      field.focus();
     }
   };
   async function run(autoURL) {
@@ -269,17 +300,42 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     let password;
     if (sending) {
       const input = $("pay-password");
-      if (!input.value.isWellFormed()) return feedback("Invalid text in passphrase.", true);
+      payError();
+      if (!input.value.isWellFormed()) {
+        payError("Invalid text in passphrase.");
+        return input.focus();
+      }
       password = new TextEncoder().encode(input.value);
       input.value = "";
     }
     const current = (operation = { controller: new AbortController(), autoURL });
     const { signal } = current.controller;
+    const scanning = !automatic && !sending;
     if (!automatic) $("wallet-picker").disabled = $("settings").disabled = true;
+    // Closing the tab loses a running scan. Ask first, as for a payment.
+    if (scanning) window.addEventListener("beforeunload", confirmLeave);
     loadError = undefined;
     if (!sending) display("loading");
+    let focus;
     try {
-      if (password?.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
+      if (sending) {
+        // Check the passphrase on this device before any node call. A typing
+        // mistake keeps the payment draft and the balance.
+        disable(true);
+        if (password.length > 1024) throw new PassphraseError("Use at most 1,024 bytes of UTF-8 text.");
+        let code;
+        try {
+          code = await checkPassphrase(record.backup, password, network);
+        } catch (error) {
+          throw new PassphraseError(
+            error.timeout ? slowCheck : "Could not check the passphrase. Try again.",
+          );
+        }
+        signal.throwIfAborted();
+        if (code === 2) throw new PassphraseError("Incorrect passphrase. Check it and try again.");
+        if (code === 4) throw new PassphraseError("Use a valid single-line passphrase.");
+        if (code) throw new PassphraseError("Could not check the passphrase. Try again.");
+      }
       const { url, permission } = endpoint(autoURL ?? (sending ? payment.url : selectedURL));
       const permissions = { origins: [permission] };
       if (automatic) {
@@ -323,21 +379,41 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       $("pay-to").value = "";
       disable(false);
       balance = result;
+      lastKnown = undefined;
       display("ready");
       if (!automatic || screen === "scan-form") showBalance(result);
     } catch (error) {
       if (signal.aborted) return;
+      if (error instanceof PassphraseError) {
+        payError(error.message);
+        focus = $("pay-password");
+        return;
+      }
       finishPayment();
       if (sending) {
         payment = undefined;
         scan();
       }
+      // A failed refresh keeps showing the last scanned balance, marked as such.
+      // After a failed payment the earlier balance may be wrong, so none is shown.
+      lastKnown = sending ? undefined : (balance ?? lastKnown);
       balance = undefined;
       display("error");
       loadError = error.message || "Unable to complete wallet operation. Scan before retrying.";
+      if (lastKnown)
+        loadError +=
+          " Last known balance: " +
+          hgn(lastKnown.available) +
+          " " +
+          currency +
+          " at block " +
+          lastKnown.height +
+          ".";
       if (!automatic || screen === "scan-form") feedback(loadError, true);
+      if (!automatic && screen === "scan-form") focus = $("scan");
     } finally {
       password?.fill(0);
+      if (scanning) window.removeEventListener("beforeunload", confirmLeave);
       if (operation === current) {
         operation = undefined;
         if (screen !== "inventory") disable(false);
@@ -346,6 +422,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
           resetTimer();
         }
       }
+      focus?.focus();
     }
   }
   $("scan-form").onsubmit = $("review").onsubmit = (event) => {

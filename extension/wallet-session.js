@@ -22,6 +22,28 @@ const errors = {
 };
 const unavailable = "Could not load the bundled wallet. Check the extension installation.";
 
+// Open the stored encrypted wallet with a payment passphrase, exactly as
+// unlocking does, in a short-lived worker. No node is contacted. Resolves to
+// the worker's error code (0 when the passphrase opens the wallet).
+export function checkPassphrase(backup, password, network) {
+  const copy = password.slice();
+  return new Promise((resolve, reject) => {
+    const worker = new Worker("wallet-worker.js", { type: "module" });
+    const end = (fail, code) => {
+      clearTimeout(timer);
+      worker.terminate();
+      // The worker received and wipes the transferred copy.
+      if (copy.byteLength) copy.fill(0);
+      if (fail) reject(fail);
+      else resolve(code);
+    };
+    const timer = setTimeout(() => end(Object.assign(Error(), { timeout: true })), 30000);
+    worker.onerror = worker.onmessageerror = () => end(Error());
+    worker.onmessage = ({ data }) => end(null, data.error ?? 0);
+    worker.postMessage({ password: copy, backup, network }, [copy.buffer]);
+  });
+}
+
 function channel(send, signal, progress) {
   let pending, stopped;
   function stop(message) {

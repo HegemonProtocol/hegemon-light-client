@@ -45,6 +45,28 @@ function wait(ms, signal) {
   });
 }
 
+// Replace transport errors with plain advice. The original stays as the cause.
+const plain = {
+  unreachable:
+    "Could not reach the node. Check your internet connection and try again, or choose another node.",
+  slow: "The node did not answer in time. Check your internet connection and try again, or choose another node.",
+  busy: "The node is busy right now. Wait a few minutes and try again, or choose another node.",
+  failing: "The node has a problem right now. Try again later or choose another node.",
+  refused: "The node refused the request. Try again later or choose another node.",
+};
+export function plainError(error) {
+  const code = error?.code;
+  const message = String(error?.message ?? "");
+  let text;
+  if (code === 429 || code === -32075) text = plain.busy;
+  else if (code >= 500 && code <= 599) text = plain.failing;
+  else if (/^(Failed to fetch|NetworkError|Load failed)/.test(message)) text = plain.unreachable;
+  else if (message === "The node took too long to respond.") text = plain.slow;
+  else if (/ returned HTTP \d+$|^\w+ failed\. Check the node's RPC access/.test(message))
+    text = plain.refused;
+  return text ? Object.assign(Error(text, { cause: error }), { code }) : error;
+}
+
 // Wallet submissions are single-shot, including on 429, disconnect or timeout.
 // Wait in the tab so Chrome may suspend the MV3 service worker between calls.
 export async function backgroundRequest(message, signal, progress) {
@@ -59,7 +81,7 @@ export async function backgroundRequest(message, signal, progress) {
       await wait(3000, signal);
     } catch (error) {
       const limited = [429, -32075].includes(error.code);
-      if (attempt >= 3 || (!limited && ![502, 503, 504].includes(error.code))) throw error;
+      if (attempt >= 3 || (!limited && ![502, 503, 504].includes(error.code))) throw plainError(error);
       progress?.(
         limited
           ? "Node read limit reached. Resuming automatically in one minute…"

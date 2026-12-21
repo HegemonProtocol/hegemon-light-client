@@ -58,6 +58,7 @@ async function reset() {
   hashes.length = 1;
 }
 let context, server, payment, included;
+let requests = 0;
 const methods = {
   rpc_methods: { methods: ["chain_getBlockActionsChunk", "hegemon_submitAction"] },
   hegemon_nodeConfig: config,
@@ -67,6 +68,7 @@ try {
   const { blocks, recipient } = await fixture();
   for (const row of blocks.slice(0, 119)) await append(row);
   server = createServer(async (req, res) => {
+    requests++;
     if (req.url.startsWith("/wallet-sync/v1/compact/")) {
       assert.equal(req.method, "GET");
       assert.match(req.url, /^\/wallet-sync\/v1\/compact\/\d+\/\d+$/);
@@ -205,6 +207,7 @@ try {
   await compactScan();
   assert.match(paths.at(-1), /compact\/120\//);
   assert.equal(await page.innerText("#available"), "4.00000000");
+  assert.match(await page.innerText("#at-block"), /· 1 available note ·/);
   assert(await page.isEnabled("#send"));
   await page.click("#again");
   assert(await page.isVisible("#compact-options"));
@@ -243,6 +246,18 @@ try {
     }
     assert.equal(await page.inputValue("#destination"), recipient);
     assert.equal(await page.innerText("#chosen-contact"), "Avery");
+    if (reviews === 1) {
+      // An error moves focus to its field. A submit stopped by the browser's own
+      // validation removes the old error instead of showing both.
+      await page.fill("#amount", "one");
+      await page.fill("#fee", "0.00005");
+      await page.click("#compose button.primary");
+      assert.match(await page.innerText("#feedback"), /nonnegative HGN amount/);
+      assert.equal(await page.evaluate(() => document.activeElement.id), "amount");
+      await page.evaluate(() => (document.getElementById("fee").value = ""));
+      await page.click("#compose button.primary");
+      assert.equal(await page.innerText("#feedback"), "");
+    }
     await page.fill("#amount", "1");
     await page.fill("#fee", "0.00005");
     await page.click("#compose button.primary");
@@ -252,12 +267,23 @@ try {
   };
   // Refusing an incorrect passphrase must unwind the busy UI and the
   // navigation warning before disclosing a key or reserving any inputs.
+  // It is checked on this device before any node call, and the draft stays.
   await review();
   await page.fill("#pay-password", pass + "!");
   assert.equal(await page.locator('#review input[type="checkbox"]').count(), 0);
+  const before = requests;
   await page.click("#confirm-send");
-  await page.locator("#feedback.error").waitFor();
-  assert.match(await page.innerText("#feedback"), /passphrase/);
+  await page.locator("#pay-error:visible").waitFor();
+  assert.equal(await page.innerText("#pay-error"), "Incorrect passphrase. Check it and try again.");
+  assert.equal(await page.getAttribute("#pay-password", "aria-invalid"), "true");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "pay-password");
+  assert.equal(requests, before);
+  assert(await page.isVisible("#review"));
+  assert(await page.isEnabled("#confirm-send"));
+  assert.equal(await page.inputValue("#pay-to"), recipient);
+  assert.equal(await page.innerText("#pay-amount"), "1.00000000 HGN");
+  assert.equal(await page.innerText("#pay-fee"), "0.00005000 HGN");
+  await header("ready", "4.00000000 HGN");
   assert(!payment);
   assert.equal(await page.getAttribute("#scene", "data-step"), null);
   await art("mark");
@@ -266,6 +292,11 @@ try {
   assert(
     await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))),
   );
+  await page.fill("#pay-password", "x");
+  assert(await page.isHidden("#pay-error"));
+  await page.click("#back");
+  await page.click("#back");
+  await page.click("#again");
   await compactScan();
   assert.equal(await page.innerText("#available"), "4.00000000");
   console.log("Failed payment cleared the animation and released the UI without sharing a key.");

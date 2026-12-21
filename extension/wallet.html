@@ -197,7 +197,13 @@
       </div>
       <form id="rename-form" autocomplete="off" hidden>
         <label for="rename-input">Wallet name</label>
-        <input type="text" id="rename-input" maxlength="32" spellcheck="false" required />
+        <input
+          type="text"
+          id="rename-input"
+          aria-describedby="picker-error"
+          spellcheck="false"
+          required
+        />
         <p>
           Names are visible on this device when the wallet is locked. Renaming keeps the same address and
           backup.
@@ -236,7 +242,6 @@
                 aria-label="Wallet name"
                 aria-describedby="name-error"
                 type="text"
-                maxlength="32"
                 spellcheck="false"
                 required
               />
@@ -245,6 +250,12 @@
             <div id="import" hidden>
               <label for="file">Encrypted backup (.db)</label>
               <input id="file" type="file" accept=".db" />
+              <div class="warning" id="network-check" hidden>
+                <p id="network-note"></p>
+                <label class="check"
+                  ><input type="checkbox" id="network-confirm" /><span id="network-confirm-label"></span
+                ></label>
+              </div>
             </div>
             <label for="password">Passphrase <span id="length" class="hint">12+ characters</span></label>
             <div class="passphrase">
@@ -404,9 +415,16 @@
               </p>
               <label for="pay-password">Confirm with your wallet passphrase</label>
               <div class="passphrase">
-                <input id="pay-password" type="password" autocomplete="off" required />
+                <input
+                  id="pay-password"
+                  type="password"
+                  autocomplete="off"
+                  aria-describedby="pay-error"
+                  required
+                />
                 <span class="caps-lock" role="status"></span>
               </div>
+              <p class="error" role="alert" id="pay-error" hidden></p>
               <button id="confirm-send" class="primary">Prove and send</button>
             </form>
             <button id="back">Back to receive</button>

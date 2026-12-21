@@ -8,6 +8,8 @@ import {
   sameFile,
   WalletError,
   walletName,
+  nameLength,
+  nameLimit,
 } from "./wallet-store.js";
 import { initWalletPicker, suggestedName } from "./wallet-picker.js";
 import { initScene } from "./scene.js";
@@ -40,6 +42,7 @@ const TIMEOUT = 5 * 60 * 1000;
 const fileHint =
   "Choose an original .db backup from this wallet. Use the native wallet for a database with history.";
 const wasmError = "Wallet unavailable. Rebuild the extension and reload it with wallet.wasm included.";
+const slowError = "This took too long. Close other tabs or apps to free memory and try again.";
 const screens = {
   create: [
     "Create a wallet",
@@ -165,6 +168,7 @@ function render(next, name = "") {
   $("access").hidden = !submit;
   $("import").hidden = screen !== "restore";
   $("file").required = screen === "restore";
+  $("network-check").hidden = true;
   for (const id of ["repeat", "warning", "length"]) $(id).hidden = screen !== "create";
   $("confirmation").required = screen === "create";
   $("submit").textContent = submit || "";
@@ -288,14 +292,56 @@ $("cancel-add").onclick = () => select(record);
 $("wallet-name").onfocus = () => {
   if ($("wallet-name").value === suggestedName(picker.entries())) $("wallet-name").select();
 };
+// Show the length limit while typing. Nothing is cut from a long name.
 $("wallet-name").oninput = () => {
-  $("name-error").hidden = true;
+  const length = nameLength($("wallet-name").value);
+  $("name-error").textContent = nameLimit + " This name has " + length + ".";
+  $("name-error").hidden = length <= 32;
 };
 function nameError(message) {
   $("name-error").textContent = message;
   $("name-error").hidden = false;
   $("wallet-name").select();
 }
+// An edit or a new submit attempt removes an earlier error, including when
+// the browser's own validation stops the submit.
+function clearError() {
+  if ($("feedback").classList.contains("error")) feedback();
+}
+$("access").addEventListener("input", clearError);
+$("access").addEventListener("invalid", clearError, true);
+
+// A backup file does not record its network. Only the file name this wallet
+// gives its downloads does, so a renamed file cannot be checked.
+function backupNetwork(name) {
+  if (/^hegemon-testnet-/i.test(name)) return "testnet";
+  if (/^hegemon-wallet\b/i.test(name)) return "mainnet";
+  return null;
+}
+const networkLabel = (id) => (id === "testnet" ? "Testnet" : "Mainnet");
+function otherNetwork() {
+  const from = screen === "restore" ? backupNetwork($("file").files[0]?.name ?? "") : null;
+  return from && from !== network ? from : null;
+}
+$("file").onchange = () => {
+  const from = otherNetwork();
+  $("network-confirm").checked = false;
+  $("network-check").hidden = !from;
+  if (!from) return;
+  $("network-note").textContent =
+    "The file name says this is a " +
+    networkLabel(from) +
+    " backup, but you are restoring on " +
+    networkLabel(network) +
+    ". " +
+    (testnet
+      ? "Never use a wallet that holds real HGN on Testnet."
+      : "Keep test wallets away from real funds.") +
+    " To restore it on " +
+    networkLabel(from) +
+    ", switch network in Settings first.";
+  $("network-confirm-label").textContent = "Restore it on " + networkLabel(network) + " anyway";
+};
 
 function setBusy(value) {
   busy = value;
@@ -309,7 +355,7 @@ function setBusy(value) {
 function operate(password, backup) {
   return new Promise((resolve, reject) => {
     worker = new Worker("wallet-worker.js", { type: "module" });
-    const end = setTimeout(reject, 30000);
+    const end = setTimeout(() => reject({ timeout: true }), 30000);
     worker.onerror = worker.onmessageerror = () => {
       clearTimeout(end);
       reject();
@@ -337,20 +383,35 @@ $("access").onsubmit = async (event) => {
   }
   const input = $("password");
   const file = $("file").files[0];
-  if (restoring && file?.size !== FILE_SIZE) return feedback(fileHint, true);
-  if (create && !/^.{12}/su.test(input.value.trim()))
-    return feedback("Use at least 12 characters, excluding leading and trailing spaces.", true);
+  // Report a problem and move focus to the field it is about.
+  const refuse = (message, field) => {
+    feedback(message, true);
+    field.focus();
+  };
+  if (restoring && file?.size !== FILE_SIZE) return refuse(fileHint, $("file"));
+  if (otherNetwork() && !$("network-confirm").checked)
+    return refuse(
+      "Confirm the network to restore this backup, or choose another file.",
+      $("network-confirm"),
+    );
+  // A new passphrase is used exactly as typed, so the rules count the exact
+  // value. Unlocking and restoring stay exact and unchanged.
+  if (create && /^\s|\s$/u.test(input.value))
+    return refuse("Your passphrase cannot start or end with a space.", input);
+  if (create && !/^.{12}/su.test(input.value)) return refuse("Use at least 12 characters.", input);
   if (create && input.value !== $("confirmation").value)
-    return feedback("The two passphrases do not match.", true);
-  if (!input.value.isWellFormed()) return feedback("Invalid text in passphrase.", true);
+    return refuse("The two passphrases do not match.", $("confirmation"));
+  if (!input.value.isWellFormed()) return refuse("Invalid text in passphrase.", input);
   const password = new TextEncoder().encode(input.value);
   input.value = $("confirmation").value = "";
   if (password.length > 1024) {
     password.fill(0);
-    return feedback("Use at most 1,024 bytes of UTF-8 text.", true);
+    return refuse("Use at most 1,024 bytes of UTF-8 text.", input);
   }
   setBusy(true);
   feedback(create ? "Creating your wallet on this device…" : "Checking your passphrase…");
+  // setBusy disables the focused control. Return focus here after an error.
+  let focus;
   try {
     let result;
     try {
@@ -360,9 +421,14 @@ $("access").onsubmit = async (event) => {
           ? null
           : record.backup;
       result = await operate(password, backup);
-    } catch {
+    } catch (error) {
+      focus = restoring ? $("file") : $("submit");
       return feedback(
-        restoring ? "Could not open this file. Check your backup and installation." : wasmError,
+        error?.timeout
+          ? slowError
+          : restoring
+            ? "Could not open this file. Check your backup and installation."
+            : wasmError,
         true,
       );
     }
@@ -372,6 +438,7 @@ $("access").onsubmit = async (event) => {
         2: "Incorrect passphrase or damaged backup. Check both and try again.",
         4: "Use a valid single-line passphrase.",
       };
+      focus = result.error === 1 && restoring ? $("file") : errors[result.error] ? input : $("submit");
       return feedback(errors[result.error] || wasmError, true);
     }
     if (create || restoring) record = await saveWallet(network, name, result.backup, restoring, null);
@@ -381,6 +448,12 @@ $("access").onsubmit = async (event) => {
     worker = undefined;
     select(record);
   } catch (error) {
+    focus =
+      error instanceof WalletError
+        ? error.field === "file"
+          ? $("file")
+          : $("wallet-name")
+        : $("submit");
     feedback(
       error instanceof WalletError
         ? error.message
@@ -392,6 +465,7 @@ $("access").onsubmit = async (event) => {
     worker = undefined;
     if (password.byteLength) password.fill(0);
     setBusy(false);
+    focus?.focus();
   }
 };
 
@@ -400,6 +474,7 @@ $("check-file").onchange = async () => {
   $("check-file").value = "";
   if (!file || busy || screen !== "backup") return;
   setBusy(true);
+  let failed = true;
   try {
     if (file.size !== FILE_SIZE || !sameFile(record.backup, new Uint8Array(await file.arrayBuffer())))
       return feedback(
@@ -408,11 +483,13 @@ $("check-file").onchange = async () => {
       );
     await confirmBackup(record.backup, network, record.id);
     record.verified = true;
+    failed = false;
     if (screen === "backup") show("receive");
   } catch {
     feedback("Could not verify the saved file. Check the download and try again.", true);
   } finally {
     setBusy(false);
+    if (failed && screen === "backup") $("check-file").focus();
   }
 };
 

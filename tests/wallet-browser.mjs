@@ -121,6 +121,8 @@ async function ready(page) {
   return address;
 }
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const focused = (page) =>
+  page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
 let backup, original;
 await exercise(async (page, context, service) => {
   await responsive(page);
@@ -139,8 +141,25 @@ await exercise(async (page, context, service) => {
   await page.bringToFront();
   await submit(page, "short", "short");
   await page.getByText(/Use at least 12/).waitFor();
+  assert.equal(await focused(page), "password");
+  // A new passphrase is used exactly as typed, so outer spaces are refused, not ignored.
+  for (const spaced of ["trailing space pass ", " leading space pass", "eleven char" + " "]) {
+    await submit(page, spaced, spaced);
+    await page.getByText("Your passphrase cannot start or end with a space.").waitFor();
+    assert.equal(await focused(page), "password");
+    assert(await page.isVisible("#confirmation"));
+  }
+  // Editing a field removes the old error. So does a submit the browser's own validation stops.
+  await page.fill("#password", "x");
+  assert.equal(await page.textContent("#feedback"), "");
+  await submit(page, "eleven char", "eleven char");
+  await page.getByText(/Use at least 12/).waitFor();
+  await page.evaluate(() => (document.querySelector("#password").value = ""));
+  await page.click("#submit");
+  assert.equal(await page.textContent("#feedback"), "");
   await submit(page, pass, pass + "x");
   await page.getByText(/do not match/).waitFor();
+  assert.equal(await focused(page), "confirmation");
   await submit(page, pass, pass);
   await page.locator("#download").waitFor();
   await art(page, "backup"); // the mark with a fainter copy behind it
@@ -159,6 +178,7 @@ await exercise(async (page, context, service) => {
   assert.equal(backup.equals(native), false);
   await select(page, "#check-file", native);
   await page.getByText(/does not match this wallet/).waitFor();
+  assert.equal(await focused(page), "check-file");
   // A second tab from before creation cannot overwrite the encrypted record.
   await submit(other, pass, pass);
   await other.getByText(/already exists/).waitFor();
@@ -167,6 +187,7 @@ await exercise(async (page, context, service) => {
   await page.getByText("Unlock wallet", { exact: true }).first().waitFor();
   await submit(page, pass + "!");
   await page.getByText(/Incorrect passphrase/).waitFor();
+  assert.equal(await focused(page), "password");
   await submit(page, pass);
   await page.locator("#download").waitFor();
   assert.deepEqual(await download(page, "#download"), backup);
@@ -233,13 +254,16 @@ console.log(
 await exercise(async (page) => {
   await page.click("#switch");
   await select(page, "#file", Buffer.alloc(10));
+  assert(await page.isHidden("#network-check"));
   await submit(page, pass);
   await page.getByText(/original .db backup/).waitFor();
+  assert.equal(await focused(page), "file");
   const corrupt = Buffer.from(backup);
   corrupt[100] ^= 1;
   await select(page, "#file", corrupt);
   await submit(page, pass);
   await page.getByText(/Incorrect passphrase/).waitFor();
+  assert.equal(await focused(page), "password");
   await select(page, "#file", backup);
   await submit(page, pass);
   assert.equal(await ready(page), original);
@@ -259,6 +283,63 @@ await exercise(async (page) => {
 console.log(
   "Fresh profiles recovered browser and native Hegemon v20 backups, rejecting malformed files.",
 );
+
+// A backup does not record its network. The wallet's own file names do, so a
+// restore onto the other network stops for an explicit confirmation.
+await exercise(async (page) => {
+  const named = (name, buffer) =>
+    page.setInputFiles("#file", { name, mimeType: "application/octet-stream", buffer });
+  await page.click("#switch");
+  await named("hegemon-testnet-wallet-1-Test.db", backup);
+  await page.locator("#network-check").waitFor();
+  assert.match(
+    await page.innerText("#network-note"),
+    /Testnet backup, but you are restoring on Mainnet/,
+  );
+  assert.equal(await page.innerText("#network-confirm-label"), "Restore it on Mainnet anyway");
+  await submit(page, pass);
+  await page.getByText(/Confirm the network to restore this backup/).waitFor();
+  assert.equal(await focused(page), "network-confirm");
+  assert(await page.isVisible("#file"));
+  assert.equal(
+    await page.evaluate(
+      async () => (await (await import("./wallet-store.js")).listWallets("mainnet")).wallets.length,
+    ),
+    0,
+  );
+  // Choosing a file again asks again. A neutral name gives no hint and no question.
+  await page.check("#network-confirm");
+  await named("hegemon-testnet-wallet-1-Test (1).db", backup);
+  assert.equal(await page.isChecked("#network-confirm"), false);
+  await named("backup.db", backup);
+  assert(await page.isHidden("#network-check"));
+  await named("hegemon-wallet-1.db", backup);
+  assert(await page.isHidden("#network-check"));
+  await named("hegemon-testnet-wallet-1-Test.db", backup);
+  await page.check("#network-confirm");
+  await submit(page, pass);
+  assert.equal(await ready(page), original);
+
+  await page.click("#settings");
+  await page.click('[data-network="testnet"]');
+  await page.locator("#confirmation").waitFor();
+  await page.click("#switch");
+  await named("hegemon-wallet-1-Everyday.db", native);
+  await page.locator("#network-check").waitFor();
+  assert.match(
+    await page.innerText("#network-note"),
+    /Mainnet backup, but you are restoring on Testnet/,
+  );
+  await submit(page, pass);
+  await page.getByText(/Confirm the network/).waitFor();
+  await page.check("#network-confirm");
+  await submit(page, pass);
+  assert.equal(
+    hash(await ready(page)),
+    "00eac1b27a53374fc19dff1796537e17f31d28dec947c84fb453533b3178bab4",
+  );
+});
+console.log("Restoring a backup named for the other network asks for confirmation first.");
 
 await exercise(async (page) => {
   const choose = async (id) => {
@@ -445,7 +526,22 @@ await exercise(async (page, context) => {
   assert.equal(await page.inputValue("#address"), "");
   assert.equal(await page.inputValue("#wallet-name"), "Wallet 2");
   const secondPass = "other disposable wallet";
+  // A long name is kept as typed and the limit is shown, never cut silently.
+  const tooLong = "Long name ".repeat(4);
+  await page.fill("#wallet-name", tooLong);
+  assert.equal(await page.inputValue("#wallet-name"), tooLong);
+  await page
+    .locator("#name-error")
+    .filter({ hasText: "Use 32 characters or fewer. This name has 39." })
+    .waitFor();
+  await submit(page, secondPass, secondPass);
+  await page
+    .locator("#name-error")
+    .filter({ hasText: /32 characters or fewer/ })
+    .waitFor();
+  assert.equal(await focused(page), "wallet-name");
   await page.fill("#wallet-name", "  eVeRyDaY ");
+  assert(await page.isHidden("#name-error"));
   await submit(page, secondPass, secondPass);
   await page
     .locator("#name-error")
@@ -568,7 +664,14 @@ await exercise(async (page, context) => {
   await page.click("#wallet-picker");
   await page.getByRole("button", { name: "Rename Rainy day" }).click();
   const longName = "W".repeat(32);
+  await page.fill("#rename-input", longName + "W");
+  assert.equal(await page.inputValue("#rename-input"), longName + "W");
+  await page
+    .locator("#picker-error")
+    .filter({ hasText: "Use 32 characters or fewer. This name has 33." })
+    .waitFor();
   await page.fill("#rename-input", longName);
+  assert(await page.isHidden("#picker-error"));
   await page.click("#save-name");
   await active(longName);
   await responsive(page);

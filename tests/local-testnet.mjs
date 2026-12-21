@@ -54,7 +54,9 @@ try {
     args: ["--mute-audio", "--disable-extensions-except=" + extension, "--load-extension=" + extension],
   });
   const blocked = [];
+  let offline = false;
   await context.route(/^https?:/, (route) => {
+    if (offline) return route.abort("internetdisconnected");
     if ([rpc.url, rpc.url + compactPath].includes(route.request().url())) return route.continue();
     blocked.push(route.request().url());
     return route.abort();
@@ -142,6 +144,49 @@ try {
   await page.locator("#node-list button").filter({ hasText: rpc.url }).click();
   await scan();
   assert(await page.isVisible("#inventory"));
+  assert.match(await page.textContent("#at-block"), /^Block 1 · 0 available notes /);
+  // A failed refresh explains itself plainly and keeps the last balance, marked as last known.
+  const lastKnown = async () => {
+    await page.locator('#wallet-balance[data-state="error"]').waitFor();
+    assert.equal(await page.textContent("#balance-caption"), "Last known · block 1");
+    assert.equal(await page.textContent("#balance-amount"), "0.00000000 Test HGN");
+    assert.match(
+      await page.textContent("#feedback"),
+      /Last known balance: 0\.00000000 Test HGN at block 1\.$/,
+    );
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "scan");
+  };
+  offline = true;
+  await page.click("#again");
+  await scan();
+  assert.match(
+    await page.textContent("#feedback"),
+    /^Could not reach the node\. Check your internet connection/,
+  );
+  assert.doesNotMatch(await page.textContent("#feedback"), /fetch|HTTP/i);
+  await lastKnown();
+  offline = false;
+  // Another tab holding the scan lock does not erase the balance either.
+  const other = await context.newPage();
+  await other.goto(url);
+  await other.evaluate(
+    () =>
+      new Promise((held) =>
+        navigator.locks.request("sync", () => {
+          held();
+          return new Promise((resolve) => (window.releaseSync = resolve));
+        }),
+      ),
+  );
+  await page.bringToFront();
+  await scan();
+  assert.match(await page.textContent("#feedback"), /already running in another tab/);
+  await lastKnown();
+  await other.evaluate(() => window.releaseSync());
+  await other.close();
+  await scan();
+  assert(await page.isVisible("#inventory"));
+  assert.equal(await page.textContent("#balance-caption"), "Estimated available");
   assert.deepEqual(blocked, []);
   assert(!rpc.calls.some((q) => q.method === "hegemon_submitAction"));
   console.log(

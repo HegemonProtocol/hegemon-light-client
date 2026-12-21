@@ -12,11 +12,17 @@ export function sameFile(a, b) {
 
 export class WalletError extends Error {}
 
+const NAME_LIMIT = 32;
+const normalName = (input) => input.normalize("NFKC").trim().replace(/\s+/gu, " ");
+// The length walletName checks, so forms can show the limit while typing.
+export const nameLength = (input) => normalName(input).length;
+export const nameLimit = "Use " + NAME_LIMIT + " characters or fewer.";
+
 export function walletName(input, wallets = [], except) {
-  const name = input.normalize("NFKC").trim().replace(/\s+/gu, " ");
+  const name = normalName(input);
   if (!name || !name.isWellFormed() || /[\p{Cc}\p{Cf}]/u.test(name) || !/[^\p{M}\p{Z}]/u.test(name))
     throw new WalletError("Enter a wallet name using visible characters.");
-  if (name.length > 32) throw new WalletError("Use 32 characters or fewer.");
+  if (name.length > NAME_LIMIT) throw new WalletError(nameLimit);
   if (wallets.some((w) => w.id !== except && w.name.toUpperCase() === name.toUpperCase()))
     throw new WalletError("A wallet with that name already exists on this network.");
   return name;
@@ -124,13 +130,19 @@ export function saveWallet(network, input, backup, verified, birthday) {
         (await records(store)).some((entry) => sameFile(entry.backup, backup)),
       ))
     )
-      throw new WalletError("That backup belongs to your other network. Use a separate wallet.");
+      throw Object.assign(
+        new WalletError("That backup belongs to your other network. Use a separate wallet."),
+        { field: "file" },
+      );
     return transaction(network, true, async (store) => {
       const all = await records(store);
       const duplicate = all.find((entry) => sameFile(entry.backup, backup));
       if (duplicate)
-        throw new WalletError(
-          "This backup is already saved as “" + duplicate.name + "”. Switch to that wallet instead.",
+        throw Object.assign(
+          new WalletError(
+            "This backup is already saved as “" + duplicate.name + "”. Switch to that wallet instead.",
+          ),
+          { field: "file" },
         );
       const name = walletName(input, all);
       const id = (all.at(-1)?.id ?? 0) + 1;

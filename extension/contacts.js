@@ -123,6 +123,9 @@ export function initContacts(network) {
     error.textContent = "";
   }
   $("cancel-edit").onclick = resetForm;
+  // An edit or a new submit attempt removes an earlier error.
+  form.addEventListener("input", () => (error.textContent = ""));
+  form.addEventListener("invalid", () => (error.textContent = ""), true);
   function render() {
     const list = $("contact-list");
     list.replaceChildren();
@@ -189,10 +192,13 @@ export function initContacts(network) {
     e.preventDefault();
     const name = $("contact-name").value.trim(),
       address = $("contact-address").value.trim();
-    if (!name || /[\u202a-\u202e\u2066-\u2069]/u.test(name)) error.textContent = "Enter a valid name.";
-    else if (!validAddress(address))
+    if (!name || /[\u202a-\u202e\u2066-\u2069]/u.test(name)) {
+      error.textContent = "Enter a valid name.";
+      $("contact-name").focus();
+    } else if (!validAddress(address)) {
       error.textContent = "Check the full shca1 address and its checksum.";
-    else void update({ name, address }, false);
+      $("contact-address").focus();
+    } else void update({ name, address }, false);
   };
   function open(send) {
     composing = send;
