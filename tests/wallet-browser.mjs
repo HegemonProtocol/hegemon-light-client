@@ -17,7 +17,7 @@ async function exercise(run) {
     channel: "chromium",
     headless: true,
     ignoreDefaultArgs: ["--disable-extensions"],
-    args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension],
+    args: ["--mute-audio", "--disable-extensions-except=" + extension, "--load-extension=" + extension],
   });
   context.setDefaultTimeout(10000);
   const external = [],
@@ -33,8 +33,10 @@ async function exercise(run) {
     const page = await opened;
     await page.waitForURL(new URL("wallet.html", service.url()).href);
     await page.locator("#submit").waitFor();
-    assert.equal(await page.locator(".lab").count(), 0);
-    assert(await page.isHidden("#change-art"));
+    // Locked screens draw the vault as dots in the scene; no cartoon controls remain.
+    await art(page, "vault");
+    assert.equal(await page.getAttribute("#scene", "aria-label"), "Wallet illustration");
+    assert.equal(await page.locator("#wave, #change-art").count(), 0);
     await run(page, context, service);
     assert.deepEqual(external, []);
     assert.deepEqual(errors, []);
@@ -43,6 +45,10 @@ async function exercise(run) {
   }
 }
 
+async function art(page, name) {
+  await page.waitForFunction((name) => document.querySelector("#scene").dataset.art === name, name);
+  if (name) await page.waitForFunction(() => Number(document.querySelector("#art").dataset.dots) > 150);
+}
 async function responsive(page) {
   for (const width of [320, 390, 651, 761, 861, 891, 941, 1051, 1280]) {
     await page.setViewportSize({ width, height: 800 });
@@ -99,6 +105,7 @@ await exercise(async (page, context, service) => {
   await page.getByText(/do not match/).waitFor();
   await submit(page, pass, pass);
   await page.locator("#download").waitFor();
+  await art(page, "key");
   assert(await page.isHidden("#wallet-balance"));
   assert.equal(await page.inputValue("#password"), "");
   assert.equal(await page.inputValue("#confirmation"), "");
@@ -122,6 +129,7 @@ await exercise(async (page, context, service) => {
   assert.deepEqual(await download(page, "#download"), backup);
   await select(page, "#check-file", backup);
   original = await ready(page);
+  await art(page, ""); // the pool field shows on its own once the wallet is open
   await responsive(page);
   assert.deepEqual(await download(page, "#export"), backup);
   assert.equal((await download(page, "#save-address")).toString(), original);

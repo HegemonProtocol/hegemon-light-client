@@ -145,7 +145,7 @@ for (const pkg of dependencies.values()) {
 files["notices.txt"] = [...notices]
   .map(([license, packages]) => packages.sort().join(", ") + "\n\n" + license)
   .join("\n\n---\n\n");
-for (const font of ["jetbrains-mono", "space-grotesk"]) {
+for (const font of ["geist", "geist-mono"]) {
   const base = "node_modules/@fontsource-variable/" + font;
   files[font + ".woff2"] = readFileSync(base + "/files/" + font + "-latin-wght-normal.woff2");
   files[font + ".txt"] = readFileSync(base + "/LICENSE");
@@ -169,7 +169,14 @@ for (const name of [
   "rpc-settings.js",
   "rpc.js",
   "journey.js",
-  "scientist.js",
+  "field.js",
+  "art.js",
+  "art-vault.jpg",
+  "art-key.jpg",
+  "art-notes.jpg",
+  "art-proof.jpg",
+  "art-chain.jpg",
+  "art-send.jpg",
   "check.svg",
   "mark.svg",
   "icon16.png",
@@ -178,10 +185,6 @@ for (const name of [
   "icon128.png",
 ])
   files[name] = readFileSync(join("extension", name));
-files["wallet.html"] = files["wallet.html"]
-  .toString()
-  .replace("<!-- courier.svg -->", readFileSync("extension/courier.svg", "utf8"))
-  .replace("<!-- scientist.svg -->", readFileSync("extension/scientist.svg", "utf8"));
 files["wallet-ranges.js"] = readFileSync("ops/lib/wallet-ranges.js");
 if (vectors) {
   const manifest = JSON.parse(files["manifest.json"]);

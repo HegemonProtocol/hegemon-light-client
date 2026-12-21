@@ -53,6 +53,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
   function display(state) {
     bar.hidden = false;
     bar.dataset.state = state;
+    bar.dataset.notes = state === "ready" ? String(balance.notes) : "";
     text("balance-caption", state === "idle" ? "Wallet balance" : "Estimated available");
     if (state === "ready") {
       text("balance-amount", hgn(balance.available) + " " + currency);
@@ -161,6 +162,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     bar.hidden = true;
     bar.removeAttribute("title");
     delete bar.dataset.state;
+    delete bar.dataset.notes;
     text("balance-amount", "");
     $("wallet-picker").disabled = $("settings").disabled = false;
     hide();

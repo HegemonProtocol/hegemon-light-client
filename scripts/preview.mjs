@@ -4,6 +4,15 @@ import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 const dir = "dist/chromium/";
 const read = (name) => readFileSync(dir + name, "utf8");
 const inline = (name, mime) => "data:" + mime + ";base64," + readFileSync(dir + name).toString("base64");
+// Each module runs in its own function scope so their private helpers never collide.
+const module = (name, exports) =>
+  `const { ${exports} } = (() => {\n${read(name).replace(/^export /gm, "")}\nreturn { ${exports} };\n})();\n`;
+const art = Object.fromEntries(
+  ["vault", "key", "notes", "proof", "chain", "send"].map((name) => [
+    name,
+    inline("art-" + name + ".jpg", "image/jpeg"),
+  ]),
+);
 const css = read("wallet.css").replace(
   /url\(([^)]+)\)/g,
   (_, file) =>
@@ -34,11 +43,15 @@ const html = read("wallet.html")
   .replace(
     "</body>",
     "<script type=module>" +
-      read("journey.js").replace(
-        'import { startScientist } from "./scientist.js";',
-        read("scientist.js"),
-      ) +
-      `
+      module("field.js", "initField") +
+      module("art.js", "initArt") +
+      module("journey.js", "setupJourney") +
+      `const ART = ${JSON.stringify(art)};
+    const $ = (id) => document.getElementById(id);
+    const scene = $("scene");
+    document.body.dataset.screen = "receive";
+    initField(scene);
+    initArt(scene, (name) => ART[name]);
     const demo = setupJourney();
     let step = 1;
     demo.stage(0);
@@ -52,4 +65,4 @@ const html = read("wallet.html")
   </script></body>`,
   );
 mkdirSync("test-results", { recursive: true });
-writeFileSync("test-results/Hegemon-Scientist.html", html);
+writeFileSync("test-results/Hegemon-Journey.html", html);

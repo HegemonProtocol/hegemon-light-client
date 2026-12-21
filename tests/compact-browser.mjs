@@ -121,7 +121,7 @@ try {
     channel: "chromium",
     headless: true,
     ignoreDefaultArgs: ["--disable-extensions"],
-    args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension],
+    args: ["--mute-audio", "--disable-extensions-except=" + extension, "--load-extension=" + extension],
   });
   await context.route(/^https?:/, (r) =>
     url === r.request().url() ||
@@ -135,7 +135,12 @@ try {
   const service = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const page = await context.newPage();
   await page.goto(new URL("wallet.html", service.url()).href);
-  const chalkboard = page.locator("#scene .lab");
+  // The scene's dot objects: #scene[data-art] names the object, #art[data-dots] counts what it drew.
+  const art = async (name) => {
+    await page.waitForFunction((name) => document.querySelector("#scene").dataset.art === name, name);
+    if (name)
+      await page.waitForFunction(() => Number(document.querySelector("#art").dataset.dots) > 150);
+  };
   async function header(state, value) {
     await page.locator('#wallet-balance[data-state="' + state + '"]').waitFor();
     assert.equal(await page.innerText("#balance-amount"), value);
@@ -148,7 +153,7 @@ try {
     await page.click("#submit");
     await page.locator("#account").waitFor();
   }
-  assert.equal(await chalkboard.count(), 0);
+  await art("vault");
   // Use ID 2 to exercise separation from the default wallet.
   await page.fill("#wallet-name", "Everyday");
   await page.fill("#password", pass + " for Everyday");
@@ -254,7 +259,8 @@ try {
   await page.locator("#feedback.error").waitFor();
   assert.match(await page.innerText("#feedback"), /passphrase/);
   assert(!payment);
-  assert.equal(await chalkboard.count(), 0);
+  assert.equal(await page.getAttribute("#scene", "data-step"), null);
+  await art("");
   assert(await page.isHidden("#journey"));
   assert(await page.isEnabled("#lock"));
   assert(
@@ -273,7 +279,7 @@ try {
       window.paymentStages = [];
       const status = document.getElementById("stage-title");
       new MutationObserver(() =>
-        window.paymentStages.push([status.textContent, Boolean(document.querySelector("#scene .lab"))]),
+        window.paymentStages.push([status.textContent, document.getElementById("scene").dataset.step]),
       ).observe(status, {
         childList: true,
       });
@@ -287,25 +293,26 @@ try {
     assert(await page.isDisabled("#wallet-picker"));
     assert(await page.isDisabled("#settings"));
     assert(await page.isHidden("#confirm-send"));
-    assert(await chalkboard.isVisible());
-    const initial = await page.getAttribute("#lab-grip", "transform");
+    await art("proof");
+    const initial = await page.getAttribute("#art", "data-frame");
     await page.waitForFunction(
-      (position) => document.querySelector("#lab-grip")?.getAttribute("transform") !== position,
+      (frame) => document.querySelector("#art").dataset.frame !== frame,
       initial,
     );
     await page.waitForFunction(() => document.getElementById("elapsed").textContent !== "00:00");
     await page.screenshot({ path: "test-results/payment.png", fullPage: true });
-    console.log("Local proving underway. The clock and chalk hand are moving.");
+    console.log("Local proving underway. The clock and the proof object are moving.");
     await result();
     assert.deepEqual(await page.evaluate(() => window.paymentStages), [
-      ["Checking your balance", false],
-      ["Building your proof", true],
-      ["Checking the reference", false],
-      ["Submitting your payment", false],
+      ["Checking your balance", "0"],
+      ["Building your proof", "1"],
+      ["Checking the reference", "2"],
+      ["Submitting your payment", "3"],
     ]);
     assert(await page.isHidden("#journey"));
     assert(!(await page.isDisabled("#lock")));
-    assert.equal(await chalkboard.count(), 0);
+    assert.equal(await page.getAttribute("#scene", "data-step"), null);
+    await art("");
     assert(payment && (await page.innerText("#sent")).endsWith(payment));
     console.log(
       "Locally proved, independently verified and accepted on loopback in",

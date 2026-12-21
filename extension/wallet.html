@@ -21,6 +21,18 @@
       <symbol id="downloadIcon" viewBox="0 0 24 24">
         <path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" />
       </symbol>
+      <symbol id="balanceIcon" viewBox="0 0 24 24">
+        <path d="M4 20h16M6 16V10m4 6v-9m4 9v-6m4 6V5" />
+      </symbol>
+      <symbol id="peopleIcon" viewBox="0 0 24 24">
+        <circle cx="9" cy="8" r="3.5" />
+        <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7m2.5 2.5a6.5 6.5 0 0 1 3 6" />
+      </symbol>
+      <symbol id="nodeIcon" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="7" rx="2" />
+        <rect x="3" y="13" width="18" height="7" rx="2" />
+        <path d="M7 7.5h.01M7 16.5h.01" />
+      </symbol>
       <symbol id="walletIcon" viewBox="0 0 24 24">
         <path
           d="M19 8V5a2 2 0 0 0-2-2H5a3 3 0 0 0 0 6h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a3 3 0 0 1-3-3V6m20 7h-5a2 2 0 0 0 0 4h5"
@@ -28,9 +40,10 @@
       </symbol>
     </svg>
     <header>
-      <div class="wrap nav">
+      <div class="nav">
         <div class="brand">
-          <img src="mark.svg" alt="" width="38" height="38" />HEGEMON<span>Wallet</span>
+          <img src="mark.svg" alt="" width="24" height="24" /><span class="wordmark">HEGEMON</span
+          ><span class="product">Wallet</span>
         </div>
         <button type="button" id="wallet-balance" hidden aria-live="polite" aria-atomic="true">
           <span id="balance-caption">Estimated available</span>
@@ -76,6 +89,7 @@
           </button>
         </div>
       </div>
+      <p hidden id="test-warning">Testnet · Use test HGN only. Never import a mainnet backup here.</p>
     </header>
     <dialog id="contacts" aria-labelledby="contacts-heading">
       <div class="settings-heading">
@@ -195,30 +209,23 @@
       </form>
       <p class="error" role="alert" id="picker-error" hidden></p>
     </dialog>
-    <main class="wrap">
-      <p hidden id="test-warning">Testnet · Use test HGN only. Never import a mainnet backup here.</p>
-      <div class="wallet-panel">
-        <aside id="scene" aria-label="Space courier">
-          <!-- courier.svg -->
-          <template id="scientist"><!-- scientist.svg --></template>
-          <div class="scene-tools">
-            <button id="wave" type="button">
-              <svg aria-hidden="true" viewBox="0 0 24 24">
-                <path
-                  d="M3 9a10 10 0 0 1 5-6m7 0a10 10 0 0 1 6 6M7 14 5 9Q5 7 7 8l2 4-1-6q1-2 2 0l2 5V5q1-2 2 0l1 6 1-4q2-1 2 1v6l2-1q2 0 1 2l-5 6H9q-4-2-5-7 0-2 3 0Z"
-                />
-              </svg>
-              Wave hello
-            </button>
-            <button id="change-art" type="button" hidden>Show courier</button>
-            <button type="button" id="motion" aria-label="Pause animation">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path class="pause" d="M9 6v12M15 6v12" />
-                <path class="play" d="m8 6 10 6-10 6Z" />
-              </svg>
-            </button>
-          </div>
-        </aside>
+    <main>
+      <aside id="scene" aria-label="Wallet illustration">
+        <canvas id="field" aria-hidden="true"></canvas>
+        <canvas id="art" aria-hidden="true"></canvas>
+        <div class="scene-caption" aria-hidden="true">
+          <span class="scene-label">Shielded pool</span><span id="scene-status"></span>
+        </div>
+        <div class="scene-tools">
+          <button type="button" id="motion" aria-label="Pause animation">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="pause" d="M9 6v12M15 6v12" />
+              <path class="play" d="m8 6 10 6-10 6Z" />
+            </svg>
+          </button>
+        </div>
+      </aside>
+      <div class="pane">
         <div class="content">
           <h1 id="title" tabindex="-1">Opening wallet…</h1>
           <p id="lead"></p>
@@ -269,23 +276,36 @@
             <button type="button" id="cancel-add" hidden>Cancel</button>
           </form>
           <section id="backup" hidden>
-            <button id="download" class="primary">
-              <svg aria-hidden="true"><use href="#downloadIcon" /></svg>Download encrypted backup
-            </button>
-            <label for="check-file">Select the saved file to verify it</label>
-            <input id="check-file" type="file" accept=".db" />
+            <div class="step">
+              <button id="download" class="primary">
+                <svg aria-hidden="true"><use href="#downloadIcon" /></svg>Download encrypted backup
+              </button>
+            </div>
+            <div class="step">
+              <label for="check-file">Select the saved file to verify it</label>
+              <input id="check-file" type="file" accept=".db" />
+            </div>
             <p class="warning">
               You need both the file and passphrase for recovery. Keep an offline copy before sharing
               your address.
             </p>
           </section>
           <section id="receive" hidden>
-            <button id="account">
-              <span id="account-label">Balance &amp; send</span> <span aria-hidden="true">→</span>
-            </button>
-            <button id="open-contacts" aria-haspopup="dialog">Contacts</button>
-            <label for="address">Shielded address #0 <span class="hint">2,672 characters</span></label>
-            <textarea id="address" rows="4" spellcheck="false" readonly></textarea>
+            <div class="tiles">
+              <button id="account" class="tile">
+                <svg aria-hidden="true"><use href="#balanceIcon" /></svg
+                ><span id="account-label">Balance &amp; send</span>
+                <span class="go" aria-hidden="true">→</span>
+              </button>
+              <button id="open-contacts" class="tile" aria-haspopup="dialog">
+                <svg aria-hidden="true"><use href="#peopleIcon" /></svg><span>Contacts</span>
+                <span class="go" aria-hidden="true">→</span>
+              </button>
+            </div>
+            <div class="address-panel">
+              <label for="address">Shielded address #0 <span class="hint">2,672 characters</span></label>
+              <textarea id="address" rows="4" spellcheck="false" readonly></textarea>
+            </div>
             <div class="actions">
               <button class="primary" id="copy-address">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -297,7 +317,7 @@
                 <svg aria-hidden="true"><use href="#downloadIcon" /></svg>Save .txt
               </button>
             </div>
-            <p>
+            <p class="fine">
               Share only the full address. This wallet is experimental and unaudited. Confirm the address
               in the native wallet before receiving funds.
             </p>
@@ -308,7 +328,8 @@
           <section id="payments" hidden>
             <form id="scan-form" autocomplete="off">
               <button type="button" id="change-node" aria-haspopup="dialog">
-                <span id="wallet-url"></span><span>Change</span>
+                <svg aria-hidden="true"><use href="#nodeIcon" /></svg><span id="wallet-url"></span
+                ><span>Change</span>
               </button>
               <p>
                 Your device downloads public notes and spends to calculate your balance. Your keys stay
@@ -425,11 +446,11 @@
           </section>
           <p id="feedback" role="status" aria-live="polite"></p>
         </div>
+        <footer>
+          <svg aria-hidden="true"><use href="#lockIcon" /></svg>Locks after 5 idle minutes. Active scans
+          and payments keep the wallet open.
+        </footer>
       </div>
-      <footer>
-        <svg aria-hidden="true"><use href="#lockIcon" /></svg>Locks after 5 idle minutes. Active scans
-        and payments keep the wallet open.
-      </footer>
     </main>
   </body>
 </html>
