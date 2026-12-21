@@ -1,4 +1,4 @@
-import { workingCopy, observerCopy, compactCopy, thinCopy } from "./wallet-store.js";
+import { workingCopy, compactCopy, thinCopy } from "./wallet-store.js";
 import { instantiateWallet } from "./wallet-engine.js";
 
 // Each operation gets a new WASM instance and reads the latest journal.
@@ -10,28 +10,11 @@ export function serveOperation(port, scanSession) {
     backup,
     staged,
     busy,
-    snapshotMode,
-    compact,
     source,
-    observer,
-    thinRevision = 0,
-    revision = 0;
+    thinRevision = 0;
   async function handle(message) {
-    if (
-      scanSession &&
-      ![
-        "hello",
-        "open",
-        "scanKey",
-        "thinSnapshot",
-        "compactResume",
-        "compactPage",
-        "compactFinish",
-        "rewind",
-        "chunk",
-        "balance",
-      ].includes(message.op)
-    )
+    const scan = ["hello", "open", "compactResume", "compactPage", "compactFinish"];
+    if (!scan.includes(message.op) && (scanSession || !["pay", "release", "ack"].includes(message.op)))
       throw Error();
     if (!engine) {
       if (message.op !== "hello") throw Error();
@@ -51,32 +34,11 @@ export function serveOperation(port, scanSession) {
     if (message.op === "open") {
       if (backup) throw Error();
       backup = message.backup;
-      if (!["standard", "enhanced", "thin", "compact"].includes(message.mode)) throw Error();
-      observer = message.mode === "standard";
-      compact = message.mode === "compact";
-      snapshotMode = message.mode === "thin" || compact;
       const saved = await thinCopy(backup, network, walletId);
       thinRevision = saved?.revision ?? 0;
       message.ledger = saved?.ledger ?? null;
-      if ((snapshotMode || observer) && message.journal) throw Error();
-      const current = await workingCopy(backup, undefined, undefined, network, walletId);
-      revision = current?.revision ?? 0;
-      previous = current?.bytes;
-      if (observer) {
-        const cached = await observerCopy(backup, revision, undefined, network, walletId);
-        if (cached) {
-          message.mode = "resumeStandard";
-          previous = cached.bytes;
-        }
-      }
-      if (message.journal) {
-        if (current) return { error: "existing" };
-        if (message.journal.size <= backup.length || message.journal.size > 120 * 1024 * 1024)
-          return { error: "identity" };
-        previous = new Uint8Array(await message.journal.arrayBuffer());
-        if (previous.length !== message.journal.size) throw Error();
-      }
-      delete message.journal;
+      // Check reservations held by the previous Enhanced wallet.
+      previous = (await workingCopy(backup, undefined, undefined, network, walletId))?.bytes;
       message.backup = btoa(String.fromCharCode(...backup));
       if (scanSession) {
         const bytes = await scanSession(network, backup);
@@ -87,8 +49,7 @@ export function serveOperation(port, scanSession) {
         }
       }
     }
-    if (observer && ["pay", "ack", "release"].includes(message.op)) return { error: "invalid" };
-    if (compact && message.op === "compactResume") {
+    if (message.op === "compactResume") {
       source = message.url;
       message = {
         op: "compactResume",
@@ -104,16 +65,9 @@ export function serveOperation(port, scanSession) {
       if (staged) throw Error();
       result = engine.run(message, previous);
     }
-    const { reply, sealed } = result;
+    const { reply } = result;
     if (reply.error) return reply;
     if (message.op === "hello") reply.ok.threads = engine.threads;
-    if (
-      !snapshotMode &&
-      !sealed.length &&
-      (["open", "pay", "ack", "rewind"].includes(message.op) ||
-        (message.op === "chunk" && !reply.ok?.more))
-    )
-      throw Error();
     if (message.op === "pay") {
       // Keep both the proof and its reservation private while the tab checks
       // freshness again. A stale reference can be discarded before export.
@@ -127,26 +81,15 @@ export function serveOperation(port, scanSession) {
         },
       };
     }
-    if (snapshotMode) {
-      if (compact && message.op === "compactFinish") {
-        await compactCopy(backup, network, walletId, source, reply.ok.cache);
-        delete reply.ok.cache;
-      }
-      // A shared sealed journal protects pending sends across both modes. A server result
-      // cannot become an Enhanced or Standard wallet snapshot.
-      if (message.op === "release" || message.op === "ack") {
-        if (!reply.ok?.ledger) throw Error();
-        await thinCopy(backup, network, walletId, thinRevision, reply.ok.ledger);
-        thinRevision++;
-        delete reply.ok.ledger;
-      }
-      return reply;
+    if (message.op === "compactFinish") {
+      await compactCopy(backup, network, walletId, source, reply.ok.cache);
+      delete reply.ok.cache;
     }
-    if (sealed.length && observer) {
-      await observerCopy(backup, revision, sealed, network, walletId);
-    } else if (sealed.length) {
-      await workingCopy(backup, revision, sealed, network, walletId);
-      revision++;
+    if (message.op === "release" || message.op === "ack") {
+      if (!reply.ok?.ledger) throw Error();
+      await thinCopy(backup, network, walletId, thinRevision, reply.ok.ledger);
+      thinRevision++;
+      delete reply.ok.ledger;
     }
     return reply;
   }

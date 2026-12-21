@@ -1,10 +1,8 @@
-//! Opt-in delegated discovery. Only the primary address's ML-KEM key and
-//! public recipient tag leave the wallet. The node supplies an untrusted
-//! snapshot. Nothing here installs its tree or tip in the verified wallet.
+//! Compact note ownership checks and the existing encrypted payment journal.
 use super::{
     session::Session,
     spend,
-    thin_wire::{Output, Snapshot, FORMAT, MAX_BYTES},
+    thin_wire::{Output, Snapshot, FORMAT},
     Error, Result,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -119,28 +117,6 @@ impl State {
         }
         Ok(data)
     }
-    // A verified rescan must remember payments made from Thin or Compact. Only
-    // independently consumed inputs clear the interlock in the other modes.
-    pub fn blocks_local_send(&self, store: &WalletStore) -> Result<bool> {
-        if self.attempts.is_empty() {
-            return Ok(false);
-        }
-        let mut spent = BTreeSet::new();
-        for n in store.private_spend_notes()? {
-            if n.spent {
-                spent.insert(n.nullifier);
-            }
-        }
-        for n in store.poseidon2_v8_owned_notes()? {
-            if n.spent {
-                spent.insert(n.nullifier);
-            }
-        }
-        Ok(self
-            .attempts
-            .iter()
-            .any(|a| !a.real().all(|nf| spent.contains(nf))))
-    }
 }
 impl Attempt {
     fn real(&self) -> impl Iterator<Item = &Digest> {
@@ -148,35 +124,10 @@ impl Attempt {
     }
 }
 
-pub fn scan_key(s: &Session) -> Result<Value> {
-    let keys = s.store.derived_keys()?.ok_or("locked")?;
-    let primary = keys.poseidon2_v8_address(0)?;
-    let key = Zeroizing::new(primary.secret_key().to_bytes());
-    let tag = keys.poseidon2_v8_recipient_words(0)?;
-    Ok(
-        json!({"key":STANDARD.encode(key.as_slice()),"recipient":format!("0x{}",hex::encode(tag.encode()))}),
-    )
-}
-
 pub(super) fn canonical(d: &Digest) -> bool {
     d.iter().all(|x| *x < FIELD_MODULUS_U64)
 }
 
-pub fn accept(s: &mut Session, snapshot: String) -> Result<Value> {
-    if s.thin.inventory.is_some() || snapshot.len() > MAX_BYTES.div_ceil(3) * 4 {
-        return Err(Error("thin"));
-    }
-    let bytes = STANDARD.decode(snapshot).map_err(|_| "thin")?;
-    let mut input = bytes.as_slice();
-    let data = Snapshot::decode_with_mem_limit(&mut input, 24 << 20).map_err(|_| "thin")?;
-    if !input.is_empty() || bytes.len() > MAX_BYTES {
-        return Err(Error("thin"));
-    }
-    accept_snapshot(s, data)
-}
-
-// The Compact worker builds the snapshot itself. Apply identical checks to
-// ownership, maturity, witnesses and pending payments for both sources.
 pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> {
     if s.thin.inventory.is_some()
         || data.format != FORMAT

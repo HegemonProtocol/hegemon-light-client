@@ -112,13 +112,12 @@ if (!vectors)
 const files = {
   "chain.js": await bundleModule("chain.js"),
   "verifier.wasm": wasm,
-  "scan-crypto.js": await bundleModule("scan-crypto.js"),
   "contacts.js": await bundleModule("contacts.js"),
   "wallet.wasm": wallet,
   ...(!vectors && { "wallet-engine.wasm": engine.wasm, "testnet-engine.wasm": testnet.wasm }),
 };
 const notices = new Map();
-for (const name of ["@hpke/common", "@hpke/core", "@hpke/ml-kem", "mlkem", "bech32"]) {
+for (const name of ["bech32"]) {
   const dir = join("node_modules", name);
   const license = readFileSync(join(dir, "LICENSE"), "utf8").trim();
   const { version } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -159,7 +158,6 @@ for (const name of [
   "store.js",
   "ledger.svg",
   "proof-worker.js",
-  "wallet-network.js",
   "manifest.json",
   "worker.js",
   "background-rpc.js",
@@ -174,8 +172,6 @@ for (const name of [
   "wallet-local.js",
   "wallet-thread.js",
   "wallet-session.js",
-  "thin.js",
-  "scanner-pins.js",
   "payments.js",
   "rpc.js",
   "journey.js",

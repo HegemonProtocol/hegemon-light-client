@@ -1,5 +1,7 @@
 # Hegemon Wallet and the hosted scanner
 
+The extension uses Compact scanning. This document describes the legacy server and wallet integration as of [v0.13.1](https://github.com/willpiam/hegemon-light-client/tree/aa9a5dd36036800b56cfa8c30f7048df1c3c6a53).
+
 Thin delegates note discovery and chain history to a trusted server. You keep custody and generate each payment proof in Chromium. **Anyone who receives your primary address decryption key can read past and future incoming notes and change for that address.** Changing your scanner, changing your passphrase or deleting the server cannot revoke a copy. Try this mode with a separate disposable wallet and browser profile.
 
 The trust model resembles a self-custodial wallet using a remote RPC for balances and broadcast. There is an extra privacy cost here. Hegemon normally hides incoming transfers from an RPC operator. A Thin scanner can associate your IP, recipient, incoming values, timing and change. It may infer outgoing activity by correlating that information with submissions. The TLS proxy can see the IP, timing, endpoint and response length. It sees ciphertext for the scan body and reply. Treat anyone with access to the scanner process or its private credential as a recipient of the key.

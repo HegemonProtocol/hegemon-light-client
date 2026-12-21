@@ -1,8 +1,5 @@
-//! One instance per dedicated worker. Thin adds one opt-in disclosure of the
-//! primary address decryption key. Drop the entire instance on error.
+//! Compact scanning and local proving in dedicated Chromium workers.
 #![deny(unsafe_op_in_unsafe_fn)]
-#[path = "../../src/body.rs"]
-mod body;
 mod compact;
 #[path = "../../src/compact_wire.rs"]
 mod compact_wire;

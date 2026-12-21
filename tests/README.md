@@ -54,11 +54,9 @@ Repeat with `fork.json` as the destination for the second capture. Run with no i
 
 ## Checks
 
-Run `npm run check` after installing the prerequisites. The suite covers release pins, the scanner, RPC access, archive contents, toolbar behavior, consent and backup handling. Encryption tests cover the two pinned public keys, unknown hosts, the wrong port or network, downgrade attempts, ciphertext tampering, plaintext requests and replies, and responses from another scan. The wallet tests check that mode changes propagate between tabs, that the two local modes refuse even previously approved scanner requests and that offline creation skips the optional network lookup. The full browser test copies the production extension into a disposable directory and installs an ephemeral loopback pin in that copy only. Chromium exercises the packaged HPKE code against the Node.js scanner.
+Run `npm run check` for verifier, RPC, scanner service, package and Chromium tests. Chromium uses disposable profiles to exercise v0.8.0 wallet data, encrypted backups, separate networks, named wallets, contacts, legacy preference isolation and Compact scans. The wallet test also verifies that retired scanner requests fail through the extension service worker.
 
-The offline demo test checks chalk movement, reduced motion, switching illustrations, narrow screens, long proofs and stage transitions. Browser tests use temporary profiles. They open a v0.8.0 storage fixture, rename and switch wallets, check separate backups, passphrases, scanner approvals and journals, and reject repeated names, replayed backups and stale writes. A simulated clock verifies that each inactive wallet locks independently. Tests also cover switching back immediately, cancelling wallet creation, locking all wallets, clearing sessions on reload and network changes, and avoiding Chromium permission prompts during sign-in. Screenshots are written under `test-results`.
-
-Run `npm run bench:wallet` to exercise the independent native reference wallet and the Chromium payment on a synthetic history. See the [end-to-end test](#hosted-scan-and-payment). Set `RAYON_NUM_THREADS=1` for the single-thread native case.
+Run `npm run bench:wallet` to exercise the native reference wallet and a Chromium payment on a synthetic chain.
 
 ### Proof benchmark
 
@@ -72,30 +70,11 @@ One input, one recipient and one change output on a disposable synthetic history
 
 The first single-thread run measured the prover only. The second and the four-thread run also passed independent native verification and the full loopback test. WASM memory is the high-water size of linear memory in this worker, excluding other Chromium allocations. The public carrier was 177,065 bytes. No payment was broadcast to a live network.
 
-## Hosted scan and payment
-
-Run `npm run test:thin` after installing the build tools and Chromium as in the project README. This builds the native index and the extension. A new browser profile restores the disposable fixture, rejects an unapproved disclosure, remembers the exact approved server for that wallet across scans and reloads, checks automatic balance loading on unlock and wallet selection, cancels an in-flight check before disclosure, verifies the header during failure and recovery, checks revocation from another tab during payment review, verifies reward maturity, rejects a damaged path and proves an ordinary payment in the actual wallet worker. The loopback RPC passes the public carrier to the pinned native wallet for an independent proof and balance check. The test checks that balances survive a restart and reflect spent notes, change and chain rollbacks. It also checks that the chalkboard appears only during local proving and stays hidden after a wrong passphrase. No mainnet transaction or personal key is involved.
-
-A four-thread run of this wallet on a shared four-vCPU environment took **367.505 seconds** from confirming the payment to seeing the loopback receipt. This includes a balance refresh, local proof generation and checking, a fresh reference check, independent native verification and acknowledgement. The machine ran builds and other tests at the same time. This is an end-to-end sample. The earlier proof-only timings above have different boundaries.
-
-To measure a first scan, build both components, capture the first 934 public blocks and run the browser test from the repository root. The capture is read-only. It needs the binary cache and refuses to overwrite an existing file.
-
-```sh
-node tests/capture-thin.mjs
-node tests/thin-browser.mjs test-results/934.json
-```
-
-In a loopback replay of the same 934 blocks, the scanner populated its public index in 4.37 s. A fresh Chrome wallet displayed the estimated zero balance in 2.30 s after the index was ready. This historical measurement included filling the disposable passphrase, checking consent, unlocking, the server search and local processing. Starting with v0.10.0 the scan uses the current unlock session. The six HTTP requests carried 5,218 bytes upstream and 46,408 bytes downstream in total, excluding headers. Of those response bytes, the snapshot used 28,751 binary bytes, or 38,551 bytes in its JSON envelope. The wallet matched no outputs and received the 179 public spend records. Matching notes add ciphertexts or reward openings and membership paths.
-
-The earlier local-scanning modes each downloaded 38,451,949 bytes for the same history. The Thin replay used about 99.88% fewer response bytes. The earlier wall times include live network latency, so they cannot establish a timing speedup against this loopback run. The smaller download depends on trusting the scanner for completeness and sharing a long-lived decryption key. Proof generation when spending remains local.
-
 ## Compact wallet scans
 
-Run `npm run check` to test malformed pages, untrusted history, WASM key isolation, the testnet scanner, saved approvals and warm local refresh. The two small binary fixtures are HGC1 projections of the first two blocks in `wallet-blocks.json` and the first testnet block in `testnet-first.json`. Regenerate them with `compactIndex(path, genesis)`, append each network's recorded action body with the matching native binary, and save `index.page(1, count)`.
+Run `npm run test:compact` for the longer Chromium test with a disposable wallet and loopback RPC. It covers reward maturity, malformed pages, warm and forced rescans, local proof generation, independent native verification, change, restart and a chain rollback that leaves payment inputs reserved. Set `SCAN_ONLY=1` to skip proof generation. No live payment is broadcast.
 
-Run `npm run test:compact` for the longer Chromium payment test. A disposable wallet and synthetic loopback chain exercise an immature reward, maturity, a corrupt page boundary, incremental scans, a forced rescan, proof generation, independent native verification, change, restart, reorg and the shared payment hold. The test enforces a fixed Thin scan count during the Compact payment.
-
-To reproduce the [scan benchmark](../docs/compact.md#mainnet-benchmark), start from a built extension and an empty capture destination. The capture tool checks the headers, authenticates the action bodies and requires the specified terminal hash. The file is large, so the benchmark reads one JSON line per block.
+To reproduce the Compact portion of the [scan benchmark](../docs/compact.md#mainnet-benchmark), build the extension and native Compact index, then capture a public chain range and replay it over loopback.
 
 ```sh
 npm run build
@@ -104,4 +83,4 @@ node --max-old-space-size=5100 tests/capture-modes.mjs 3520 0x00000000000000005d
 npm run bench:compact
 ```
 
-The timing run uses loopback only and restores the disposable wallet in a fresh Chromium profile for each mode. It warms the server caches first. Thin uses a temporary loopback encryption key. The Compact and Standard runs have no Thin endpoint. Each run times the click through to the balance, measures HTTP response bodies, checks the final block and available amount, and repeats without adding blocks. It excludes HTTP framing, request bodies and TLS. Pass a subset such as `npm run bench:compact -- compact thin` to repeat individual modes. To replay a different capture, run `node --max-old-space-size=5100 tests/bench-compact.mjs PATH` with a JSON array or a .jsonl file.
+Historical Thin and Standard tests and benchmark commands are available at [v0.13.1](https://github.com/willpiam/hegemon-light-client/tree/aa9a5dd36036800b56cfa8c30f7048df1c3c6a53/tests).

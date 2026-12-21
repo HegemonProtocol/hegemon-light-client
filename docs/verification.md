@@ -1,5 +1,7 @@
 # What the wallet verifies
 
+The extension uses Compact for all wallet scans. It keeps the existing encrypted payment journals and ignores old scan preferences and scanner approvals. The mainnet chain overview still has its own header and inclusion checks. The Thin, Standard and Enhanced paths below describe [v0.13.1](https://github.com/willpiam/hegemon-light-client/tree/aa9a5dd36036800b56cfa8c30f7048df1c3c6a53).
+
 Thin and Compact trust the selected server for chain history, the latest state and complete reporting. Independent consensus verification belongs to a full node. The payment proof establishes the validity of a particular spend. It cannot establish that the server found every note.
 
 | Operation | Chromium checks | Trust still required |

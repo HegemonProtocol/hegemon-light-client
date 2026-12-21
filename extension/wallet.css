@@ -419,7 +419,6 @@ input[type="checkbox"] {
   accent-color: var(--teal);
 }
 .warning,
-.thin-notice,
 .error {
   padding: 13px 16px;
   border-radius: 11px;
@@ -427,22 +426,6 @@ input[type="checkbox"] {
   color: #dae8ff;
   font-size: 14px;
 }
-.thin-notice {
-  margin-top: 18px;
-  border: 1px solid #2e4667;
-}
-#scan-approved {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-#scan-approved strong {
-  color: #85efcf;
-}
-.thin-notice p,
-#thin-from + p,
 details p {
   font-size: 14px;
   margin-top: 7px;
@@ -1425,9 +1408,6 @@ footer svg,
 #advanced {
   margin: 20px 0 0;
 }
-#networks #mode-error {
-  color: #ffba93;
-}
 #networks .settings-heading {
   position: sticky;
   top: -24px;
@@ -1447,71 +1427,10 @@ footer svg,
     gap: 0;
   }
 }
-#scan-modes label span {
-  font-size: 16px;
-  line-height: 1.3;
-  font-weight: 650;
-}
-#scan-modes legend {
-  font-size: 16px;
-}
 #account #account-label {
   font: inherit;
   color: inherit;
   margin: 0;
-}
-#scan-modes {
-  margin: 10px 0 0;
-  padding: 0;
-  border: none;
-  min-width: 0;
-}
-#scan-modes legend {
-  font-weight: 650;
-  padding: 0;
-}
-#scan-modes label {
-  display: flex;
-  align-items: start;
-  gap: 12px;
-  padding: 13px;
-  margin: 10px 0 0;
-  border-radius: 12px;
-  border: 1px solid #345276;
-  cursor: pointer;
-  font-weight: 650;
-}
-#scan-modes label:hover {
-  border-color: #6583a7;
-}
-#scan-modes label:has(:focus-visible) {
-  outline: 2px solid var(--teal);
-  outline-offset: 2px;
-}
-#scan-modes label:has(:checked) {
-  border-color: var(--teal);
-  background: #0c3044;
-  color: var(--teal);
-}
-#scan-modes input {
-  margin: 3px 0 0;
-  padding: 0;
-  width: 17px;
-  height: 17px;
-  min-height: 0;
-  flex: none;
-  accent-color: var(--teal);
-}
-#scan-modes small {
-  margin-top: 4px;
-  line-height: 1.4;
-}
-#scan-modes em {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-  margin-left: 6px;
-  font-style: normal;
 }
 @media (max-width: 490px) {
   #networks {
@@ -1520,42 +1439,11 @@ footer svg,
   #networks .settings-heading {
     top: -16px;
   }
-  #scan-modes label {
-    padding: 10px;
-    gap: 9px;
-  }
 }
-#advanced summary,
-#previous summary {
+#advanced summary {
   cursor: pointer;
   color: var(--teal);
 }
-#previous,
-#local-info,
 #advanced button {
   margin-top: 14px;
-}
-#legacy {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-#legacy input {
-  flex: none;
-  width: 18px;
-  min-height: 18px;
-  margin: 0;
-}
-.content .mode-link {
-  color: var(--teal);
-  padding: 0;
-  border: 0;
-  background: none;
-  min-height: 26px;
-  margin: 0 0 12px;
-  width: auto;
-  font-size: 14px;
-}
-.content .mode-link:hover {
-  text-decoration: underline;
 }

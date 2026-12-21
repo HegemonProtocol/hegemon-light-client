@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
   "name": "Hegemon Wallet",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "minimum_chrome_version": "120",
-  "description": "Verify Hegemon headers and STARK checkpoints, scan locally or opt into server scans, and prove HGN payments in Chromium.",
+  "description": "Send and receive HGN, scan encrypted notes locally, and verify Hegemon headers and STARK checkpoints.",
   "cross_origin_embedder_policy": { "value": "require-corp" },
   "cross_origin_opener_policy": { "value": "same-origin" },
   "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },

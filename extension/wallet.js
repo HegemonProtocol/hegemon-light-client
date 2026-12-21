@@ -1,10 +1,8 @@
 import { openPage } from "./tabs.js";
-import { defaultRPC, backgroundRequest } from "./background-rpc.js";
 import { initPayments } from "./payments.js";
 import {
   FILE_SIZE,
   listWallets,
-  scanMode,
   loadWallet,
   saveWallet,
   confirmBackup,
@@ -42,7 +40,6 @@ const screens = {
 // Snapshot the network once per tab. Never retarget an unlocked wallet or
 // an active operation when another tab changes its startup preference.
 const network = localStorage.getItem("walletNetwork") ?? "mainnet";
-const rpc = defaultRPC(network);
 const testnet = network === "testnet";
 const filename = testnet ? "hegemon-testnet-" : "hegemon-";
 $("network-name").textContent = testnet ? "Testnet" : "Mainnet";
@@ -53,9 +50,6 @@ if (testnet) {
   screens.receive[0] = "Receive test HGN";
   screens.restore[1] = "Choose your testnet backup. Keep mainnet keys separate.";
   $("send").textContent = "Send test HGN";
-  $("standard-info").textContent =
-    "Check private transaction proofs on this device and follow the testnet node for chain history.";
-  $("enhanced-info").textContent = "Scan on this device, verify private proofs and send test HGN.";
 }
 let screen, record, address, worker, timer, expires;
 let busy = false;
@@ -63,16 +57,7 @@ let busy = false;
 // already encrypted data live here. Never serialize an unlocked session.
 const sessions = new Map();
 const unlocked = () => screen === "backup" || screen === "receive";
-let mode;
-try {
-  mode = await scanMode(network);
-} catch {
-  // No key release or automatic scanning on a malformed preference.
-  mode = "standard";
-}
 const payments = initPayments({
-  download,
-  initialMode: mode,
   network,
   wallet: () => record,
   session: () => sessions.get(record.id),
@@ -156,8 +141,7 @@ function render(next, name = "") {
   $("access").hidden = !submit;
   $("import").hidden = screen !== "restore";
   $("file").required = screen === "restore";
-  for (const id of ["repeat", "warning", "length", "birthday-choice"])
-    $(id).hidden = screen !== "create" || (id === "birthday-choice" && mode !== "thin");
+  for (const id of ["repeat", "warning", "length"]) $(id).hidden = screen !== "create";
   $("confirmation").required = screen === "create";
   $("submit").textContent = submit || "";
   $("switch").textContent = screen === "create" ? "Restore from backup" : "Create a new wallet";
@@ -253,62 +237,13 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
 $("lock").onclick = lock;
-const modes = new BroadcastChannel("wallet-mode-" + network);
-$("mode-network").textContent = $("network-name").textContent;
-$(mode).checked = true;
-function applyMode(next) {
-  $(next).checked = true;
-  if (next === mode) return;
-  const scanning = screen === "receive" && !$("payments").hidden;
-  payments.close();
-  mode = next;
-  payments.setMode(mode);
-  $("birthday-choice").hidden = screen !== "create" || mode !== "thin";
-  if (screen === "receive") {
-    render("receive");
-    if (scanning) payments.scan();
-    // Navigating the radio group must not start scans or reuse a Thin approval.
-    else payments.open({ autoScan: false });
-  }
-}
-const scanModes = $("scan-modes");
-modes.onmessage = async () => {
-  const saved = await scanMode(network);
-  if (scanModes.ariaBusy !== "true") applyMode(saved);
-};
-scanModes.onchange = async () => {
-  // Keep native arrow navigation responsive during a slow IndexedDB write.
-  // The writer picks up the latest selection before releasing the scan lock.
-  if (scanModes.ariaBusy === "true") return;
-  scanModes.ariaBusy = "true";
-  $("mode-error").hidden = true;
-  let saved = mode;
-  try {
-    await navigator.locks.request("sync", { ifAvailable: true }, async (lock) => {
-      if (!lock) throw Error("Wait for the current scan or payment to finish, then try again.");
-      do {
-        saved = await scanMode(network, scanModes.querySelector(":checked").value);
-      } while (!$(saved).checked);
-    });
-  } catch (error) {
-    $("mode-error").textContent = error.message || "Could not save your choice. Try again.";
-    $("mode-error").hidden = false;
-  } finally {
-    const changed = saved !== mode;
-    applyMode(saved);
-    if (changed) modes.postMessage(saved);
-    scanModes.ariaBusy = "false";
-  }
-};
 $("dashboard").onclick = () => openPage("index.html");
 function openSettings() {
   if (busy || payments.running()) return;
   $("networks").showModal();
   $("networks").scrollTop = 0;
 }
-for (const button of document.querySelectorAll(".mode-link, #settings, #verify-balance")) {
-  button.onclick = openSettings;
-}
+$("settings").onclick = openSettings;
 $("dismiss").onclick = () => $("networks").close();
 for (const option of document.querySelectorAll("[data-network]")) {
   const next = option.dataset.network;
@@ -414,23 +349,7 @@ $("access").onsubmit = async (event) => {
       };
       return feedback(errors[result.error] || wasmError, true);
     }
-    if (create || restoring) {
-      // Date only a newly generated address, before it can receive funds.
-      // This opt-out lookup contains public network metadata only.
-      let birthday = null;
-      if (create && mode === "thin" && $("birthday").checked) {
-        try {
-          const { height, hash } = await backgroundRequest(
-            { op: "tip", network, url: rpc },
-            AbortSignal.timeout(4000),
-          );
-          birthday = { height, hash };
-        } catch {
-          // Offline or misconfigured nodes only cost scan time.
-        }
-      }
-      record = await saveWallet(network, name, result.backup, restoring, birthday);
-    }
+    if (create || restoring) record = await saveWallet(network, name, result.backup, restoring, null);
     if (!worker) return;
     worker.onmessage = worker.onmessageerror = worker.onerror = null;
     sessions.set(record.id, { worker, address: result.address, backup: record.backup, until: Infinity });

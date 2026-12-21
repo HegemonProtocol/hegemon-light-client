@@ -1,6 +1,4 @@
 // Only disposable profiles, test credentials and test wallets. No live network.
-import { chooseMode } from "./mode.mjs";
-import { json } from "./node.mjs";
 import { PUBLIC_RPC, TESTNET_RPC } from "../extension/background-rpc.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -83,10 +81,6 @@ let backup, original;
 await exercise(async (page, context, service) => {
   await responsive(page);
   await page.screenshot({ path: output + "/wallet-create.png", fullPage: true });
-  assert(await page.isChecked("#compact"));
-  assert(await page.isHidden("#birthday-choice"));
-  assert.match(await page.textContent("#access-mode"), /Compact/);
-  await chooseMode(page, "thin", "#access-mode");
   const other = await context.newPage();
   await other.goto(page.url());
   await other.locator("#confirmation").waitFor();
@@ -95,45 +89,9 @@ await exercise(async (page, context, service) => {
   await page.getByText(/Use at least 12/).waitFor();
   await submit(page, pass, pass + "x");
   await page.getByText(/do not match/).waitFor();
-  // Simulate a public metadata lookup in the service worker. No network.
-  await service.evaluate(
-    ({ genesis, url }) => {
-      self.tipRequests = [];
-      self.fetch = async (input, init) => {
-        const calls = JSON.parse(init.body);
-        self.tipRequests.push({ url: input, calls });
-        const data = [
-          genesis.latest.hash,
-          genesis.header,
-          { ...genesis.latest, height: 37, hash: "0x" + "23".repeat(32), timestamp: Date.now() },
-        ];
-        if (input !== url) throw Error();
-        return Response.json(calls.map(({ id }, i) => ({ jsonrpc: "2.0", id, result: data[i] })));
-      };
-    },
-    { genesis: json("genesis"), url: PUBLIC_RPC },
-  );
   await submit(page, pass, pass);
   await page.locator("#download").waitFor();
   assert(await page.isHidden("#wallet-balance"));
-  assert.equal(
-    await page.evaluate(async () => {
-      const { loadWallet } = await import("./wallet-store.js");
-      return (await loadWallet()).birthday?.height;
-    }),
-    37,
-  );
-  const metadata = await service.evaluate(() => self.tipRequests);
-  assert.deepEqual(metadata, [
-    {
-      url: PUBLIC_RPC,
-      calls: [
-        { jsonrpc: "2.0", method: "chain_getBlockHash", params: [0], id: 1 },
-        { jsonrpc: "2.0", method: "chain_getHeader", params: [json("genesis").latest.hash], id: 2 },
-        { jsonrpc: "2.0", method: "hegemon_latestBlock", params: [], id: 3 },
-      ],
-    },
-  ]);
   assert.equal(await page.inputValue("#password"), "");
   assert.equal(await page.inputValue("#confirmation"), "");
   assert.equal(await page.inputValue("#address"), "");
@@ -144,7 +102,6 @@ await exercise(async (page, context, service) => {
   await select(page, "#check-file", native);
   await page.getByText(/does not match this wallet/).waitFor();
   // A second tab from before creation cannot overwrite the encrypted record.
-  await other.uncheck("#birthday");
   await submit(other, pass, pass);
   await other.getByText(/already exists/).waitFor();
   await other.close();
@@ -170,7 +127,6 @@ await exercise(async (page, context, service) => {
   await submit(page, pass);
   assert.equal(await ready(page), original);
   await page.click("#account");
-  assert.equal(await page.inputValue("#thin-from"), "37");
   await page.click("#lock");
   assert.equal(await page.inputValue("#address"), "");
   await service.evaluate(() => self.openWallet());
@@ -227,16 +183,8 @@ await exercise(async (page) => {
   await submit(page, pass);
   assert.equal(await ready(page), original);
   await page.click("#account");
-  assert(await page.isChecked("#compact"));
-  assert(await page.isHidden("#thin-fields"));
-  assert.match(await page.textContent("#choose-scanning"), /Compact/);
-  await chooseMode(page, "thin", "#choose-scanning");
-  assert.equal(await page.inputValue("#thin-from"), "0");
-  await page.reload();
-  await page.locator("#submit").waitFor();
-  assert(await page.isChecked("#thin"));
-  await submit(page, pass);
-  assert.equal(await ready(page), original);
+  await page.locator("#scan").waitFor();
+  assert.equal(await page.locator("#choose-scanning").count(), 0);
 });
 await exercise(async (page) => {
   await page.click("#switch");
@@ -250,160 +198,6 @@ await exercise(async (page) => {
 console.log(
   "Fresh profiles recovered browser and native Hegemon v20 backups, rejecting malformed files.",
 );
-
-await exercise(async (page) => {
-  await chooseMode(page, "thin", "#access-mode");
-  await page.uncheck("#birthday");
-  await submit(page, pass, pass);
-  await page.locator("#download").waitFor();
-  assert.equal(
-    await page.evaluate(async () => (await (await import("./wallet-store.js")).loadWallet()).birthday),
-    null,
-  );
-});
-console.log("Offline creation skips the height lookup.");
-
-await exercise(async (page, context) => {
-  assert(await page.isChecked("#compact"));
-  await page.setViewportSize({ width: 320, height: 720 });
-  await page.click("#settings");
-  const options = page.locator('#scan-modes input[type="radio"]');
-  assert.deepEqual(await options.evaluateAll((nodes) => nodes.map((n) => n.value)), [
-    "compact",
-    "thin",
-    "standard",
-    "enhanced",
-  ]);
-  assert.equal(await page.textContent("#scan-modes label:has(:checked) em"), "Default");
-  assert(await page.locator("#networks").evaluate((d) => d.scrollWidth <= d.clientWidth));
-  await page.focus("#compact");
-  for (const mode of ["thin", "standard", "enhanced", "compact"]) {
-    await page.keyboard.press("ArrowDown");
-    await page.locator("#" + mode + ":checked:focus").waitFor();
-  }
-  await page.waitForSelector('#scan-modes[aria-busy="false"]');
-  assert.equal(
-    await page.evaluate(async () => (await import("./wallet-store.js")).scanMode("mainnet")),
-    "compact",
-  );
-  await page.click("#dismiss");
-  await page.fill("#wallet-name", "Private");
-  await chooseMode(page, "standard", "#access-mode");
-  assert(await page.isHidden("#birthday-choice"));
-  assert.equal(await page.inputValue("#wallet-name"), "Private");
-  await submit(page, pass, pass);
-  await page.locator("#download").waitFor();
-  assert.equal(
-    await page.evaluate(async () => (await (await import("./wallet-store.js")).loadWallet()).birthday),
-    null,
-  );
-  const other = await context.newPage();
-  await other.goto(page.url());
-  await other.locator("#submit").waitFor();
-  assert(await other.isChecked("#standard"));
-  await chooseMode(other, "enhanced");
-  await page.waitForFunction(() => document.querySelector("#enhanced").checked);
-  assert(await page.isVisible("#download"));
-  await other.close();
-  await page.reload();
-  await page.locator("#submit").waitFor();
-  assert(await page.isChecked("#enhanced"));
-});
-console.log("Local creation skips RPC and scan preferences persist across tabs.");
-
-// A saved scanner approval cannot request a new Chromium host permission
-// during sign-in, or silently fall back to another RPC.
-await exercise(async (page) => {
-  await page.click("#switch");
-  await select(page, "#file", native);
-  await submit(page, pass);
-  await ready(page);
-  const url = PUBLIC_RPC;
-  await page.evaluate(async (url) => {
-    const { scannerApprovals, loadWallet } = await import("./wallet-store.js");
-    const { thinDestination } = await import("./thin.js");
-    await scannerApprovals("mainnet", await loadWallet(), {
-      destination: thinDestination(url),
-      allow: true,
-    });
-    localStorage.setItem("thinRPC", "https://scanner.invalid:9443/");
-  }, url);
-  // The previous implicit Thin default could leave a grant without a saved
-  // mode. Compact must ignore it, including on sign-in and in the worker.
-  await page.reload();
-  await submit(page, pass);
-  await ready(page);
-  assert(await page.isChecked("#compact"));
-  assert.equal(await page.getAttribute("#wallet-balance", "data-state"), "idle");
-  assert(
-    await page.evaluate(async (url) => {
-      const { requireScanner } = await import("./wallet-store.js");
-      const { thinDestination } = await import("./thin.js");
-      return requireScanner("mainnet", 1, thinDestination(url), "thinScan").then(
-        () => false,
-        () => true,
-      );
-    }, url),
-  );
-  await chooseMode(page, "thin", "#receive-mode");
-  await page.reload();
-  await page.evaluate(() => {
-    window.requests = 0;
-    chrome.permissions.contains = async () => false;
-    chrome.permissions.request = async () => {
-      window.requests++;
-      return false;
-    };
-  });
-  await submit(page, pass);
-  await ready(page);
-  assert.equal(await page.getAttribute("#wallet-balance", "data-state"), "idle");
-  await page.click("#lock");
-  await page.evaluate((url) => localStorage.setItem("thinRPC", url), url);
-  await submit(page, pass);
-  await ready(page);
-  await page.locator('#wallet-balance[data-state="error"]').waitFor();
-  assert.equal(await page.evaluate(() => window.requests), 0);
-  await page.click("#wallet-balance");
-  assert.equal(await page.inputValue("#wallet-url"), url);
-  assert.match(await page.innerText("#feedback"), /Chromium access/);
-  assert(await page.isVisible("#forget-scanner"));
-  await page.click("#scan");
-  await page.getByText(/Allow access to the selected wallet RPC/).waitFor();
-  assert.equal(await page.evaluate(() => window.requests), 1);
-  await page.fill("#wallet-url", "https://scanner.invalid:8443/");
-  await page.check("#thin-consent");
-  await page.click("#scan");
-  await page.getByText(/No pinned scanner key/).waitFor();
-  assert.equal(await page.evaluate(() => window.requests), 1);
-  // The same saved grant is usable only while Thin is selected.
-  const allowed = () =>
-    page.evaluate(async (url) => {
-      const { requireScanner } = await import("./wallet-store.js");
-      const { thinDestination } = await import("./thin.js");
-      return requireScanner("mainnet", 1, thinDestination(url), "thinScan").then(
-        () => true,
-        () => false,
-      );
-    }, url);
-  assert(await allowed());
-  for (const mode of ["compact", "standard", "enhanced"]) {
-    await chooseMode(page, mode, "#choose-scanning");
-    assert(!(await allowed()));
-    assert(await page.isHidden("#thin-fields"));
-    assert(await page.isVisible("#local-info"));
-    await page.click("#scan");
-    await page.getByText(/Allow access to the selected wallet RPC/).waitFor();
-    assert(await page.isChecked("#" + mode));
-  }
-  await chooseMode(page, "thin");
-  assert(await allowed());
-  assert(await page.isVisible("#forget-scanner"));
-  await page.click("#forget-scanner");
-  await page.locator("#thin-consent").waitFor();
-  assert(!(await allowed()));
-});
-console.log("Automatic scans respect the exact server and existing Chromium permissions.");
 
 await exercise(async (page) => {
   const choose = async (id) => {
@@ -432,8 +226,7 @@ await exercise(async (page) => {
     }),
   );
   await page.click("#contacts-close");
-  await chooseMode(page, "thin", "#receive-mode");
-  await page.evaluate(() => localStorage.setItem("thinRPC", "http://127.0.0.1:9922/"));
+  await page.evaluate(() => localStorage.setItem("compactRPC:mainnet:1", "http://127.0.0.1:9922/"));
   await choose("testnet");
   await page.locator("#confirmation").waitFor();
   assert(await page.isHidden("#wallet-balance"));
@@ -446,17 +239,14 @@ await exercise(async (page) => {
   await submit(page, pass);
   const test = await ready(page);
   assert.notEqual(main, test);
-  assert(await page.isChecked("#compact"));
-  await chooseMode(page, "thin", "#receive-mode");
   await page.click("#open-contacts");
   assert.equal(await page.locator("#contact-list .contact-row").count(), 0);
   await page.click("#contacts-close");
   await responsive(page);
   await page.click("#account");
   assert.equal(await page.inputValue("#wallet-url"), TESTNET_RPC);
-  assert.equal(await page.inputValue("#thin-from"), "0");
-  await page.check("#thin-consent");
   await page.click("#settings");
+  assert.equal(await page.locator("#networks input[type=radio]").count(), 0);
   await page.screenshot({ path: output + "/network-settings.png" });
   await page.click("#dismiss");
   await choose("mainnet");
@@ -477,7 +267,6 @@ await exercise(async (page) => {
   await page.click("#contacts-close");
   await page.click("#account");
   assert.equal(await page.inputValue("#wallet-url"), "http://127.0.0.1:9922/");
-  assert(!(await page.isChecked("#thin-consent")));
   await page.click("#wallet-public");
   assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
   await choose("testnet");
@@ -486,7 +275,6 @@ await exercise(async (page) => {
   await page.click("#wallet-picker");
   await page.click("#add-wallet");
   await page.fill("#wallet-name", "Test payments");
-  await page.uncheck("#birthday");
   await submit(page, pass, pass);
   await page.locator("#download").waitFor();
   const testBackup = await download(page, "#download");
@@ -509,11 +297,11 @@ await exercise(async (page) => {
   await page.click("#wallet-picker");
   await page.locator("#wallets[open]").waitFor();
   await page.screenshot({ path: output + "/testnet-wallet-switcher.png" });
-  console.log("Network switching locks and isolates wallets, scanner consent and RPC preferences.");
+  console.log("Network switching locks and isolates wallets, contacts and RPC preferences.");
 });
 
 // Start with the actual v0.8 shape. These journal sentinels only exercise
-// storage isolation. The real encrypted spending path is in thin-browser.mjs.
+// storage isolation. The real encrypted spending path is in compact-browser.mjs.
 await exercise(async (page, context) => {
   await page.evaluate(async (backup) => {
     await new Promise((resolve, reject) => {
@@ -527,12 +315,14 @@ await exercise(async (page, context) => {
           {
             backup: new Uint8Array(backup),
             verified: true,
+            scanners: ["http://127.0.0.1:9911/wallet-sync/v1/thin"],
             birthday: { height: 29, hash: "0x" + "11".repeat(32) },
             revision: 7,
             thinRevision: 1,
           },
           "primary",
         );
+        store.add("thin", "scanMode");
         store.add({ revision: 7, bytes: new Uint8Array([42]) }, "working");
         store.add({ revision: 1, ledger: "existing reservation" }, "thin");
         tx.oncomplete = () => resolve();
@@ -553,7 +343,6 @@ await exercise(async (page, context) => {
     await active(name);
     assert.equal(await page.inputValue("#password"), "");
     assert.equal(await page.inputValue("#pay-password"), "");
-    assert.equal(await page.isChecked("#thin-consent"), false);
   };
   await page.clock.install();
   await page.reload();
@@ -569,20 +358,12 @@ await exercise(async (page, context) => {
   assert.equal(await ready(page), first);
   assert.deepEqual(await download(page, "#export"), native);
   await page.click("#account");
-  assert(await page.isChecked("#compact"));
-  assert(await page.isHidden("#thin-consent"));
   assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
-  await chooseMode(page, "thin", "#choose-scanning");
-  assert.equal(await page.inputValue("#thin-from"), "29");
-  assert.equal(await page.inputValue("#wallet-url"), "http://127.0.0.1:9911/");
-  await page.check("#thin-consent");
   assert.equal(await page.locator("#scan-password").count(), 0);
   await page.click("#wallet-picker");
   await page.click("#add-wallet");
-  assert(!(await page.isChecked("#thin-consent")));
   assert.equal(await page.inputValue("#address"), "");
   assert.equal(await page.inputValue("#wallet-name"), "Wallet 2");
-  await page.uncheck("#birthday");
   const secondPass = "other disposable wallet";
   await page.fill("#wallet-name", "  eVeRyDaY ");
   await submit(page, secondPass, secondPass);
@@ -623,12 +404,9 @@ await exercise(async (page, context) => {
   assert.notEqual(first, second);
   await page.click("#account");
   assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
-  assert.equal(await page.inputValue("#thin-from"), "0");
-  await page.check("#thin-consent");
   await pick("Everyday");
   assert.equal(await ready(page), first);
   await page.click("#account");
-  assert(!(await page.isChecked("#thin-consent")));
   await pick("Savings");
   assert.equal(await ready(page), second);
   // Working in Savings must not keep Everyday open indefinitely.
@@ -730,34 +508,25 @@ await exercise(async (page, context) => {
   assert.equal(await ready(page), second);
 
   const result = await page.evaluate(async () => {
-    const { loadWallet, workingCopy, thinCopy, listWallets, scannerApprovals, renameWallet } =
+    const { loadWallet, workingCopy, thinCopy, listWallets, renameWallet } =
       await import("./wallet-store.js");
     const first = await loadWallet("mainnet", 1);
     const second = await loadWallet("mainnet", 2);
-    const destination = "http://127.0.0.1:9911/wallet-sync/v1/thin";
-    const approve = { destination, allow: true };
-    await scannerApprovals("mainnet", second, approve);
     await renameWallet("mainnet", 2, "Renamed");
     await thinCopy(second.backup, "mainnet", 2, 0, "second reservation");
     const failures = await Promise.allSettled([
       thinCopy(first.backup, "mainnet", 2),
       thinCopy(second.backup, "mainnet", 2, 0, "stale"),
       workingCopy(second.backup, undefined, undefined, "mainnet", 1),
-      scannerApprovals("mainnet", { ...second, backup: first.backup }, approve),
-      scannerApprovals("testnet", second, approve),
     ]);
     return [
       (await listWallets("mainnet")).wallets.length,
       (await thinCopy(first.backup, "mainnet", 1)).ledger,
       (await thinCopy(second.backup, "mainnet", 2)).ledger,
       (await workingCopy(first.backup)).bytes[0],
-      (await scannerApprovals("mainnet", first)).length,
-      (await scannerApprovals("mainnet", second)).join() === destination,
       failures.every((f) => f.status === "rejected"),
     ];
   });
-  assert.deepEqual(result, [3, "existing reservation", "second reservation", 42, 0, true, true]);
+  assert.deepEqual(result, [3, "existing reservation", "second reservation", 42, true]);
 });
-console.log(
-  "Named wallets, v0.8 storage, switch, rename, backups, consent and separate journals passed.",
-);
+console.log("Named wallets, v0.8 storage, switch, rename, backups and separate journals passed.");

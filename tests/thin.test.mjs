@@ -17,7 +17,6 @@ import {
   thinDestination,
   scannerPin,
 } from "../extension/thin.js";
-import { transact } from "../extension/wallet-session.js";
 import { PUBLIC_RPC as url, TESTNET_RPC } from "../extension/background-rpc.js";
 import { keyId, sealScan, openScan, scanSuite, scanSize } from "../extension/scan-crypto.js";
 import { TESTNET } from "../extension/rpc.js";
@@ -52,7 +51,7 @@ test("Provisioning exports only a stable public pin and refuses to overwrite the
   assert.deepEqual((await openScan(identity.keys, GENESIS, scan.body)).query, fields);
 });
 
-test("Thin requires the selected root URL and explicit consent before opening a wallet", async () => {
+test("Legacy scanner URLs require an HTTPS or loopback root", async () => {
   for (const bad of [
     "http://example.com",
     "https://example.com/path",
@@ -62,27 +61,6 @@ test("Thin requires the selected root URL and explicit consent before opening a 
     assert.throws(() => thinDestination(bad));
   }
   assert.equal(thinDestination("http://127.0.0.1:9999/"), "http://127.0.0.1:9999" + THIN_PATH);
-  for (const opts of [
-    {},
-    { consent: url },
-    { consent, journal: {} },
-    { consent, payment: { url: "https://other.invalid/" } },
-  ]) {
-    const password = Uint8Array.of(1, 2, 3);
-    await assert.rejects(transact({ mode: "thin", password, url, ...opts }), /Confirm/);
-    assert.deepEqual(password, new Uint8Array(3));
-  }
-});
-
-test("An unlocked scan worker cannot serve as payment authorization", async () => {
-  const scanner = { postMessage: () => assert.fail("wrong worker") };
-  const base = { mode: "thin", url, consent, scanner, authorize: () => true, signal: controller.signal };
-  const password = Uint8Array.of(1, 2, 3);
-  await assert.rejects(transact({ ...base, payment: { url } }), /Confirm/);
-  await assert.rejects(transact({ ...base, payment: { url }, password }), /Confirm/);
-  assert.deepEqual(password, new Uint8Array(3));
-  await assert.rejects(transact({ ...base, authorize: undefined }), /Confirm/);
-  await assert.rejects(transact({ ...base, password }), /Confirm/);
 });
 
 test("The key is encrypted, scoped to one origin and tip, never retried or echoed", async (t) => {

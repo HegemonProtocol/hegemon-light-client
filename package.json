@@ -1,6 +1,6 @@
 {
   "name": "hegemon-light-client",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -10,18 +10,15 @@
     "build": "node scripts/build.mjs",
     "package:chrome": "npm run build && node --test tests/rpc.test.mjs",
     "test": "cargo test --workspace --locked && npm run build && node scripts/build.mjs --vectors && node --test tests/*.test.mjs",
-    "test:browser": "node tests/browser.mjs && node tests/wallet-browser.mjs && node tests/scan-browser.mjs && node tests/range-browser.mjs && node tests/local-testnet.mjs && node tests/journey-browser.mjs",
-    "test:compact": "COMPACT_SEND=1 npm run test:thin",
-    "test:thin": "cargo build --release --locked --manifest-path wallet-reference/Cargo.toml --bin thin-index && npm run build && node tests/thin-browser.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/wallet-browser.mjs && node tests/local-testnet.mjs && node tests/journey-browser.mjs",
+    "test:compact": "cargo build --release --locked --manifest-path wallet-reference/Cargo.toml --bin thin-index && npm run build && node tests/compact-browser.mjs",
     "check": "npm run lint && npm test && npm run test:browser",
     "lint": "cargo fmt --all --check && cargo fmt --manifest-path wallet-browser/Cargo.toml --check && cargo fmt --manifest-path wallet-reference/Cargo.toml --check && cargo clippy --workspace --locked --target wasm32-unknown-unknown --all-targets -- -D warnings && prettier --check extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs ops/public-rpc/*.mjs ops/lib/*.js",
     "format": "cargo fmt --all && cargo fmt --manifest-path wallet-browser/Cargo.toml && cargo fmt --manifest-path wallet-reference/Cargo.toml && prettier --write extension/*.css extension/*.html extension/*.js scripts/*.mjs tests/*.mjs ops/public-rpc/*.mjs ops/lib/*.js",
     "test:reference": "cargo test --release --locked --manifest-path wallet-reference/Cargo.toml -- --nocapture",
-    "bench:wallet": "npm run test:reference && npm run test:thin && node tests/proof-benchmark.mjs",
+    "bench:wallet": "npm run test:reference && npm run test:compact",
     "preview": "node scripts/preview.mjs",
-    "bench:scan": "node tests/range-browser.mjs test-results/517.json 100",
-    "bench:compact": "node --max-old-space-size=5100 tests/bench-compact.mjs test-results/3520.jsonl",
-    "bench:modes": "node tests/range-browser.mjs test-results/934.json 0 modes"
+    "bench:compact": "node --max-old-space-size=5100 tests/bench-compact.mjs test-results/3520.jsonl"
   },
   "devDependencies": {
     "@fontsource-variable/jetbrains-mono": "5.3.1",

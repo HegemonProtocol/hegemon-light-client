@@ -1,7 +1,12 @@
 //! Ordinary HGN transfers via the same production path as the v0.12 private-spend CLI.
-use super::{session::Session, Error, Result};
+#[cfg(not(target_family = "wasm"))]
+use super::session::Session;
+use super::{Error, Result};
+#[cfg(not(target_family = "wasm"))]
 use serde_json::{json, Value};
+#[cfg(not(target_family = "wasm"))]
 use synthetic_crypto::private_note_payload::NoteState;
+#[cfg(not(target_family = "wasm"))]
 use wallet::{
     poseidon2_v8_sync::{
         encode_private_spend_candidate_action, project_private_spend_candidate_action,
@@ -46,12 +51,9 @@ pub(super) fn select(values: &[u64], needed: u64) -> Result<(usize, Option<usize
     best.ok_or(Error("fragmented"))
 }
 
+#[cfg(not(target_family = "wasm"))]
 pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<Value> {
     s.complete()?;
-    #[cfg(target_family = "wasm")]
-    if s.thin.blocks_local_send(&s.store)? {
-        return Err(Error("pending"));
-    }
     let (amount, fee) = (atoms(amount)?, atoms(fee)?);
     let needed = amount.checked_add(fee).ok_or("amount")?;
     if amount == 0 {

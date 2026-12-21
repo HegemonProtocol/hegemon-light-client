@@ -21,7 +21,6 @@ test("distribution contains the checked release Wasm and no test or page integra
     "ledger.svg",
     "chain.js",
     "wallet-ranges.js",
-    "wallet-network.js",
     "verifier.js",
     "verifier.wasm",
     "proofs.js",
@@ -52,6 +51,8 @@ test("distribution contains the checked release Wasm and no test or page integra
         /test(?!net-engine\.wasm$)|fixture|native.json/.test(name),
     ),
   );
+  for (const obsolete of ["wallet-network.js", "thin.js", "scanner-pins.js", "scan-crypto.js"])
+    assert.equal(files[obsolete], undefined);
   const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
   assert.equal(manifest.manifest_version, 3);
   assert.deepEqual(manifest.host_permissions, [

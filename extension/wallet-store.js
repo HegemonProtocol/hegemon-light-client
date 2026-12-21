@@ -1,5 +1,4 @@
 export const FILE_SIZE = 948;
-export const DEFAULT_SCAN_MODE = "compact";
 
 export function sameFile(a, b) {
   return (
@@ -152,23 +151,6 @@ export function confirmBackup(backup, network, id) {
   });
 }
 
-// A saved RPC preference or a grant for another wallet must never authorize
-// disclosure. Read the latest record, preserving renames and journal revisions.
-export function scannerApprovals(network, { id, backup }, change) {
-  return transaction(network, Boolean(change), async (store) => {
-    const k = key("primary", id);
-    const record = checked(await read(store.get(k)), id);
-    if (!record.verified || !sameFile(record.backup, backup)) throw Error("Backup mismatch");
-    const scanners = new Set(record.scanners ?? []);
-    if (change) {
-      if (change.allow) scanners.add(change.destination);
-      else scanners.delete(change.destination);
-      store.put({ ...record, scanners: [...scanners] }, k);
-    }
-    return [...scanners];
-  });
-}
-
 // A missing or inconsistent journal must never release reserved inputs.
 async function journal(store, backup, id, thin) {
   const record = checked(await read(store.get(key("primary", id))), id);
@@ -205,28 +187,8 @@ export function workingCopy(backup, expected, snapshot, network = "mainnet", id 
   });
 }
 
-// A Standard balance cache can follow an Enhanced journal, never replace it.
-export function observerCopy(backup, revision, snapshot, network = "mainnet", id = 1) {
-  return transaction(network, snapshot !== undefined, async (store) => {
-    const record = checked(await read(store.get(key("primary", id))), id);
-    const name = key("observer", id);
-    const copy = await read(store.get(name));
-    if (
-      !record.verified ||
-      !sameFile(record.backup, backup) ||
-      (record.revision ?? 0) !== revision ||
-      (copy !== undefined && copy.revision !== revision)
-    )
-      throw Error("Invalid cache revision");
-    if (snapshot === undefined) return copy;
-    validateSnapshot(snapshot);
-    store.put({ bytes: snapshot, revision }, name);
-  });
-}
-
 const maxCompactBytes = 45 << 20;
-// Never use a Compact cursor across networks, wallet files or RPC sources.
-// It carries no payment reservations. A fresh scan may always replace it.
+// Scope the Compact cache to one wallet, network and RPC. Payment reservations stay separate.
 export function compactCopy(backup, network, id, url, cache) {
   return transaction(network, cache !== undefined, async (store) => {
     const record = checked(await read(store.get(key("primary", id))), id);
@@ -243,35 +205,6 @@ export function compactCopy(backup, network, id, url, cache) {
     if (typeof cache !== "string" || !cache.length || cache.length > maxCompactBytes)
       throw Error("Invalid compact cache");
     store.put({ url, cache }, name);
-  });
-}
-
-async function modeFor(store) {
-  const mode = await read(store.get("scanMode"));
-  if (mode === undefined) return DEFAULT_SCAN_MODE;
-  if (!["thin", "compact", "standard", "enhanced"].includes(mode))
-    throw Error("Choose a valid scanning mode.");
-  return mode;
-}
-
-export function scanMode(network, mode) {
-  return transaction(network, mode !== undefined, async (store) => {
-    if (mode !== undefined) store.put(mode, "scanMode");
-    return modeFor(store);
-  });
-}
-
-// Final service-worker check immediately before contacting the scanner.
-// A default selection or an RPC permission never counts as user consent.
-export function requireScanner(network, id, destination, op) {
-  return transaction(network, false, async (store) => {
-    const record = checked(await read(store.get(key("primary", id))), id);
-    if (
-      (await modeFor(store)) !== "thin" ||
-      !record.verified ||
-      (op !== "thinStatus" && !record.scanners?.includes(destination))
-    )
-      throw Error("Scanner access is disabled for this wallet.");
   });
 }
 

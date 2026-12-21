@@ -6,6 +6,7 @@ use protocol_shielded_pool::poseidon2_v8_coinbase::Poseidon2V8CoinbaseNoteOpenin
 use transaction_circuit::private_spend::Digest;
 
 pub const FORMAT: [u8; 8] = *b"HGTHIN01";
+#[cfg(not(target_family = "wasm"))]
 pub const MAX_BYTES: usize = 8 << 20;
 
 #[derive(Clone, Encode, Decode, DecodeWithMemTracking)]

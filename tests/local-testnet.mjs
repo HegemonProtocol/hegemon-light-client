@@ -6,7 +6,6 @@ import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { TESTNET, exactInteger } from "../extension/rpc.js";
 import { TESTNET_RPC } from "../extension/background-rpc.js";
-import { chooseMode } from "./mode.mjs";
 import { json, serve } from "./node.mjs";
 
 const { config, parameters, gh, h, header0, header, chunk } = json("testnet-first");
@@ -64,93 +63,77 @@ try {
   const page = await context.newPage();
   const url = new URL("wallet.html", worker.url()).href;
   await page.goto(url);
-  await chooseMode(page, "enhanced", "#access-mode");
   await page.click("#settings");
   await page.click('[data-network="testnet"]');
-  await page.waitForFunction(
+  await page.waitForFunction(() => document.querySelector("#network-name").textContent === "Testnet");
+  // Preserve old metadata to exercise an actual pre-upgrade profile.
+  await page.evaluate(
     () =>
-      document.querySelector("#network-name").textContent === "Testnet" &&
-      document.querySelector("#compact").checked,
+      new Promise((resolve, reject) => {
+        const request = indexedDB.open("hegemon-testnet-4a815cc3", 1);
+        request.onupgradeneeded = () => request.result.createObjectStore("wallet");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("wallet", "readwrite");
+          tx.objectStore("wallet").put("thin", "scanMode");
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onabort = () => {
+            db.close();
+            reject(tx.error);
+          };
+        };
+      }),
   );
   await page.click("#switch");
   await page.fill("#wallet-name", "Local test");
-  await chooseMode(page, "standard", "#access-mode");
   assert.equal(await page.inputValue("#wallet-name"), "Local test");
   await page.setInputFiles("#file", "tests/fixtures/wallet-v20.bin");
   const pass = "disposable test passphrase";
   await page.fill("#password", pass);
   await page.click("#submit");
   await page.click("#account");
-  assert(await page.isHidden("#thin-fields"));
+  assert.equal(await page.locator("#thin-fields").count(), 0);
   assert.equal(await page.inputValue("#wallet-url"), TESTNET_RPC);
   await page.fill("#wallet-url", rpc.url);
   async function scan() {
     await page.click("#scan");
     await page.waitForSelector("#inventory:visible, #feedback.error", { timeout: 60000 });
   }
-  header.chainId = "0x" + "00".repeat(32);
-  await scan();
-  assert.match(await page.textContent("#feedback"), /Unexpected testnet header/);
-  header.chainId = TESTNET.chainId;
-  await scan();
-  assert(await page.isVisible("#inventory"), await page.textContent("#feedback"));
-  assert.match(await page.textContent("#at-block"), /^Block 1 /);
-  assert(await page.isHidden("#send"));
-  await chooseMode(page, "enhanced", "#verify-balance");
-  await scan();
-  assert(await page.isVisible("#inventory"), await page.textContent("#feedback"));
-  assert.match(await page.textContent("#balance-label"), /Enhanced/);
-  // Simulate an earlier Thin approval. Local sign-in must ignore it.
-  await page.evaluate(async (url) => {
-    const { loadWallet, scannerApprovals, scanMode } = await import("./wallet-store.js");
-    const { thinDestination } = await import("./thin.js");
-    const record = await loadWallet("testnet");
-    await scannerApprovals("testnet", record, { destination: thinDestination(url), allow: true });
-    if ((await scanMode("mainnet")) !== "enhanced") throw Error("Changed mainnet preference");
-  }, TESTNET_RPC);
-  await page.reload();
-  await page.fill("#password", pass);
-  await page.click("#submit");
-  await page.locator('#wallet-balance[data-state="ready"]').waitFor();
-  assert(await page.isChecked("#enhanced"));
-  await page.click("#account");
-  assert.match(await page.textContent("#balance-label"), /Enhanced/);
-  // A stale tab cannot use its old approval through the background worker.
-  const error = await page.evaluate(async (url) => {
+  // Stale callers cannot access the retired scanner even on a permitted RPC.
+  const errors = await page.evaluate(async (url) => {
     const { backgroundRequest } = await import("./background-rpc.js");
-    const { thinDestination } = await import("./thin.js");
-    return backgroundRequest({
-      op: "thinStatus",
-      network: "testnet",
-      walletId: 1,
-      url,
-      consent: thinDestination(url),
-    }).then(
-      () => "",
-      (err) => err.message,
+    return Promise.all(
+      ["thinStatus", "thinScan"].map((op) =>
+        backgroundRequest({ op, url, network: "testnet" }).catch((err) => err.message),
+      ),
     );
-  }, TESTNET_RPC);
-  assert.match(error, /No key was sent/);
-  await chooseMode(page, "compact", "#choose-scanning");
-  await page.fill("#wallet-url", rpc.url);
+  }, rpc.url);
+  assert.deepEqual(errors, ["Unsupported RPC request", "Unsupported RPC request"]);
+  header0.chainId = "0x" + "00".repeat(32);
+  await scan();
+  assert.match(await page.textContent("#feedback"), /Wrong network/);
+  header0.chainId = TESTNET.chainId;
   compact[4] ^= 1;
   await scan();
   assert.match(await page.textContent("#feedback"), /inconsistent Compact/);
   compact[4] ^= 1;
   await scan();
   assert(await page.isVisible("#inventory"), await page.textContent("#feedback"));
-  assert.match(await page.textContent("#balance-label"), /Compact/);
+  assert.match(await page.textContent("#at-block"), /^Block 1 /);
   assert.equal(pages, 2);
   await page.reload();
   await page.fill("#password", pass);
   await page.click("#submit");
   await page.locator('#wallet-balance[data-state="ready"]').waitFor();
-  assert(await page.isChecked("#compact"));
   assert.equal(pages, 2);
   assert.deepEqual(blocked, []);
   assert(!rpc.calls.some((q) => q.method === "hegemon_submitAction"));
   console.log(
-    "Compact, Standard and Enhanced testnet scans, network isolation and local sign-in with a prior grant passed.",
+    "Compact testnet scans reject invalid pages, ignore retired preferences and reuse the cache.",
   );
 } finally {
   await context?.close();

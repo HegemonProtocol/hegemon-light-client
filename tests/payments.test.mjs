@@ -23,6 +23,8 @@ const id = "0x" + "ba".repeat(48);
 test("retired client options never authorize sharing a scan key", async () => {
   for (const options of [
     { mode: "standard", payment: {} },
+    { mode: "thin", consent: "https://old.example" },
+    { mode: "enhanced" },
     { mode: "standard", journal: {} },
     { mode: "compact", journal: {} },
     { mode: "resumeStandard" },
@@ -32,6 +34,14 @@ test("retired client options never authorize sharing a scan key", async () => {
     await assert.rejects(transact({ ...options, password }), /Confirm/);
     assert.deepEqual(password, new Uint8Array(3));
   }
+});
+
+test("A scan session worker cannot authorize a payment", async () => {
+  const scanner = { postMessage: () => assert.fail("wrong worker") };
+  const url = "https://rpc.example.org/";
+  const password = Uint8Array.of(1, 2, 3);
+  await assert.rejects(transact({ scanner, url, payment: { url }, password }), /Confirm/);
+  assert.deepEqual(password, new Uint8Array(3));
 });
 
 test("background transport resumes throttled reads and never retries a submission", async (t) => {

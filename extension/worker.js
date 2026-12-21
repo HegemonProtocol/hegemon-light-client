@@ -1,7 +1,5 @@
 import { EXPLORER, explorerURL, rpcClient } from "./chain.js";
 import { downloadRange } from "./wallet-ranges.js";
-import { requireScanner } from "./wallet-store.js";
-import { thinRequest } from "./thin.js";
 import { openPage } from "./tabs.js";
 import { endpoint, walletClient, networkFor } from "./rpc.js";
 self.openDashboard = () => openPage("index.html");
@@ -29,11 +27,6 @@ async function run(message, wallet, signal) {
       return rpc.hashAt(message.height);
     case "capabilities":
       return rpc.capabilities();
-    case "thinStatus":
-    case "thinScan":
-      return thinRequest(message, signal, () =>
-        requireScanner(message.network, message.walletId, message.consent, message.op),
-      );
     case "submit":
       return rpc.submit(message.request, message.id);
     default:

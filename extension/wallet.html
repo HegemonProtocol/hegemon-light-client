@@ -106,53 +106,6 @@
         <h2 id="settings-title">Settings</h2>
         <button type="button" id="dismiss" aria-label="Close settings">×</button>
       </div>
-      <fieldset id="scan-modes">
-        <legend>Balance scanning · <span id="mode-network"></span></legend>
-        <label>
-          <input type="radio" name="mode" id="compact" value="compact" />
-          <span
-            >Compact <em>Default</em>
-            <small
-              >Scan and send locally. Your keys stay here. You trust the server for accurate
-              history.</small
-            >
-          </span>
-        </label>
-        <label>
-          <input type="radio" name="mode" id="thin" value="thin" />
-          <span
-            >Thin <em>Server scanning</em>
-            <small
-              >Scan and send with less data. With your approval, the server gets your decryption key. It
-              can see your transactions but cannot spend your HGN.</small
-            >
-          </span>
-        </label>
-        <label>
-          <input type="radio" name="mode" id="standard" value="standard" />
-          <span
-            >Standard <em>View only</em>
-            <small id="standard-info"
-              >Check headers and block data locally. Skip other users’ private proofs.</small
-            >
-          </span>
-        </label>
-        <label>
-          <input type="radio" name="mode" id="enhanced" value="enhanced" />
-          <span
-            >Enhanced <em>Full proof checks</em>
-            <small id="enhanced-info"
-              >Scan and send locally. Check every private transaction proof. This takes the
-              longest.</small
-            >
-          </span>
-        </label>
-      </fieldset>
-      <p>
-        Changes save immediately for all wallets on this network. Thin reuses saved approvals. Switching
-        modes cannot revoke a key you already shared.
-      </p>
-      <p id="mode-error" role="alert" hidden></p>
       <h3>Network</h3>
       <div class="net-options">
         <button type="button" data-network="mainnet">
@@ -249,13 +202,6 @@
           <h1 id="title" tabindex="-1">Opening wallet…</h1>
           <p id="lead"></p>
           <form id="access" autocomplete="off" hidden>
-            <button
-              type="button"
-              class="mode-link"
-              aria-haspopup="dialog"
-              aria-controls="networks"
-              id="access-mode"
-            ></button>
             <div id="naming">
               <label for="wallet-name">Wallet name <span class="hint">Visible when locked</span></label>
               <input
@@ -282,10 +228,6 @@
             <p class="warning" id="warning">
               Keep your passphrase and backup separate. You need both to recover your wallet.
             </p>
-            <label class="check" id="birthday-choice"
-              ><input type="checkbox" id="birthday" checked />Use the public RPC to save the current
-              block for faster scans. Uncheck to create offline.</label
-            >
             <button id="submit" class="primary"></button>
             <button type="button" id="switch"></button>
             <button
@@ -311,13 +253,6 @@
             </p>
           </section>
           <section id="receive" hidden>
-            <button
-              type="button"
-              class="mode-link"
-              aria-haspopup="dialog"
-              aria-controls="networks"
-              id="receive-mode"
-            ></button>
             <button id="account">
               <span id="account-label">Balance &amp; send</span> <span aria-hidden="true">→</span>
             </button>
@@ -344,79 +279,19 @@
             </button>
           </section>
           <section id="payments" hidden>
-            <button
-              class="mode-link"
-              aria-haspopup="dialog"
-              aria-controls="networks"
-              id="choose-scanning"
-              type="button"
-            ></button>
             <form id="scan-form" autocomplete="off">
               <label for="wallet-url"
-                ><span id="rpc-label">Scan server</span>
-                <button type="button" id="wallet-public">Use default</button></label
+                >Wallet RPC <button type="button" id="wallet-public">Use default</button></label
               >
-              <input id="wallet-url" type="url" placeholder="Pinned scanner URL" required />
-              <div id="thin-fields">
-                <label for="thin-from">First block to scan</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="4294967295"
-                  step="1"
-                  id="thin-from"
-                  value="0"
-                  required
-                />
-                <p>Use 0 for full history. Starting too late can hide funds.</p>
-                <div class="thin-notice">
-                  <div id="scan-approved" hidden>
-                    <strong>Automatic scans on</strong>
-                    <button type="button" id="forget-scanner">Forget approval</button>
-                  </div>
-                  <strong id="scan-disclosure">Share your address decryption key</strong>
-                  <code id="thin-server"></code>
-                  <div id="scan-permission">
-                    <p>
-                      <strong>What the server can see</strong><br />
-                      The server receives your decryption key. It can see all past and future payments to
-                      your primary address, including amounts and dates. It also sees change returned to
-                      you, which can reveal when you send HGN.
-                    </p>
-                    <p>
-                      <strong>No one can spend your HGN with this key.</strong>
-                      Your spending key and passphrase stay on this device.
-                    </p>
-                    <p>
-                      The server can keep a copy of the key. Forgetting approval stops future sharing but
-                      cannot revoke a copy it already has.
-                    </p>
-                    <label class="check"
-                      ><input type="checkbox" id="thin-consent" required />In Thin mode, I agree to share
-                      my decryption key with this server now, each time I open this wallet, when I rescan
-                      and before each payment.</label
-                    >
-                  </div>
-                </div>
-              </div>
-              <p id="local-info" hidden></p>
+              <input id="wallet-url" type="url" placeholder="HTTPS or loopback RPC URL" required />
+              <p>
+                Your device downloads public notes and spends to calculate your balance. Your keys stay
+                here. The RPC sees your IP and requested block ranges and can misreport your balance.
+              </p>
               <label hidden id="compact-options" class="check"
                 ><input type="checkbox" id="compact-reset" />Rescan from genesis and replace the saved
                 Compact history</label
               >
-              <details id="previous" hidden>
-                <summary>Move an existing payment history</summary>
-                <p>
-                  If you have pending payments, select the latest encrypted working .db for this backup
-                  before scanning. Close the old wallet first. This is a one-time import.
-                </p>
-                <label for="journal">Encrypted working copy</label>
-                <input type="file" id="journal" accept=".db" />
-                <label id="legacy" hidden>
-                  <input type="checkbox" id="settled" /> I have no outstanding payments in the old
-                  wallet.
-                </label>
-              </details>
               <button class="primary" id="scan">Scan balance</button>
             </form>
             <div id="inventory" hidden>
@@ -432,9 +307,7 @@
               <p id="attempts"></p>
               <p id="sent" role="status"></p>
               <button class="primary" id="send">Send HGN</button>
-              <button id="verify-balance" hidden>Change mode to send</button>
-              <button id="again">Rescan</button
-              ><button id="save-journal" hidden>Save encrypted working copy</button>
+              <button id="again">Rescan</button>
             </div>
             <form id="compose" hidden autocomplete="off">
               <div class="recipient-heading">
@@ -483,11 +356,6 @@
                 Check the full address. Sending is irreversible. The network fee is public. Local proving
                 usually takes about five minutes. Keep this tab open.
               </p>
-              <div class="thin-notice" id="thin-review">
-                Your approved server will receive your decryption key again to check your balance. This
-                key cannot authorize a payment.
-                <code id="thin-pay-server"></code>
-              </div>
               <label for="pay-password">Confirm with your wallet passphrase</label>
               <input id="pay-password" type="password" autocomplete="off" required />
               <button id="confirm-send" class="primary">Prove and send</button>
@@ -495,12 +363,6 @@
             <button id="back">Back to receive</button>
             <details id="setup">
               <summary>Privacy and storage</summary>
-              <p id="thin-storage">
-                The wallet encrypts your decryption key for the scanner using ML-KEM-1024. The scanner
-                can read and keep the key, see your IP address and starting block, and link incoming
-                payments and change at your primary address. It can hide payments or spends and show an
-                incorrect balance. It cannot spend your HGN with this key.
-              </p>
               <p>
                 Pending payments are encrypted in this profile. Your backup does not include them. Wait
                 for confirmation before moving wallets and use only one copy at a time. This wallet is
