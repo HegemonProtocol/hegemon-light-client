@@ -10,12 +10,10 @@ import {
   walletName,
 } from "./wallet-store.js";
 import { initWalletPicker, suggestedName } from "./wallet-picker.js";
-import { initField } from "./field.js";
-import { initArt } from "./art.js";
+import { initScene } from "./scene.js";
 
 const $ = (id) => document.getElementById(id);
-initField(document.getElementById("scene"));
-initArt(document.getElementById("scene"));
+initScene(document.getElementById("scene"));
 // Focus events carry no modifier state. Remember it across clicks and Tab.
 let capsLock = false;
 function updateCapsLock(event) {

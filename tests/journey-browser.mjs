@@ -22,7 +22,7 @@ try {
   const art = () => page.getAttribute("#scene", "data-art");
   const frame = () => page.getAttribute("#art", "data-frame");
   const dots = async () => Number(await page.getAttribute("#art", "data-dots"));
-  // Each payment step has its own object, drawn as dots in the scene. Images decode asynchronously.
+  // Each payment step has its own form, drawn in fine particles. Images decode asynchronously.
   const shows = async (name) => {
     await page.waitForFunction((name) => document.querySelector("#scene").dataset.art === name, name);
     assert.equal(await art(), name);
@@ -33,7 +33,7 @@ try {
   assert.equal(await page.getAttribute("#scene", "aria-label"), "Wallet illustration");
   assert.equal(await page.getAttribute("#art", "aria-hidden"), "true");
   assert.equal(await page.locator("#wave, #change-art, #scene svg:not(#motion svg)").count(), 0);
-  assert((await dots()) > 800, "the proof object drew too few dots");
+  assert((await dots()) > 800, "the proof form drew too few particles");
 
   // Reduced motion: one complete, still frame until the person presses play.
   const initial = await frame();
@@ -52,7 +52,7 @@ try {
   await page.clock.fastForward(1000);
   assert.equal(await frame(), still);
 
-  // The object stays inside the scene, clear of the pause button, with no page overflow.
+  // The form stays inside the scene, clear of the pause button, with no page overflow.
   for (const width of [320, 390, 760, 800, 1280]) {
     await page.setViewportSize({ width, height: 820 });
     const fit = await page.waitForFunction(
@@ -78,27 +78,43 @@ try {
       { polling: 50 },
     );
     const result = await fit.jsonValue();
-    assert(result.inside, "Object outside the scene at " + width);
-    assert(result.clear, "Object under the pause button at " + width);
+    assert(result.inside, "Form outside the scene at " + width);
+    assert(result.clear, "Form under the pause button at " + width);
     assert(!result.overflow, "Page overflow at " + width);
-    assert(result.dots > 300, "Too few dots at " + width + ": " + result.dots);
-    assert(result.size > 0.45, "Object too small at " + width + ": " + result.size.toFixed(2));
+    assert(result.dots > 300, "Too few particles at " + width + ": " + result.dots);
+    assert(result.size > 0.45, "Form too small at " + width + ": " + result.size.toFixed(2));
+    assert(result.size < 0.7, "Form too large at " + width + ": " + result.size.toFixed(2));
   }
 
-  // Testnet draws the same object in the amber ramp; mainnet stays cobalt.
-  const tint = () =>
-    page.evaluate(() => {
+  // Testnet keeps the art cobalt: amber is for the banner and labels, never for the scene.
+  const look = async () => {
+    await page.getByRole("button", { name: "Play animation" }).click();
+    await page.getByRole("button", { name: "Pause animation" }).click(); // a fresh still frame
+    return page.evaluate(() => {
       const canvas = document.querySelector("#art");
       const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
       let r = 0,
         b = 0;
       for (let i = 0; i < data.length; i += 4)
-        if (data[i + 3] > 200) ((r += data[i]), (b += data[i + 2]));
-      return r - b;
+        if (data[i + 3] > 40) ((r += data[i]), (b += data[i + 2]));
+      const scene = document.querySelector("#scene"),
+        style = getComputedStyle(scene);
+      return {
+        cobalt: b > r * 1.2,
+        pixels: [r, b],
+        ground: style.backgroundColor + style.backgroundImage,
+        vignette: getComputedStyle(scene, "::after").backgroundImage,
+        rule: getComputedStyle(scene.querySelector(".scene-label"), "::before").backgroundColor,
+      };
     });
-  assert((await tint()) < 0, "mainnet art is not cobalt");
+  };
+  // The testnet banner makes the scene a little shorter, so compare the colour balance, not pixels.
+  const { pixels: main, ...mainScene } = await look();
+  assert(mainScene.cobalt, "mainnet art is not cobalt");
   await page.evaluate(() => document.body.classList.add("testnet"));
-  assert((await tint()) > 0, "testnet art is not amber");
+  const { pixels: test, ...testScene } = await look();
+  assert.deepEqual(testScene, mainScene, "testnet changed the scene's colours");
+  assert(Math.abs(test[1] / test[0] - main[1] / main[0]) < 0.03, "testnet changed the art's colours");
   await page.evaluate(() => document.body.classList.remove("testnet"));
 
   await page.clock.fastForward(301000);
@@ -116,12 +132,16 @@ try {
     await page.click("#next");
     assert.equal(await current(), step);
     await shows(name);
-    await page.clock.runFor(700); // past the dissolve
-    assert((await dots()) > 300, name + " drew too few dots");
+    await page.clock.runFor(1000); // past the morph
+    assert((await dots()) > 300, name + " drew too few particles");
+    const [left, top, right, bottom] = (await page.getAttribute("#art", "data-bounds"))
+      .split(",")
+      .map(Number);
+    assert(right - left > 100 && bottom - top > 40, name + " has no bright form");
   }
   assert.deepEqual(errors, []);
   console.log(
-    "Dot objects per payment step, pause, reduced motion, testnet colours, sizes and long proofs passed.",
+    "Particle forms per payment step, pause, reduced motion, cobalt on testnet, sizes and long proofs passed.",
   );
 } finally {
   await browser.close();

@@ -135,7 +135,7 @@ try {
   const service = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const page = await context.newPage();
   await page.goto(new URL("wallet.html", service.url()).href);
-  // The scene's dot objects: #scene[data-art] names the object, #art[data-dots] counts what it drew.
+  // The particle scene: #scene[data-art] names the form, #art[data-dots] counts what it drew.
   const art = async (name) => {
     await page.waitForFunction((name) => document.querySelector("#scene").dataset.art === name, name);
     if (name)
@@ -153,7 +153,7 @@ try {
     await page.click("#submit");
     await page.locator("#account").waitFor();
   }
-  await art("vault");
+  await art("mark");
   // Use ID 2 to exercise separation from the default wallet.
   await page.fill("#wallet-name", "Everyday");
   await page.fill("#password", pass + " for Everyday");
@@ -260,7 +260,7 @@ try {
   assert.match(await page.innerText("#feedback"), /passphrase/);
   assert(!payment);
   assert.equal(await page.getAttribute("#scene", "data-step"), null);
-  await art("");
+  await art("mark");
   assert(await page.isHidden("#journey"));
   assert(await page.isEnabled("#lock"));
   assert(
@@ -301,7 +301,7 @@ try {
     );
     await page.waitForFunction(() => document.getElementById("elapsed").textContent !== "00:00");
     await page.screenshot({ path: "test-results/payment.png", fullPage: true });
-    console.log("Local proving underway. The clock and the proof object are moving.");
+    console.log("Local proving underway. The clock and the proof form are moving.");
     await result();
     assert.deepEqual(await page.evaluate(() => window.paymentStages), [
       ["Checking your balance", "0"],
@@ -312,7 +312,7 @@ try {
     assert(await page.isHidden("#journey"));
     assert(!(await page.isDisabled("#lock")));
     assert.equal(await page.getAttribute("#scene", "data-step"), null);
-    await art("");
+    await art("mark");
     assert(payment && (await page.innerText("#sent")).endsWith(payment));
     console.log(
       "Locally proved, independently verified and accepted on loopback in",

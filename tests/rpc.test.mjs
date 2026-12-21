@@ -36,16 +36,28 @@ test("distribution contains the checked release Wasm and no test or page integra
   assert.doesNotMatch(source, /Sync headers|openDashboard|STARK checkpoints/);
   assert.ok(files["wallet-ranges.js"] && files["rpc-settings.js"]);
   assert.ok(files["wallet.html"] && files["journey.js"]);
-  // The scene draws dot objects from packaged greyscale images; the old cartoons are gone.
-  assert.ok(files["field.js"] && files["art.js"]);
-  for (const name of ["vault", "key", "notes", "proof", "chain", "send"]) {
+  // One particle scene samples three packaged line images; the mark and the send orbit are drawn in
+  // code. The halftone field, the dot-matrix objects and the old cartoons are gone.
+  assert.ok(files["scene.js"]);
+  for (const name of ["notes", "proof", "chain"]) {
     const image = files["art-" + name + ".jpg"];
-    assert.ok(image && image[0] === 0xff && image[1] === 0xd8 && image.length < 80000, name);
+    assert.ok(image && image[0] === 0xff && image[1] === 0xd8 && image.length < 100000, name);
   }
-  assert.match(Buffer.from(files["wallet.html"]).toString(), /<canvas id="art" aria-hidden="true">/);
-  assert.match(Buffer.from(files["wallet.js"]).toString(), /initArt\(/);
-  for (const obsolete of ["scientist.js", "scientist.svg", "courier.svg"])
-    assert.equal(files[obsolete], undefined);
+  const html = Buffer.from(files["wallet.html"]).toString();
+  assert.match(html, /<canvas id="art" aria-hidden="true">/);
+  assert.equal(html.match(/<canvas/g).length, 1);
+  assert.match(Buffer.from(files["wallet.js"]).toString(), /initScene\(/);
+  for (const obsolete of [
+    "field.js",
+    "art.js",
+    "art-vault.jpg",
+    "art-key.jpg",
+    "art-send.jpg",
+    "scientist.js",
+    "scientist.svg",
+    "courier.svg",
+  ])
+    assert.equal(files[obsolete], undefined, obsolete);
   assert.doesNotMatch(source, /courier|scientist|Wave hello|id="change-art"/i);
   assert.ok(
     !Object.keys(files).some(

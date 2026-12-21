@@ -33,8 +33,13 @@ async function exercise(run) {
     const page = await opened;
     await page.waitForURL(new URL("wallet.html", service.url()).href);
     await page.locator("#submit").waitFor();
-    // Locked screens draw the vault as dots in the scene; no cartoon controls remain.
-    await art(page, "vault");
+    // Locked screens draw the mark in particles, drained of colour; no cartoon controls remain.
+    await art(page, "mark");
+    assert.equal(await page.textContent(".scene-label"), "Shielded pool");
+    assert.equal(
+      await page.textContent("#scene-status"),
+      "Locked. Every note in the pool looks the same.",
+    );
     assert.equal(await page.getAttribute("#scene", "aria-label"), "Wallet illustration");
     assert.equal(await page.locator("#wave, #change-art").count(), 0);
     await run(page, context, service);
@@ -57,6 +62,39 @@ async function responsive(page) {
       true,
       "overflow at " + width,
     );
+    // The mark stays inside the scene, clear of the caption and the pause button.
+    const fit = await page.waitForFunction(() => {
+      const scene = document.querySelector("#scene"),
+        box = scene.getBoundingClientRect(),
+        canvas = document.querySelector("#art");
+      const bounds = (canvas.dataset.bounds || "").split(",").map(Number);
+      if (
+        bounds.length !== 4 ||
+        canvas.width !== Math.round(scene.clientWidth * Math.min(2, devicePixelRatio))
+      )
+        return false;
+      const [left, top, right, bottom] = bounds;
+      const apart = (el) => {
+        const r = el.getBoundingClientRect();
+        if (!r.width) return true;
+        const [x0, y0, x1, y1] = [
+          r.left - box.left,
+          r.top - box.top,
+          r.right - box.left,
+          r.bottom - box.top,
+        ];
+        return right <= x0 || left >= x1 || bottom <= y0 || top >= y1;
+      };
+      return {
+        inside: left >= 0 && top >= 0 && right <= scene.clientWidth && bottom <= scene.clientHeight,
+        clear: [".scene-label", "#scene-status", "#motion"].every((s) =>
+          apart(document.querySelector(s)),
+        ),
+      };
+    });
+    const result = await fit.jsonValue();
+    assert(result.inside, "Mark outside the scene at " + width);
+    assert(result.clear, "Mark under the caption or the pause button at " + width);
   }
 }
 async function download(page, button) {
@@ -105,7 +143,12 @@ await exercise(async (page, context, service) => {
   await page.getByText(/do not match/).waitFor();
   await submit(page, pass, pass);
   await page.locator("#download").waitFor();
-  await art(page, "key");
+  await art(page, "backup"); // the mark with a fainter copy behind it
+  assert.equal(await page.textContent(".scene-label"), "Backup");
+  assert.equal(
+    await page.textContent("#scene-status"),
+    "A second copy, encrypted with your passphrase.",
+  );
   assert(await page.isHidden("#wallet-balance"));
   assert.equal(await page.inputValue("#password"), "");
   assert.equal(await page.inputValue("#confirmation"), "");
@@ -129,7 +172,9 @@ await exercise(async (page, context, service) => {
   assert.deepEqual(await download(page, "#download"), backup);
   await select(page, "#check-file", backup);
   original = await ready(page);
-  await art(page, ""); // the pool field shows on its own once the wallet is open
+  await art(page, "mark"); // the mark again, now in cobalt
+  assert.equal(await page.textContent(".scene-label"), "Shielded pool");
+  assert.doesNotMatch(await page.textContent("#scene-status"), /^Locked/);
   await responsive(page);
   assert.deepEqual(await download(page, "#export"), backup);
   assert.equal((await download(page, "#save-address")).toString(), original);

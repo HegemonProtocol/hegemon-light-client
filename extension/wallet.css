@@ -382,7 +382,8 @@ main {
   min-height: calc(100dvh - var(--top));
 }
 
-/* The scene: the shielded pool, drawn by field.js over a quiet dotted ground. */
+/* The scene: one cloud of fine particles drawn by scene.js on cold black. It stays cobalt on every
+   network: testnet amber is for the banner and the labels, never for the art. */
 #scene {
   position: sticky;
   top: var(--top);
@@ -393,13 +394,7 @@ main {
   isolation: isolate;
   container-type: size;
   border-right: 1px solid var(--line);
-  background:
-    radial-gradient(70% 55% at 50% 42%, color-mix(in srgb, var(--acc) 7%, transparent), transparent 72%),
-    radial-gradient(circle at center, rgba(118, 130, 154, 0.34) 0 1.1px, transparent 1.7px) 0 0 / 14px
-      14px,
-    radial-gradient(circle at center, rgba(118, 130, 154, 0.2) 0 0.9px, transparent 1.5px) 7px 7px / 14px
-      14px,
-    var(--ink);
+  background: var(--ink);
 }
 #scene::after {
   content: "";
@@ -410,19 +405,6 @@ main {
   background:
     linear-gradient(to bottom, rgba(5, 6, 10, 0.7), transparent 22%),
     linear-gradient(to top, rgba(5, 6, 10, 0.75), transparent 20%);
-}
-#field {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  display: block;
-  z-index: 0;
-  transition: opacity 0.9s var(--ease);
-}
-/* An object from art.js: the field goes faint behind it. */
-#scene[data-art]:not([data-art=""]) #field {
-  opacity: 0.4;
 }
 #art {
   position: absolute;
@@ -465,6 +447,9 @@ main {
   height: 1px;
   background: currentColor;
   opacity: 0.7;
+}
+#scene .scene-label::before {
+  background: #5b93ff;
 }
 #scene-status {
   max-width: 30ch;
