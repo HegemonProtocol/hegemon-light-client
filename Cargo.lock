@@ -911,7 +911,7 @@ dependencies = [
 
 [[package]]
 name = "hegemon-light-client"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "bincode",
  "blake3",
@@ -927,7 +927,7 @@ dependencies = [
 
 [[package]]
 name = "hegemon-wallet-wasm"
-version = "0.14.0"
+version = "0.14.1"
 dependencies = [
  "argon2",
  "bech32",
