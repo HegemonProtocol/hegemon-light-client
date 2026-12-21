@@ -1,5 +1,5 @@
 import { openVerifier } from "./verifier.js";
-import { PUBLIC_RPC, backgroundReads as rpcClient } from "./background-rpc.js";
+import { PUBLIC_RPC, backgroundRequest } from "./background-rpc.js";
 import { endpoint } from "./rpc.js";
 import { sync, restore, atHeight, rpcSource } from "./chain.js";
 import { CHECKPOINT_URL, downloadProof, verifyProof } from "./proofs.js";
@@ -7,6 +7,10 @@ import { EXPLORER, explorerSource, explorerURL, inclusion } from "./chain.js";
 import { openStore } from "./store.js";
 import { openPage } from "./tabs.js";
 
+const rpcClient =
+  (url, signal) =>
+  (...calls) =>
+    backgroundRequest({ op: "read", url, calls }, signal);
 const $ = (id) => document.getElementById(id);
 $("wallet").onclick = () => openPage("wallet.html");
 const text = (id, value) => {
@@ -293,13 +297,7 @@ async function synchronize(signal) {
     const name = new URL(url).host;
     try {
       const report = await sync({
-        source:
-          url === EXPLORER
-            ? explorerSource(signal)
-            : rpcSource(
-                rpcClient(url, signal, (msg) => notice(msg)),
-                signal,
-              ),
+        source: url === EXPLORER ? explorerSource(signal) : rpcSource(rpcClient(url, signal), signal),
         checkpoint:
           url === EXPLORER && useProofs
             ? {
@@ -416,13 +414,7 @@ $("lookup").onsubmit = async (event) => {
   try {
     for (const url of rpcNodes()) {
       try {
-        const index = await inclusion(
-          rpcClient(url, signal, (msg) => showResult(msg)),
-          verifier,
-          tip,
-          id,
-          signal,
-        );
+        const index = await inclusion(rpcClient(url, signal), verifier, tip, id, signal);
         const block = "block " + height + " (" + clip(tip.hash, 8, 5) + ")";
         showResult(
           index == null

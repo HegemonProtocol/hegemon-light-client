@@ -1,4 +1,4 @@
-// HPKE base mode. The key comes from the installed extension, never from HTTP.
+// HPKE base mode. Use the pinned public key, never a key from HTTP.
 // Each scan has a fresh encapsulation and a separate exporter-derived reply key.
 import { Aes256Gcm, CipherSuite, HkdfSha512 } from "@hpke/core";
 import { MlKem1024 } from "@hpke/ml-kem";

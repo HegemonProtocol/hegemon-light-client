@@ -32,4 +32,5 @@ strip = true
 
 [dev-dependencies]
 rand = "0.8"
+wallet = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false, features = ["private-spend-dev-artifacts"] }
 transaction-core = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }

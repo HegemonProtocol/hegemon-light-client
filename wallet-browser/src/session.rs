@@ -1,5 +1,7 @@
-//! The engine has no HTTP client. Chrome supplies public data and the pinned
-//! verifier's header fields. Never accept filenames, arbitrary RPC or shell commands.
+//! The engine has no HTTP client. Chromium supplies public Compact pages.
+//! Only the native reference wallet takes verified headers and action bodies.
+#[cfg(target_family = "wasm")]
+use crate::network::{Authority, Network};
 #[cfg(not(target_family = "wasm"))]
 use crate::{body::checked_actions, spend};
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -7,11 +9,11 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 #[cfg(not(target_family = "wasm"))]
 use sha2::{Digest, Sha256};
+#[cfg(target_family = "wasm")]
+use std::cell::OnceCell;
 #[cfg(not(target_family = "wasm"))]
 use std::{io::Write, path::Path};
-#[cfg(all(feature = "testnet", target_family = "wasm"))]
-use wallet::private_spend_rpc::DevelopmentPrivateSpendAuthority as Authority;
-#[cfg(not(all(feature = "testnet", target_family = "wasm")))]
+#[cfg(not(target_family = "wasm"))]
 use wallet::private_spend_rpc::SourcePrivateSpendAuthority as Authority;
 #[cfg(not(target_family = "wasm"))]
 use wallet::Poseidon2V8CanonicalBlock;
@@ -37,15 +39,14 @@ type Storage = Path;
 #[cfg(target_family = "wasm")]
 type Storage = [u8];
 
-#[cfg(all(feature = "testnet", target_family = "wasm"))]
-pub const GENESIS: &str = "0x4a815cc3651a6c042e6b088b7aaeba73eb9328792cd8bb242a909e1eab99c279";
-#[cfg(all(feature = "testnet", target_family = "wasm"))]
-const MANIFEST: &[u8] = include_bytes!("../testnet.json");
+#[cfg(target_family = "wasm")]
+pub struct Binding {
+    network: Network,
+    proving: bool,
+}
 
-#[cfg(not(all(feature = "testnet", target_family = "wasm")))]
 pub const GENESIS: &str = "0x25650fe1ceeb2ce946fbab2d3a3b5d7f0c624f4d9832879fdae2e60d8f6202b3";
-#[cfg(not(all(feature = "testnet", target_family = "wasm")))]
-const MANIFEST: &[u8] = include_bytes!("../smzl.json");
+pub(super) const MANIFEST: &[u8] = include_bytes!("../smzl.json");
 
 #[cfg(not(target_family = "wasm"))]
 const CHUNK: usize = 1024 * 1024;
@@ -57,22 +58,15 @@ pub fn hex_bytes<const N: usize>(s: &str) -> Result<[u8; N]> {
     Ok(out)
 }
 
-#[cfg(not(target_family = "wasm"))]
-#[derive(Clone, Copy, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ScanMode {
-    #[default]
-    Enhanced,
-}
-
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Request {
-    Hello,
+    #[cfg(target_family = "wasm")]
+    Hello {
+        network: Network,
+        proving: bool,
+    },
     Open {
-        #[cfg(not(target_family = "wasm"))]
-        #[serde(default)]
-        mode: ScanMode,
         #[cfg(target_family = "wasm")]
         ledger: Option<String>,
         backup: String,
@@ -102,6 +96,7 @@ pub enum Request {
         index: usize,
         data: String,
     },
+    #[cfg(not(target_family = "wasm"))]
     Balance,
     Pay {
         recipient: String,
@@ -131,7 +126,7 @@ pub struct Session {
     pub authority: Authority,
     pub(super) target: (u64, [u8; 32]),
     #[cfg(target_family = "wasm")]
-    pub(super) thin: crate::thin::State,
+    pub(super) payments: crate::payments::State,
     #[cfg(target_family = "wasm")]
     pub(super) compact: Option<crate::compact::State>,
     #[cfg(not(target_family = "wasm"))]
@@ -161,7 +156,7 @@ fn open_store(
         if !data.starts_with(&bytes[..28]) {
             return Err(Error("identity"));
         }
-        WalletStore::open_browser(data, pass, true, false).map_err(|_| "password")?
+        WalletStore::open_browser(data, pass).map_err(|_| "password")?
     };
     #[cfg(not(target_family = "wasm"))]
     let store = native_store(source, &bytes, pass, address)?;
@@ -287,12 +282,21 @@ impl Session {
     }
 }
 
-pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Result<Value> {
+pub fn handle(
+    dir: &Storage,
+    session: &mut Option<Session>,
+    req: Request,
+    #[cfg(target_family = "wasm")] binding: &OnceCell<Binding>,
+) -> Result<Value> {
     match req {
-        Request::Hello => Ok(json!({"protocol":1})),
+        #[cfg(target_family = "wasm")]
+        Request::Hello { network, proving } => {
+            binding
+                .set(Binding { network, proving })
+                .map_err(|_| "network")?;
+            Ok(json!({"protocol":2, "genesis":network.genesis(), "proving":proving}))
+        }
         Request::Open {
-            #[cfg(not(target_family = "wasm"))]
-                mode: ScanMode::Enhanced,
             #[cfg(target_family = "wasm")]
             ledger,
             backup,
@@ -305,25 +309,17 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
             hash,
         } => {
             let password = Zeroizing::new(password);
-            if session.is_some() || height > u32::MAX as u64 || genesis != GENESIS {
+            if session.is_some() || height > u32::MAX as u64 || (height == 0 && hash != genesis) {
                 return Err(Error("network"));
             }
-            // Chromium transports the development manifest's large u64 limbs
-            // as decimal strings. Restore only that field before exact comparison.
-            #[cfg(all(feature = "testnet", target_family = "wasm"))]
-            let config = {
-                let mut config = config;
-                let root = config
-                    .pointer_mut("/networkManifest/development_candidate/note_genesis_root")
-                    .and_then(Value::as_array_mut)
-                    .ok_or("network")?;
-                for limb in root {
-                    if let Some(text) = limb.as_str() {
-                        *limb = Value::from(text.parse::<u64>().map_err(|_| "network")?);
-                    }
-                }
-                config
-            };
+            #[cfg(target_family = "wasm")]
+            let authority = binding.get().ok_or("network")?.network.verify(
+                &genesis,
+                config,
+                &parameters,
+                height,
+            )?;
+            #[cfg(not(target_family = "wasm"))]
             let authority = Authority::from_verified_node(
                 MANIFEST,
                 hex_bytes(GENESIS)?,
@@ -334,10 +330,10 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
             )
             .map_err(|_| "network")?;
             let store = open_store(dir, &backup, &password, &address)?;
-            #[cfg(not(all(feature = "testnet", target_family = "wasm")))]
+            #[cfg(not(target_family = "wasm"))]
             store.initialize_private_spend_source_context(&authority)?;
-            #[cfg(all(feature = "testnet", target_family = "wasm"))]
-            store.initialize_private_spend_development_context(&authority)?;
+            #[cfg(target_family = "wasm")]
+            authority.initialize(&store)?;
             // A previous process could have stopped while proving. Only
             // unexportable preparations may be cancelled under the writer lock.
             for attempt in store.private_spend_attempts()? {
@@ -346,10 +342,10 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
                 }
             }
             #[cfg(target_family = "wasm")]
-            let thin = crate::thin::State::open(&store, ledger)?;
+            let payments = crate::payments::State::open(&store, authority.network(), ledger)?;
             let s = Session {
                 #[cfg(target_family = "wasm")]
-                thin,
+                payments,
                 #[cfg(target_family = "wasm")]
                 compact: None,
                 store,
@@ -367,23 +363,27 @@ pub fn handle(dir: &Storage, session: &mut Option<Session>, req: Request) -> Res
             let s = session.as_mut().ok_or("locked")?;
             #[cfg(target_family = "wasm")]
             {
+                if matches!(command, Request::Pay { .. } | Request::Ack { .. })
+                    && !binding.get().ok_or("network")?.proving
+                {
+                    return Err(Error("unauthorized"));
+                }
                 let compact = s.sent.is_none();
                 return match command {
                     Request::CompactResume { cache } if compact => crate::compact::resume(s, cache),
                     Request::CompactPage { page } if compact => crate::compact::page(s, page),
                     Request::CompactFinish if compact => crate::compact::finish(s),
-                    Request::Balance => crate::thin::balance(s),
                     Request::Pay {
                         recipient,
                         amount,
                         fee,
-                    } if s.sent.is_none() => crate::thin::pay(s, &recipient, &amount, &fee),
+                    } if s.sent.is_none() => crate::payments::pay(s, &recipient, &amount, &fee),
                     Request::Ack { hash } => {
                         let (_, expected) = s.sent.ok_or("invalid")?;
                         if hex_bytes::<48>(&hash)? != expected {
                             return Err(Error("uncertain"));
                         }
-                        crate::thin::ack(s, expected)
+                        crate::payments::ack(s, expected)
                     }
                     _ => Err(Error("invalid")),
                 };

@@ -11,7 +11,7 @@ A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet v0.12.0** an
 Use Git, tar, a native C compiler, Node.js 24, npm and rustup. The toolchain file pins Rust 1.91.1 and both WebAssembly targets. The first build downloads the pinned Hegemon sources.
 
 ```sh
-git clone --branch master https://github.com/willpiam/hegemon-light-client.git
+git clone --branch master https://github.com/HegemonProtocol/hegemon-light-client.git
 cd hegemon-light-client
 npm ci --ignore-scripts
 npm run build
@@ -47,7 +47,13 @@ Select the **wallet name** in the header, or **Switch or add wallet** on the unl
 - **Create wallet** makes a new wallet with its own keys, address, passphrase and encrypted backup. **Restore backup** opens an original encrypted file under a name you choose. Save and verify a separate backup for every wallet.
 - **Rename** with the pencil beside a wallet. Names must be unique within a network. Spaces and capitalization alone do not distinguish names. Names are local labels, visible even when locked. Avoid sensitive information. Changing a name keeps the same keys and address.
 
-The extension remembers the last wallet selected on each network. Open tabs keep their own selection. Each wallet remembers its own wallet RPC for Compact scans. Before sending, check the wallet name under **From** on the review screen.
+The extension remembers the last wallet selected on each network. Open tabs keep their own selection. Before sending, check the wallet name under **From** on the review screen.
+
+## Choose a node
+
+Open **Settings** from the Mainnet or Testnet button in the top bar. Under **RPC nodes**, select a saved node or enter a Compact node’s root URL and choose **Add & use**. Use HTTPS or a local HTTP server on `127.0.0.1` or `localhost`. You can also open Settings with **Change** on the scan screen.
+
+Each wallet has its own list on each network. The checked node handles scans and payments. Switching clears the balance until you scan with the new node. To remove a custom node, select another node first. The default node is always available.
 
 **Restoring a native wallet.** Use a copy of the original 948-byte encrypted v20 backup from `walletd --mode create` or `private-spend bootstrap-new`, saved before the first sync. Both creation methods work without a conversion step. If the file picker hides the backup, give the copy a `.db` extension. Choose the correct network, restore the copy, compare the full primary address with the native wallet and scan from genesis. Use the native wallet for databases with history or additional addresses. Pending payment records stay with the client that created them, so only spend from one client at a time.
 
@@ -57,19 +63,19 @@ Select **Balance & send → Scan balance**. The wallet uses Compact on mainnet a
 
 The first scan starts at genesis. After a successful scan, the wallet remembers the RPC and refreshes the balance when you unlock or switch wallets. Later scans reuse encrypted local history. Select **Rescan from genesis** to rebuild it. Custom nodes need the [Compact range service](ops/public-rpc/README.md#compact-wallet-ranges). Both default RPCs support it. See the [Compact benchmark](docs/compact.md#mainnet-benchmark).
 
-For separate mainnet header and inclusion checks, open **Settings → Advanced → Open mainnet chain overview**. The dashboard supports RPC nodes, the explorer and optional STARK checkpoints. See [verification details](docs/verification.md).
+Compact checks the network identity and trusts the selected RPC for chain history. The wallet generates and verifies a STARK proof locally when you send a payment. See [verification details](docs/verification.md).
 
 ### Upgrade from a wallet with multiple modes
 
 Rebuild and reload the existing extension in the same profile to preserve wallets and payment reservations. The wallet ignores saved scanning modes and Thin approvals. A scanner that previously received an address decryption key can still use its copy.
 
-Compact can check inclusion for earlier Thin and Compact payments using the shared payment journal. If the wallet reports an unresolved Enhanced payment, use [v0.13.1](https://github.com/willpiam/hegemon-light-client/tree/aa9a5dd36036800b56cfa8c30f7048df1c3c6a53) in the same profile to reconcile it before sending again.
+Compact can check inclusion for earlier Thin and Compact payments using the shared payment journal. If the wallet reports an unresolved Enhanced payment, use [v0.13.1](https://github.com/HegemonProtocol/hegemon-light-client/tree/aa9a5dd36036800b56cfa8c30f7048df1c3c6a53) in the same profile to reconcile it before sending again.
 
 ## Choose a network
 
 Select **Mainnet** or **Testnet** in the top right to open **Settings**. Mainnet is the initial default. Switching locks all wallets in this tab and opens the selected network. New tabs remember the selection. Other open tabs keep their own network, and switching is disabled during manual scans and payments.
 
-**Use a separate testnet wallet.** Create it while the amber Testnet indicator is visible. Testnet backup filenames start with `hegemon-testnet-wallet-`. The mainnet wallet, scan start, server preference and payment reservations stay separate. Both networks use the same address format. Never import a mainnet backup on testnet or assume a pasted address identifies the correct chain.
+**Use a separate testnet wallet.** Create it while the amber Testnet indicator is visible. Testnet backup filenames start with `hegemon-testnet-wallet-`. Each network has separate wallets, scan caches, server preferences and payment reservations. Both networks use the same address format. Never import a mainnet backup on testnet or assume a pasted address identifies the correct chain.
 
 For test funds, send the operator your full **testnet receiving address** and requested amount. You can attach the file from **Save .txt**. Keep your backup and passphrase private. Test HGN has no monetary value. Once the payment is mined, unlock your wallet or use **Rescan** in the balance details. See [operator notes](ops/testnet/README.md).
 
@@ -121,4 +127,4 @@ npm run bench:wallet
 npm run test:compact
 ```
 
-The first suite checks formatting, Rust, RPC boundaries, scanner and publisher tooling, archive contents, wallet recovery and the animation. The payment tests exercise the native wallet and generate real Chromium proofs in Compact with independent native verification on a synthetic loopback chain. See [test details](tests/README.md), [scanner design](docs/thin-client.md), [load tests](docs/scanner-capacity.md) and [server operations](ops/public-rpc/README.md).
+The first suite checks formatting, Rust, RPC boundaries, scanner and publisher tooling, archive contents, network isolation, wallet recovery and the animation. `npm run bench:wallet` runs the native wallet tests and `npm run test:compact`. The latter generates real Chromium proofs on synthetic mainnet and testnet histories and independently checks their authorization with the native wallet. See [test details](tests/README.md), [scanner design](docs/thin-client.md), [load tests](docs/scanner-capacity.md) and [server operations](ops/public-rpc/README.md).

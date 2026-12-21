@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { TESTNET_RPC as url } from "../../extension/background-rpc.js";
 import { TESTNET, exactInteger, walletClient } from "../../extension/rpc.js";
-import { thinDestination, thinRequest } from "../../extension/thin.js";
+import { thinDestination, thinRequest } from "../lib/thin.js";
 
 const manifest = JSON.parse(
   readFileSync(new URL("../../wallet-browser/testnet.json", import.meta.url), "utf8"),

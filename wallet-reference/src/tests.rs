@@ -1,9 +1,9 @@
 //! Offline synthetic notes on a disposable wallet mirror. Nothing is broadcast.
 //! These artificial block hashes are confined to this unit test, never accepted
 //! by the packaged PoW verifier or a live network.
-use super::session::{handle, Request, Session, GENESIS};
+use super::session::{handle, hex_bytes, Request, Session, GENESIS};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use codec::Encode;
+use codec::{DecodeAll, Encode};
 use hegemon_hash384::{blake2b_384_domain_hash as digest, domains};
 use rand::{rngs::StdRng, SeedableRng};
 use serde_json::{json, Value};
@@ -11,7 +11,8 @@ use std::path::Path;
 use transaction_core::hashing_pq::ciphertext_hash_bytes;
 use wallet::{
     notes::NoteCiphertext, poseidon2_v8_coinbase::build_poseidon2_v8_rewards_args,
-    poseidon2_v8_sync::encode_private_spend_candidate_action, RootSecret, ShieldedAddress,
+    poseidon2_v8_sync::encode_private_spend_candidate_action, private_spend_rpc as rpc,
+    Poseidon2V8CanonicalBlock, RootSecret, ShieldedAddress, WalletStore,
 };
 
 fn address(key: u8) -> ShieldedAddress {
@@ -62,7 +63,6 @@ fn open(dir: &Path, h: u64) -> Option<Session> {
     let id: Value =
         serde_json::from_str(include_str!("../../tests/fixtures/wallet-identity.json")).unwrap();
     let req = Request::Open {
-        mode: Default::default(),
         backup: STANDARD.encode(include_bytes!("../../tests/fixtures/wallet-v20.bin")),
         password: b"disposable test passphrase".to_vec(),
         address: address(42).encode().unwrap(),
@@ -98,43 +98,94 @@ fn block(h: u64, actions: Vec<Vec<u8>>) -> Request {
 #[ignore]
 fn browser_fixture() {
     let out = std::path::PathBuf::from(std::env::var_os("HGN_TEST_DIR").unwrap());
+    let network = std::env::var("HGN_TEST_NETWORK").unwrap();
+    assert!(matches!(network.as_str(), "mainnet" | "testnet"));
+    let testnet = network == "testnet";
+    let mut dev: Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/testnet-first.json")).unwrap();
+    let manifest = include_bytes!("../../wallet-browser/testnet.json");
+    dev["config"]["networkManifest"] = serde_json::from_slice(manifest).unwrap();
+    let genesis = hex_bytes(dev["gh"].as_str().unwrap()).unwrap();
+    let token = rpc::DevelopmentPrivateSpendAuthority::from_verified_node(
+        manifest,
+        genesis,
+        genesis,
+        &dev["config"],
+        &dev["parameters"],
+        121,
+    )
+    .unwrap();
     let carrier = out.join("public-carrier.bin");
     let mut blocks: Vec<_> = (1..=121)
         .map(|h| fixture(h, if h == 1 { vec![reward()] } else { vec![] }))
         .collect();
+    if testnet {
+        blocks[0]["header"]["parent"] = dev["gh"].clone();
+    }
     let mut receipt = None;
     if carrier.exists() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path();
         let mut state = open(dir, 122);
-        let action = encode_private_spend_candidate_action(
-            state.as_ref().unwrap().authority.context(),
-            &std::fs::read(carrier).unwrap(),
-        )
-        .unwrap();
+        let main = state.as_ref().unwrap().authority.context();
+        let bytes = std::fs::read(carrier).unwrap();
+        // Check the real browser carrier against both upstream authorization
+        // paths independently of the WASM dispatch code.
+        assert_eq!(
+            rpc::prepare_submit_request(main, 122, &bytes).is_ok(),
+            !testnet
+        );
+        assert_eq!(
+            rpc::prepare_submit_request_local_candidate(&token, 122, &bytes).is_ok(),
+            testnet
+        );
+        assert!(rpc::prepare_submit_request(token.context(), 122, &bytes).is_err());
+        let context = if testnet { token.context() } else { main };
+        let action = encode_private_spend_candidate_action(context, &bytes).unwrap();
         receipt = Some(format!("0x{}", hex::encode(&action[..48])));
         blocks.push(fixture(122, vec![action]));
-        for row in &blocks {
-            handle(
-                dir,
-                &mut state,
-                serde_json::from_value(row.clone()).unwrap(),
-            )
-            .unwrap();
+        if testnet {
+            let path = dir.join("testnet.db");
+            std::fs::write(&path, include_bytes!("../../tests/fixtures/wallet-v20.bin")).unwrap();
+            let store = WalletStore::open(path, "disposable test passphrase").unwrap();
+            store
+                .initialize_private_spend_development_context(&token)
+                .unwrap();
+            for row in &blocks {
+                let header = &row["header"];
+                let body = hex::decode(&row["data"].as_str().unwrap()[2..]).unwrap();
+                let block = Poseidon2V8CanonicalBlock {
+                    height: header["height"].as_u64().unwrap(),
+                    hash: hex_bytes(header["hash"].as_str().unwrap()).unwrap(),
+                    parent_hash: hex_bytes(header["parent"].as_str().unwrap()).unwrap(),
+                    action_bytes: Vec::<Vec<u8>>::decode_all(&mut body.as_slice()).unwrap(),
+                };
+                store
+                    .apply_private_spend_development_block(&block, &token)
+                    .unwrap();
+            }
+            assert_eq!(
+                store
+                    .private_spend_balance()
+                    .unwrap()
+                    .ordinary_available
+                    .atoms,
+                299_995_000
+            );
+        } else {
+            for row in &blocks {
+                handle(
+                    dir,
+                    &mut state,
+                    serde_json::from_value(row.clone()).unwrap(),
+                )
+                .unwrap();
+            }
+            let after = handle(dir, &mut state, Request::Balance).unwrap();
+            assert_eq!(after["available"], "299995000");
         }
-        let after = handle(dir, &mut state, Request::Balance).unwrap();
-        assert_eq!(after["available"], "299995000");
     }
-    // Compare the complete wire disclosure with the independent native
-    // address-zero key. Never write the key itself to the test directory.
-    use sha2::{Digest, Sha256};
-    let keys = RootSecret::from_bytes([42; 32]).derive();
-    let primary = keys.poseidon2_v8_address(0).unwrap();
-    let scan = json!({
-        "keyDigest":hex::encode(Sha256::digest(primary.secret_key().to_bytes())),
-        "tag":format!("0x{}",hex::encode(keys.poseidon2_v8_recipient_words(0).unwrap().encode()))
-    });
-    let data = json!({"blocks":blocks,"recipient":address(53).encode().unwrap(),"receipt":receipt, "scan":scan});
+    let data = json!({"blocks":blocks,"recipient":address(53).encode().unwrap(),"receipt":receipt});
     std::fs::write(out.join("inputs.json"), serde_json::to_vec(&data).unwrap()).unwrap();
 }
 

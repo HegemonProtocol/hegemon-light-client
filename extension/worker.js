@@ -1,24 +1,15 @@
-import { EXPLORER, explorerURL, rpcClient } from "./chain.js";
 import { downloadRange } from "./wallet-ranges.js";
 import { openPage } from "./tabs.js";
 import { endpoint, walletClient, networkFor } from "./rpc.js";
-self.openDashboard = () => openPage("index.html");
 self.openWallet = () => openPage("wallet.html");
 chrome.action.onClicked.addListener(self.openWallet);
 
-async function run(message, wallet, signal) {
+async function run(message, signal) {
   const { url, permission } = endpoint(message.url);
-  if (explorerURL(url) === EXPLORER || !(await chrome.permissions.contains({ origins: [permission] })))
+  if (!(await chrome.permissions.contains({ origins: [permission] })))
     throw Error("Allow access to the selected RPC in Chromium.");
-  if (
-    message.op === "read" &&
-    Array.isArray(message.calls) &&
-    message.calls.length > 0 &&
-    message.calls.length <= 3
-  )
-    return rpcClient(url, signal)(...message.calls);
-  if (!wallet) throw Error("Wallet requests require the wallet tab.");
-  if (message.op === "range") return downloadRange(url, message.range, signal);
+  if (message.op === "range" && message.range?.kind === "compact")
+    return downloadRange(url, message.range, signal);
   const rpc = walletClient(url, signal, networkFor(message.network));
   switch (message.op) {
     case "tip":
@@ -42,7 +33,7 @@ chrome.runtime.onConnect.addListener((port) => {
     sender?.id !== chrome.runtime.id ||
     !sender.tab ||
     sender.frameId !== 0 ||
-    (!wallet && sender.url !== chrome.runtime.getURL("index.html"))
+    !wallet
   ) {
     port.disconnect();
     return;
@@ -53,7 +44,7 @@ chrome.runtime.onConnect.addListener((port) => {
     port.onMessage.removeListener(receive);
     let reply;
     try {
-      reply = { ok: await run(message, wallet, controller.signal) };
+      reply = { ok: await run(message, controller.signal) };
     } catch (error) {
       reply = {
         error: error.name === "TimeoutError" ? "The node took too long to respond." : error.message,

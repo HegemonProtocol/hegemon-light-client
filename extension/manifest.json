@@ -3,7 +3,7 @@
   "name": "Hegemon Wallet",
   "version": "0.14.0",
   "minimum_chrome_version": "120",
-  "description": "Send and receive HGN, scan encrypted notes locally, and verify Hegemon headers and STARK checkpoints.",
+  "description": "Send and receive HGN on Mainnet and Testnet. Scan encrypted notes and generate transaction proofs on your device.",
   "cross_origin_embedder_policy": { "value": "require-corp" },
   "cross_origin_opener_policy": { "value": "same-origin" },
   "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" },
@@ -12,7 +12,7 @@
   "host_permissions": [
     "http://127.0.0.1/*",
     "https://static.176.218.29.2.clients.your-server.de/*",
-    "https://static.77.36.222.5.clients.your-server.de/*"
+    "https://testnet.hegemonprotocol.com/*"
   ],
   "optional_host_permissions": ["http://localhost/*", "https://*/*"],
   "content_security_policy": {

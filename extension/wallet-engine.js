@@ -109,13 +109,9 @@ export async function instantiateWallet(wasm, proving) {
       target.set(input);
       if (snapshot) target.set(snapshot, input.length);
       const length = api.run(input.length);
-      const reply = JSON.parse(
+      return JSON.parse(
         decoder.decode(new Uint8Array(memory.buffer, api.reply_ptr() >>> 0, length).slice()),
       );
-      // Structured cloning a view also clones its *entire* backing buffer.
-      // Never give IndexedDB a view onto the worker's private linear memory.
-      const sealed = new Uint8Array(memory.buffer, api.snapshot_ptr() >>> 0, api.snapshot_len()).slice();
-      return { reply, sealed };
     } finally {
       input.fill(0);
     }

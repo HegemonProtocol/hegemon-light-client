@@ -4,7 +4,7 @@ The thin wallet uses one independently operated v0.12 development chain. Test HG
 
 | Property | Value |
 | --- | --- |
-| HTTPS JSON-RPC | `https://static.77.36.222.5.clients.your-server.de/` |
+| HTTPS JSON-RPC | `https://testnet.hegemonprotocol.com/` |
 | Scanner | [GET status and POST scans](https://static.77.36.222.5.clients.your-server.de/wallet-sync/v1/thin) |
 | [Manifest](../../wallet-browser/testnet.json) | `development` with PrivateSpend only |
 | Genesis | `0x4a815cc3651a6c042e6b088b7aaeba73eb9328792cd8bb242a909e1eab99c279` |
@@ -66,7 +66,7 @@ Preserve the existing encrypted miner wallet, its unlock file, manifest, payout 
 
 - Place the node as `/opt/hgn-test/testnet-node` with the exact `testnet.json` and `miner.env` containing `HEGEMON_MINER_ADDRESS` from the full testnet wallet. The immutable funding address and solo miner address both belong to this wallet. Persistent block state lives in `/var/lib/hegemon-testnet`.
 - Install the native operator wallet as `/root/testnet-faucet/private-spend` alongside [faucet.py](faucet.py), `wallet.db` and `unlock`. Use mode 0700 for the directory and executables and 0600 for data.
-- Under `/opt/hgn-test/scan`, preserve the repository layout for `package.json`, `extension/{rpc,thin,scanner-pins,scan-crypto}.js`, `ops/lib/{chain,rpc,verifier}.js`, `ops/public-rpc/{gateway,scan-pool,scan-keys,thin,index}.mjs` `ops/testnet/source.mjs` and [ops/testnet/server.mjs](server.mjs). Install `target/testnet/release/thin-index` there as `wallet-reference/target/release/thin-index`. Use Node.js 22 or newer with JSON source support. Keep the installed code root-owned and readable by the service accounts.
+- Under `/opt/hgn-test/scan`, preserve the repository layout for `package.json`, `extension/rpc.js`, `ops/lib/{chain,rpc,verifier,thin,scanner-pins,scan-crypto}.js`, `ops/public-rpc/{gateway,scan-pool,scan-keys,thin,index}.mjs`, `ops/testnet/source.mjs` and [ops/testnet/server.mjs](server.mjs). Install `target/testnet/release/thin-index` there as `wallet-reference/target/release/thin-index`. Use Node.js 22 or newer with JSON source support. Keep the installed code root-owned and readable by the service accounts.
 - Install both service units under `/etc/systemd/system`. Run `systemctl daemon-reload` and enable and start `hegemon-testnet` and `hegemon-testnet-scan`. Enable [the nginx site](site.nginx) with a valid certificate for its hostname. Keep ACME webroot validation on port 80, automated renewal and the nginx reload hook enabled. Check `nginx -t` before reloading.
 - Validate the public identity, scan tip and a disposable wallet before distributing a new client. The user-facing build remains `npm run build` on the master branch.
 

@@ -97,24 +97,18 @@ if (!vectors) {
   for (const key of ["chainId", "rulesHash"]) assert.equal(SMZL[key], network[key]);
   for (const key of Object.keys(SMZL.tip)) assert.equal(SMZL.tip[key], network.tip[key]);
 }
-// The vector bundle exercises only header verification. Keep all payment
-// engines out of this test-only network, and build them once per release.
+// The vector bundle exercises only header verification.
 const engine = vectors ? { packages: [] } : browserWallet(meta, env, flags);
-const testnet = vectors ? { packages: [] } : browserWallet(meta, env, flags, true);
 if (!vectors)
   for (const path of [process.cwd(), cargoHome, sysroot])
-    assert.ok(
-      !engine.wasm.includes(path + "/") && !testnet.wasm.includes(path + "/"),
-      "The wallet engine contains a local build path",
-    );
+    assert.ok(!engine.wasm.includes(path + "/"), "The wallet engine contains a local build path");
 
 // Cargo crates can share license text. Collect each unique notice once.
 const files = {
-  "chain.js": await bundleModule("chain.js"),
-  "verifier.wasm": wasm,
-  "contacts.js": await bundleModule("contacts.js"),
+  ...(vectors && { "verifier.wasm": wasm }),
+  "contacts.js": await bundleModule("extension/contacts.js"),
   "wallet.wasm": wallet,
-  ...(!vectors && { "wallet-engine.wasm": engine.wasm, "testnet-engine.wasm": testnet.wasm }),
+  ...(!vectors && { "wallet-engine.wasm": engine.wasm }),
 };
 const notices = new Map();
 for (const name of ["bech32"]) {
@@ -124,9 +118,7 @@ for (const name of ["bech32"]) {
   if (!notices.has(license)) notices.set(license, []);
   notices.get(license).push(name + " " + version);
 }
-const dependencies = new Map(
-  [...meta.packages, ...engine.packages, ...testnet.packages].map((pkg) => [pkg.id, pkg]),
-);
+const dependencies = new Map([...meta.packages, ...engine.packages].map((pkg) => [pkg.id, pkg]));
 for (const pkg of dependencies.values()) {
   if (!pkg.source) continue;
   let dir = dirname(pkg.manifest_path);
@@ -152,12 +144,6 @@ for (const font of ["jetbrains-mono", "space-grotesk"]) {
   files[font + ".txt"] = readFileSync(base + "/LICENSE");
 }
 for (const name of [
-  "app.js",
-  "index.html",
-  "style.css",
-  "store.js",
-  "ledger.svg",
-  "proof-worker.js",
   "manifest.json",
   "worker.js",
   "background-rpc.js",
@@ -173,6 +159,7 @@ for (const name of [
   "wallet-thread.js",
   "wallet-session.js",
   "payments.js",
+  "rpc-settings.js",
   "rpc.js",
   "journey.js",
   "scientist.js",
@@ -188,10 +175,8 @@ files["wallet.html"] = files["wallet.html"]
   .toString()
   .replace("<!-- courier.svg -->", readFileSync("extension/courier.svg", "utf8"))
   .replace("<!-- scientist.svg -->", readFileSync("extension/scientist.svg", "utf8"));
-for (const name of ["proofs.js", "wallet-ranges.js", "verifier.js"])
-  files[name] = readFileSync(join("ops/lib", name));
+files["wallet-ranges.js"] = readFileSync("ops/lib/wallet-ranges.js");
 if (vectors) {
-  files["index.html"] = files["index.html"].toString().replace("SMZL · v0.12.0", "TEST VECTORS ONLY");
   const manifest = JSON.parse(files["manifest.json"]);
   manifest.name = "TEST ONLY · Hegemon CPU vectors";
   files["manifest.json"] = JSON.stringify(manifest);

@@ -5,9 +5,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { compactHandler } from "../ops/public-rpc/compact.mjs";
 import { downloadRange, rangePath } from "../ops/lib/wallet-ranges.js";
-import { instantiateWallet } from "../extension/wallet-engine.js";
-import { GENESIS } from "../extension/rpc.js";
-import { json } from "./node.mjs";
+import { newEngine, openRequest } from "./engine-fixture.mjs";
 
 const page = await readFile("tests/fixtures/compact-mainnet.bin");
 
@@ -50,31 +48,21 @@ test("Compact only serves bounded, public GETs while the index is healthy", asyn
 });
 
 test("Compact WASM refuses scan key export, malformed history and Thin snapshots", async () => {
-  const file = await readFile("tests/fixtures/wallet-v20.bin");
-  const password = Buffer.from("disposable test passphrase");
-  const { instance } = await WebAssembly.instantiate(await readFile("dist/chromium/wallet.wasm"), {});
-  const wasm = instance.exports;
-  const offset = wasm.wallet_buffer();
-  new Uint8Array(wasm.memory.buffer, offset).set(Buffer.concat([file, password]));
-  assert.equal(wasm.wallet_run(0, password.length), 0);
-  const address = Buffer.from(wasm.memory.buffer, offset + file.length, 2672).toString();
-  const engine = await instantiateWallet(await readFile("dist/chromium/wallet-engine.wasm"), false);
-  const run = (q) => engine.run(q).reply;
-  const { height, hash } = json("wallet-blocks").at(-1).latest;
-  const open = {
-    op: "open",
-    backup: file.toString("base64"),
-    password: [...password],
-    address,
-    ...json("wallet-identity"),
-    genesis: GENESIS,
-    height,
-    hash,
-  };
+  const { run } = await newEngine();
+  const open = openRequest("mainnet");
+  const { height, hash } = open;
+  const file = Buffer.from(open.backup, "base64");
+  assert(run({ op: "hello", network: "mainnet", proving: false }).ok);
   for (const mode of ["thin", "standard", "enhanced"])
     assert.equal(run({ ...open, mode }).error, "invalid");
-  const opened = run(open);
+  const damaged = Buffer.from(file);
+  damaged[damaged.length - 1] ^= 1;
+  assert.equal(run(open, damaged).error, "password");
+  damaged[27] ^= 1;
+  assert.equal(run(open, damaged).error, "identity");
+  const opened = run(open, file);
   assert(!opened.error, opened.error);
+  assert.equal(run({ op: "balance" }).error, "invalid");
   assert.equal(run({ op: "scanKey" }).error, "invalid");
   assert.equal(run({ op: "thinSnapshot", snapshot: "" }).error, "invalid");
   const resume = (cache) => run({ op: "compactResume", cache }).ok;

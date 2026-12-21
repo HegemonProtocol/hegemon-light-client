@@ -1,8 +1,12 @@
 # Test provenance
 
-The extension ZIP includes separate mainnet and testnet payment engines. Tests check their distinct genesis pins, the WASM import boundary, rejection of swapped network identities, and wallet isolation across switches. The disposable loopback test uses the mainnet payment engine in a second wallet. It switches away and back after submission, checks that only that wallet reserved inputs and verifies them again after reload. The extension ships the same mainnet verifier as `dist/scanner`. The test-only CPU verifier in `target/vectors` stays out of the release. The build checks network pins and the tests require the release module to reject the rehearsal chain.
+The extension ZIP contains one `wallet-engine.wasm` for both networks and the small offline `wallet.wasm` backup module. The package test checks the WASM imports and both genesis pins. [Direct engine tests](network-engine.test.mjs) open the same disposable backup in isolated instances. They exercise role and network binding, mixed identities, invalid spend parameters, testnet expiration, foreign Compact pages and encrypted cache isolation.
 
-The offline local testnet test replays the public testnet genesis identity, header, action chunk at height 1, node configuration and PrivateSpend parameters in `fixtures/testnet-first.json`. The fixture omits the duplicate network manifest, which is taken from `wallet-browser/testnet.json`. Tip time and state-root metadata are synthetic. The test rejects a changed chain ID, scans in Standard and Enhanced and checks that sign-in with an old Thin grant sends no scanner request.
+`fixtures/compact-v1-storage.json` covers upgrades from [5bbef73](https://github.com/HegemonProtocol/hegemon-light-client/commit/5bbef73017e311ab5ade6ffcf6b9ed222e325fb9). The two original engines scanned the corresponding `compact-*.bin` pages with `wallet-v20.bin`. A test harness used each original journal writer to seal one synthetic unacknowledged attempt with a 48-byte ID filled with `0x49`. Each unmodified engine reopened its own cache and journal before the same records were checked with the shared engine.
+
+The browser tests assemble a [disposable dashboard](dashboard/) using the mainnet verifier from `dist/scanner` or the CPU verifier from `target/vectors`. Both verifiers stay outside the wallet ZIP. The build checks network pins and the tests require the release module to reject the rehearsal chain.
+
+The offline local testnet test replays the public testnet genesis identity, header, action chunk at height 1, node configuration and PrivateSpend parameters in `fixtures/testnet-first.json`. The fixture omits the duplicate network manifest, which is taken from `wallet-browser/testnet.json`. Tip time and state-root metadata are synthetic. The test rejects a changed chain ID, checks Compact scans, switches RPC nodes and checks that sign-in with an old Thin grant sends no scanner request.
 
 ## Live testnet check
 
@@ -65,7 +69,7 @@ Repeat with `fork.json` as the destination for the second capture. Run with no i
 
 Run `npm run check` for verifier, RPC, scanner service, package and Chromium tests. Chromium uses disposable profiles to exercise v0.8.0 wallet data, encrypted backups, separate networks, named wallets, contacts, legacy preference isolation and Compact scans. The wallet test also verifies that retired scanner requests fail through the extension service worker.
 
-Run `npm run bench:wallet` to exercise the native reference wallet and a Chromium payment on a synthetic chain.
+Run `npm run bench:wallet` to exercise the native reference wallet and Chromium payments on synthetic mainnet and testnet histories.
 
 ### Proof benchmark
 
@@ -81,7 +85,9 @@ The first single-thread run measured the prover only. The second and the four-th
 
 ## Compact wallet scans
 
-Run `npm run test:compact` for the longer Chromium test with a disposable wallet and loopback RPC. It covers reward maturity, malformed pages, warm and forced rescans, local proof generation, independent native verification, change, restart and a chain rollback that leaves payment inputs reserved. Set `SCAN_ONLY=1` to skip proof generation. No live payment is broadcast.
+Run `npm run test:compact` to exercise the packaged extension against both networks using disposable profiles and loopback RPCs. The test checks malformed pages, reward maturity, warm and forced rescans and refusal of an incorrect payment passphrase. Set `SCAN_ONLY=1` to stop here.
+
+For each network Chromium proves a payment from a second wallet. The native wallet checks the browser’s proof, requires the correct authorization path to accept it and requires the other path to reject it. The test checks that only the paying wallet reserved funds and that another network cannot open its encrypted payment journal, even with the same wallet keys. It verifies reservations after a wallet switch, restart and chain rollback, and checks the change after inclusion. No live payment is broadcast.
 
 To reproduce the Compact portion of the [scan benchmark](../docs/compact.md#mainnet-benchmark), build the extension and native Compact index, then capture a public chain range and replay it over loopback.
 

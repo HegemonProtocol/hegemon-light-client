@@ -153,10 +153,7 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
     let id = store.reserve_private_spend(context, &prepared)?;
     let retain = || -> Result<u64> {
         let started = std::time::Instant::now();
-        #[cfg(not(all(feature = "testnet", target_family = "wasm")))]
         let carrier = prepared.prove_authorized(context)?;
-        #[cfg(all(feature = "testnet", target_family = "wasm"))]
-        let carrier = prepared.prove_local_candidate()?;
         let elapsed_ms = started.elapsed().as_millis() as u64;
         let action = encode_private_spend_candidate_action(context, &carrier)?;
         store.retain_private_spend_action(context, id, &action)?;
@@ -166,19 +163,11 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
         store.cancel_private_spend_preparation(id)?;
         return Err(Error("proof"));
     };
-    // Mark SubmissionUncertain before export. The browser worker must also
-    // commit the sealed state to IndexedDB before releasing this reply.
+    // Mark SubmissionUncertain before export.
     let action = store.private_spend_submission_bytes(context, id)?;
     let (expected, carrier) = project_private_spend_candidate_action(&action)?;
-    #[cfg(not(all(feature = "testnet", target_family = "wasm")))]
     let request =
         wallet::private_spend_rpc::prepare_submit_request(context, tip.height + 1, &carrier)?;
-    #[cfg(all(feature = "testnet", target_family = "wasm"))]
-    let request = wallet::private_spend_rpc::prepare_submit_request_local_candidate(
-        &s.authority,
-        tip.height + 1,
-        &carrier,
-    )?;
     s.sent = Some((id, expected));
     Ok(
         json!({"id":format!("0x{}",hex::encode(expected)),"request":request,"attempt":hex::encode(id),

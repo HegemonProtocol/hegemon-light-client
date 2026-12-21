@@ -5,14 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { openCache, rangeServer } from "../ops/public-rpc/ranges.mjs";
-import {
-  decodeRange,
-  downloadRange,
-  hex,
-  MAX_PAGE_BYTES,
-  paged,
-  rangePath,
-} from "../ops/lib/wallet-ranges.js";
+import { downloadRange, MAX_PAGE_BYTES, rangePath } from "../ops/lib/wallet-ranges.js";
+import { decodeRange, hex, paged } from "./range-reader.mjs";
 import { json, load, replayRpc } from "./node.mjs";
 
 async function setup(t) {

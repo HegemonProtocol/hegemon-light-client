@@ -1,4 +1,3 @@
-import { openPage } from "./tabs.js";
 import { initPayments } from "./payments.js";
 import {
   FILE_SIZE,
@@ -13,6 +12,28 @@ import {
 import { initWalletPicker, suggestedName } from "./wallet-picker.js";
 
 const $ = (id) => document.getElementById(id);
+// Focus events carry no modifier state. Remember it across clicks and Tab.
+let capsLock = false;
+function updateCapsLock(event) {
+  capsLock = event.getModifierState("CapsLock");
+  if (document.activeElement?.type === "password") showCapsLock(document.activeElement);
+}
+function showCapsLock(field) {
+  const status = field.nextElementSibling;
+  const message = capsLock ? "Caps Lock is on" : "";
+  if (status.textContent !== message) status.textContent = message;
+}
+for (const type of ["keydown", "keyup", "pointerdown"]) {
+  document.addEventListener(type, updateCapsLock);
+}
+for (const field of document.querySelectorAll('input[type="password"]')) {
+  field.addEventListener("focus", () => showCapsLock(field));
+  field.addEventListener("blur", () => (field.nextElementSibling.textContent = ""));
+}
+window.addEventListener("blur", () => {
+  capsLock = false;
+});
+
 const TIMEOUT = 5 * 60 * 1000;
 const fileHint =
   "Choose an original .db backup from Chromium or a fresh native wallet. Use the native wallet for a database with history.";
@@ -237,9 +258,10 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
 $("lock").onclick = lock;
-$("dashboard").onclick = () => openPage("index.html");
+$("change-node").onclick = openSettings;
 function openSettings() {
   if (busy || payments.running()) return;
+  payments.settings(adding() ? null : record);
   $("networks").showModal();
   $("networks").scrollTop = 0;
 }
@@ -349,7 +371,7 @@ $("access").onsubmit = async (event) => {
       };
       return feedback(errors[result.error] || wasmError, true);
     }
-    if (create || restoring) record = await saveWallet(network, name, result.backup, restoring, null);
+    if (create || restoring) record = await saveWallet(network, name, result.backup, restoring);
     if (!worker) return;
     worker.onmessage = worker.onmessageerror = worker.onerror = null;
     sessions.set(record.id, { worker, address: result.address, backup: record.backup, until: Infinity });

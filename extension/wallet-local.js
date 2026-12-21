@@ -1,44 +1,36 @@
-import { workingCopy, compactCopy, thinCopy } from "./wallet-store.js";
+import { loadPaymentState, compactCopy, saveReservations } from "./wallet-store.js";
 import { instantiateWallet } from "./wallet-engine.js";
 
 // Each operation gets a new WASM instance and reads the latest journal.
 // Never hand an action to the caller before the strict IDB commit completes.
 export function serveOperation(port, scanSession) {
-  let engine,
-    network,
-    walletId,
-    backup,
-    staged,
-    busy,
-    source,
-    thinRevision = 0;
+  let engine, network, walletId, backup, staged, busy, source, revision;
   async function handle(message) {
     const scan = ["hello", "open", "compactResume", "compactPage", "compactFinish"];
     if (!scan.includes(message.op) && (scanSession || !["pay", "release", "ack"].includes(message.op)))
       throw Error();
+    // Never let a second handshake disagree with the storage and worker
+    // bindings, even if Rust rejected a malformed first message.
+    if (engine && message.op === "hello") return { error: "network" };
     if (!engine) {
       if (message.op !== "hello") throw Error();
       if (message.proving !== !scanSession) throw Error();
       network = message.network;
       walletId = message.walletId;
-      delete message.network;
       delete message.walletId;
       if (!Number.isSafeInteger(walletId) || walletId < 1) throw Error();
       if (!["mainnet", "testnet"].includes(network)) throw Error();
-      const name = network === "testnet" ? "testnet-engine.wasm" : "wallet-engine.wasm";
-      const file = await fetch(new URL(name, import.meta.url));
+      const file = await fetch(new URL("wallet-engine.wasm", import.meta.url));
       engine = await instantiateWallet(await file.arrayBuffer(), message.proving);
-      delete message.proving;
     }
     let previous;
     if (message.op === "open") {
       if (backup) throw Error();
       backup = message.backup;
-      const saved = await thinCopy(backup, network, walletId);
-      thinRevision = saved?.revision ?? 0;
-      message.ledger = saved?.ledger ?? null;
-      // Check reservations held by the previous Enhanced wallet.
-      previous = (await workingCopy(backup, undefined, undefined, network, walletId))?.bytes;
+      const saved = await loadPaymentState(backup, network, walletId);
+      revision = saved.revision;
+      message.ledger = saved.ledger;
+      previous = saved.previous;
       message.backup = btoa(String.fromCharCode(...backup));
       if (scanSession) {
         const bytes = await scanSession(network, backup);
@@ -56,30 +48,22 @@ export function serveOperation(port, scanSession) {
         cache: message.fresh ? null : await compactCopy(backup, network, walletId, source),
       };
     }
-    let result;
+    let reply;
     if (message.op === "release") {
       if (!staged) throw Error();
-      result = staged;
+      reply = staged;
       staged = null;
     } else {
       if (staged) throw Error();
-      result = engine.run(message, previous);
+      reply = engine.run(message, previous);
     }
-    const { reply } = result;
     if (reply.error) return reply;
     if (message.op === "hello") reply.ok.threads = engine.threads;
     if (message.op === "pay") {
       // Keep both the proof and its reservation private while the tab checks
       // freshness again. A stale reference can be discarded before export.
-      staged = result;
-      return {
-        ok: {
-          ready: true,
-          threads: engine.threads,
-          proofMs: reply.ok.proofMs,
-          memoryBytes: engine.memory.buffer.byteLength,
-        },
-      };
+      staged = reply;
+      return { ok: { ready: true } };
     }
     if (message.op === "compactFinish") {
       await compactCopy(backup, network, walletId, source, reply.ok.cache);
@@ -87,8 +71,8 @@ export function serveOperation(port, scanSession) {
     }
     if (message.op === "release" || message.op === "ack") {
       if (!reply.ok?.ledger) throw Error();
-      await thinCopy(backup, network, walletId, thinRevision, reply.ok.ledger);
-      thinRevision++;
+      await saveReservations(backup, network, walletId, revision, reply.ok.ledger);
+      revision++;
       delete reply.ok.ledger;
     }
     return reply;

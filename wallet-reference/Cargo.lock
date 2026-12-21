@@ -334,6 +334,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 
 [[package]]
+name = "consensus-light-client"
+version = "0.1.0"
+source = "git+https://github.com/Pauli-Group/Hegemon.git?rev=539c6c30def0f287e53eba093bc313dddbd3da48#539c6c30def0f287e53eba093bc313dddbd3da48"
+dependencies = [
+ "blake3",
+ "hegemon-hash384",
+ "parity-scale-codec",
+ "protocol-kernel",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1875,6 +1887,7 @@ dependencies = [
  "chacha20poly1305",
  "chrono",
  "clap",
+ "consensus-light-client",
  "fs2",
  "futures",
  "hegemon-field",

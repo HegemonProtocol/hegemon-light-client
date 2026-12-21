@@ -1,5 +1,5 @@
 import { initContacts, validAddress } from "./contacts.js";
-import { defaultRPC } from "./background-rpc.js";
+import { initRPCSettings } from "./rpc-settings.js";
 import { transact } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
 import { setupJourney } from "./journey.js";
@@ -26,11 +26,18 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     return "local-scan:" + network + ":" + wallet().id + ":compact";
   }
 
-  function rpcKey() {
-    return "compactRPC:" + network + ":" + wallet().id;
-  }
   const contacts = initContacts(network);
-  const rpc = defaultRPC(network);
+  let selectedURL;
+  const nodes = initRPCSettings(network, (url) => {
+    if (!selectedURL) return;
+    close();
+    selectedURL = url;
+    display("idle");
+    scan();
+  });
+  function settings(record) {
+    nodes.show(record, selectedURL, screen === "compose" || screen === "review");
+  }
   const currency = network === "testnet" ? "Test HGN" : "HGN";
   const journey = setupJourney();
   const confirmLeave = (event) => {
@@ -56,15 +63,14 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       bar.title = state === "error" ? "Review scan settings" : "Balance & send";
     }
   }
-  function preferredServer() {
-    return localStorage.getItem(rpcKey()) || rpc;
-  }
   // Only wallet activation can automatically refresh a saved scan.
   function open() {
     display("idle");
+    const config = nodes.preferences(wallet().id);
+    selectedURL = config.active;
+    if (config.recovered) return;
     try {
-      const url = preferredServer();
-      if (localStorage.getItem(autoKey()) === url) void run(url);
+      if (localStorage.getItem(autoKey()) === selectedURL) void run(selectedURL);
     } catch {
       // An inaccessible preference does not start a scan.
     }
@@ -151,7 +157,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
   function close() {
     operation?.controller.abort();
     finishPayment();
-    operation = balance = loadError = undefined;
+    operation = balance = loadError = selectedURL = undefined;
     bar.hidden = true;
     bar.removeAttribute("title");
     delete bar.dataset.state;
@@ -181,31 +187,19 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       text(id, "");
     $("pay-to").value = "";
   }
-  function editServer() {
-    feedback();
-    // Offer a rebuild only after a successful scan on this RPC.
+  function scan() {
+    $("compact-reset").checked = false;
+    text("wallet-url", selectedURL);
+    change("scan-form");
     let saved;
     try {
       saved = localStorage.getItem(autoKey());
     } catch {
       saved = balance?.url;
     }
-    const value = $("wallet-url").value.trim();
-    $("compact-options").hidden = !saved || (saved !== value && saved !== value + "/");
-    if ($("compact-options").hidden) $("compact-reset").checked = false;
-  }
-  $("wallet-url").oninput = editServer;
-  function scan() {
-    $("compact-reset").checked = false;
-    $("wallet-url").value = balance?.url || operation?.autoURL || preferredServer();
-    change("scan-form");
-    editServer();
+    $("compact-options").hidden = !saved || saved !== selectedURL;
   }
 
-  $("wallet-public").onclick = () => {
-    $("wallet-url").value = rpc;
-    editServer();
-  };
   $("again").onclick = scan;
   $("account").onclick = bar.onclick = () => {
     if (balance) return showBalance(balance);
@@ -284,9 +278,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     if (!sending) display("loading");
     try {
       if (password?.length > 1024) throw Error("Passphrase exceeds 1,024 bytes.");
-      const { url, permission } = endpoint(
-        autoURL ?? (sending ? payment.url : $("wallet-url").value.trim()),
-      );
+      const { url, permission } = endpoint(autoURL ?? (sending ? payment.url : selectedURL));
       const permissions = { origins: [permission] };
       if (automatic) {
         signal.throwIfAborted();
@@ -320,7 +312,6 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
       signal.throwIfAborted();
       finishPayment();
       try {
-        if (!automatic) localStorage.setItem(rpcKey(), url);
         localStorage.setItem(autoKey(), url);
       } catch {
         // Remembering an endpoint is optional. A submission is still valid.
@@ -359,5 +350,5 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     event.preventDefault();
     return run();
   };
-  return { open, close, running: () => Boolean(operation && !operation.autoURL) };
+  return { open, close, settings, running: () => Boolean(operation && !operation.autoURL) };
 }

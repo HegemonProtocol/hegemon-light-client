@@ -20,22 +20,23 @@ test("distribution contains the checked release Wasm and no test or page integra
     "style.css",
     "ledger.svg",
     "chain.js",
-    "wallet-ranges.js",
     "verifier.js",
     "verifier.wasm",
     "proofs.js",
     "proof-worker.js",
     "store.js",
   ]) {
-    assert.ok(files[name], name + " must ship");
+    assert.equal(files[name], undefined, name + " belongs to the dashboard");
   }
   const source = Object.keys(files)
     .filter((k) => k.endsWith(".html") || k.endsWith(".js"))
     .map((k) => Buffer.from(files[k]).toString())
     .join("\n");
-  assert.match(source, /chain_getBlockActionsChunk/);
-  assert.match(source, /Sync headers/);
-  assert.ok(Buffer.from(files["verifier.wasm"]).equals(readFileSync("dist/scanner/verifier.wasm")));
+  assert.doesNotMatch(
+    source,
+    /Sync headers|openDashboard|STARK checkpoints|backgroundReads|decodeRange/,
+  );
+  assert.ok(files["wallet-ranges.js"] && files["rpc-settings.js"]);
   assert.ok(files["wallet.html"] && files["journey.js"]);
   assert.match(source, /class="courier"/);
   assert.ok(files["scientist.js"]);
@@ -45,16 +46,14 @@ test("distribution contains the checked release Wasm and no test or page integra
   );
   assert.ok(
     !Object.keys(files).some(
-      (name) =>
-        name.startsWith("/") ||
-        name.includes("..") ||
-        /test(?!net-engine\.wasm$)|fixture|native.json/.test(name),
+      (name) => name.startsWith("/") || name.includes("..") || /test|fixture|native\.json/.test(name),
     ),
   );
   for (const obsolete of ["wallet-network.js", "thin.js", "scanner-pins.js", "scan-crypto.js"])
     assert.equal(files[obsolete], undefined);
   const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(TESTNET_RPC, "https://testnet.hegemonprotocol.com/");
   assert.deepEqual(manifest.host_permissions, [
     "http://127.0.0.1/*",
     PUBLIC_RPC + "*",
@@ -77,16 +76,16 @@ test("distribution contains the checked release Wasm and no test or page integra
   assert.ok(Buffer.from(files["wallet.wasm"]).equals(readFileSync("dist/chromium/wallet.wasm")));
   assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(files["wallet.wasm"])), []);
   assert.equal(Buffer.from(files["wallet.wasm"]).includes("disposable test passphrase"), false);
-  const engine = files["wallet-engine.wasm"];
-  const dev = files["testnet-engine.wasm"];
-  assert.ok(Buffer.from(dev).equals(readFileSync("dist/chromium/testnet-engine.wasm")));
-  assert.equal(Buffer.from(engine).includes(TESTNET.tip.hash), false);
-  assert.equal(Buffer.from(dev).includes(TESTNET.tip.hash), true);
-  assert.equal(Buffer.from(dev).includes(SMZL.tip.hash), false);
   assert.deepEqual(
-    WebAssembly.Module.imports(new WebAssembly.Module(dev)),
-    WebAssembly.Module.imports(new WebAssembly.Module(engine)),
+    Object.keys(files)
+      .filter((name) => name.endsWith(".wasm"))
+      .sort(),
+    ["wallet-engine.wasm", "wallet.wasm"],
   );
+  const engine = files["wallet-engine.wasm"];
+  const names = WebAssembly.Module.exports(new WebAssembly.Module(engine)).map((entry) => entry.name);
+  assert.ok(!names.includes("snapshot_ptr") && !names.includes("snapshot_len"));
+  for (const pin of [SMZL, TESTNET]) assert.ok(Buffer.from(engine).includes(pin.tip.hash));
   assert.ok(Buffer.from(engine).equals(readFileSync("dist/chromium/wallet-engine.wasm")));
   assert.equal(Buffer.from(engine).includes("disposable test passphrase"), false);
   const imports = WebAssembly.Module.imports(new WebAssembly.Module(engine));

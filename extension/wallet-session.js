@@ -3,15 +3,11 @@ import { networkFor, spendEnvelope } from "./rpc.js";
 // Send only explicitly allowed fields to the background transport.
 const errors = {
   compact: "Invalid or inconsistent Compact history. Check the RPC and rescan from genesis.",
-  thin: "The scan server sent inconsistent notes or nullifiers. Balance unavailable.",
   password: "Check the passphrase and the encrypted wallet in this profile.",
   network: "The RPC failed the Hegemon v0.12 network identity checks.",
   storage: "Could not read or save the encrypted wallet. Check browser storage before retrying.",
   engine: "The wallet worker stopped. Check available memory and rescan before retrying.",
   identity: "Working copy and original wallet do not match.",
-  existing: "This profile already has a working copy. Rescan without importing a file.",
-  block: "A block body failed authentication. Balance unavailable.",
-  scan: "The wallet rejected block data. Balance unavailable.",
   address: "Invalid shielded address or checksum.",
   pending: "A payment is still pending. Scan again after it is included.",
   funds: "Insufficient available HGN for the amount and fee.",
@@ -22,7 +18,7 @@ const errors = {
 };
 const unavailable = "Could not load the bundled wallet. Check the extension installation.";
 
-function channel(send, signal, progress) {
+function channel(send, signal) {
   let pending, stopped;
   function stop(message) {
     stopped = new Error(message);
@@ -33,7 +29,6 @@ function channel(send, signal, progress) {
   return {
     stop,
     receive(reply) {
-      if (reply.progress) return progress(reply.progress);
       if (reply.error) pending?.reject(new Error(errors[reply.error] || reply.error));
       else pending?.resolve(reply.ok);
       pending = null;
@@ -50,13 +45,12 @@ function channel(send, signal, progress) {
 
 export async function transact({
   url,
-  network = "mainnet",
+  network,
   walletId,
   backup,
   address,
   password,
   scanner,
-  authorize,
   payment,
   progress = () => {},
   stage = () => {},
@@ -96,7 +90,9 @@ export async function transact({
     const hello = await local
       .call({ op: "hello", network, walletId, proving: Boolean(payment) })
       .finally(() => clearTimeout(startup));
-    if (hello.protocol !== 1) throw Error(unavailable);
+    const genesis = networkFor(network).tip.hash;
+    if (hello.protocol !== 2 || hello.genesis !== genesis || hello.proving !== Boolean(payment))
+      throw Error(unavailable);
     const { config, parameters, canSubmit } = await read("capabilities");
     if (payment && !canSubmit) throw Error("This node does not allow public submission.");
     const { height, hash, timestampMs } = await read("tip");
@@ -117,7 +113,7 @@ export async function transact({
       address,
       config,
       parameters,
-      genesis: networkFor(network).tip.hash,
+      genesis,
       height,
       hash,
     });
@@ -174,7 +170,7 @@ export async function transact({
     try {
       stage(3);
       const ack = await backgroundRequest(
-        { op: "submit", url, network, request: spendEnvelope(request), id },
+        { op: "submit", url, network, request: spendEnvelope(request, networkFor(network)), id },
         signal,
       );
       const updated = await local.call({ op: "ack", hash: ack });

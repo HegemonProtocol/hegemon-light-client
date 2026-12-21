@@ -82,6 +82,14 @@ let backup, original;
 await exercise(async (page, context, service) => {
   await responsive(page);
   await page.screenshot({ path: output + "/wallet-create.png", fullPage: true });
+  await page.focus("#password");
+  const warning = page.getByText("Caps Lock is on", { exact: true });
+  await page.dispatchEvent("#password", "keydown", { key: "A", modifierCapsLock: true });
+  assert(await warning.isVisible());
+  await page.focus("#confirmation");
+  assert(await page.locator("#confirmation + .caps-lock").isVisible());
+  await page.dispatchEvent("#confirmation", "keyup", { key: "CapsLock", modifierCapsLock: false });
+  assert.equal(await warning.count(), 0);
   const other = await context.newPage();
   await other.goto(page.url());
   await other.locator("#confirmation").waitFor();
@@ -145,13 +153,7 @@ await exercise(async (page, context, service) => {
       Object.keys(localStorage),
     ];
   });
-  assert.deepEqual(saved, [
-    ["backup", "birthday", "id", "name", "verified"],
-    true,
-    Array.from(backup),
-    [],
-    [],
-  ]);
+  assert.deepEqual(saved, [["backup", "id", "name", "verified"], true, Array.from(backup), [], []]);
   await page.clock.install();
   await submit(page, pass);
   await ready(page);
@@ -234,6 +236,9 @@ await exercise(async (page) => {
   );
   await page.click("#contacts-close");
   await page.evaluate(() => localStorage.setItem("compactRPC:mainnet:1", "http://127.0.0.1:9922/"));
+  await page.evaluate(() =>
+    localStorage.setItem("compactRPC:testnet:1", "https://static.77.36.222.5.clients.your-server.de/"),
+  );
   await choose("testnet");
   await page.locator("#confirmation").waitFor();
   assert(await page.isHidden("#wallet-balance"));
@@ -251,7 +256,7 @@ await exercise(async (page) => {
   await page.click("#contacts-close");
   await responsive(page);
   await page.click("#account");
-  assert.equal(await page.inputValue("#wallet-url"), TESTNET_RPC);
+  assert.equal(await page.textContent("#wallet-url"), TESTNET_RPC);
   await page.click("#settings");
   assert.equal(await page.locator("#networks input[type=radio]").count(), 0);
   await page.screenshot({ path: output + "/network-settings.png" });
@@ -273,9 +278,25 @@ await exercise(async (page) => {
   await page.locator("#contact-list .contact-row").waitFor({ state: "detached" });
   await page.click("#contacts-close");
   await page.click("#account");
-  assert.equal(await page.inputValue("#wallet-url"), "http://127.0.0.1:9922/");
-  await page.click("#wallet-public");
-  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
+  assert.equal(await page.textContent("#wallet-url"), "http://127.0.0.1:9922/");
+  await page.click("#change-node");
+  assert.equal(await page.locator("#node-list > div").count(), 2);
+  await page.fill("#node-url", "http://example.org");
+  await page.click("#add-node button");
+  assert.match(await page.innerText("#node-error"), /HTTPS/);
+  await page.fill("#node-url", "https://other.example.org");
+  await page.click("#add-node button");
+  assert.equal(await page.textContent("#wallet-url"), "https://other.example.org/");
+  await page.click("#settings");
+  assert.equal(await page.locator("#node-list > div").count(), 3);
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert(await page.locator("#networks").evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth));
+  await page.setViewportSize(size);
+  await page.getByRole("button", { name: "Remove http://127.0.0.1:9922/" }).click();
+  assert.equal(await page.locator("#node-list > div").count(), 2);
+  await page.locator("#node-list button").filter({ hasText: "Default node" }).click();
+  assert.equal(await page.textContent("#wallet-url"), PUBLIC_RPC);
   await choose("testnet");
   await submit(page, pass);
   assert.equal(await ready(page), test);
@@ -365,7 +386,7 @@ await exercise(async (page, context) => {
   assert.equal(await ready(page), first);
   assert.deepEqual(await download(page, "#export"), native);
   await page.click("#account");
-  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
+  assert.equal(await page.textContent("#wallet-url"), PUBLIC_RPC);
   assert.equal(await page.locator("#scan-password").count(), 0);
   await page.click("#wallet-picker");
   await page.click("#add-wallet");
@@ -410,7 +431,7 @@ await exercise(async (page, context) => {
   const second = await ready(page);
   assert.notEqual(first, second);
   await page.click("#account");
-  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
+  assert.equal(await page.textContent("#wallet-url"), PUBLIC_RPC);
   await pick("Everyday");
   assert.equal(await ready(page), first);
   await page.click("#account");
@@ -515,25 +536,51 @@ await exercise(async (page, context) => {
   assert.equal(await ready(page), second);
 
   const result = await page.evaluate(async () => {
-    const { loadWallet, workingCopy, thinCopy, listWallets, renameWallet } =
+    const { loadWallet, loadPaymentState, saveReservations, listWallets, renameWallet } =
       await import("./wallet-store.js");
     const first = await loadWallet("mainnet", 1);
     const second = await loadWallet("mainnet", 2);
     await renameWallet("mainnet", 2, "Renamed");
-    await thinCopy(second.backup, "mainnet", 2, 0, "second reservation");
+    await saveReservations(second.backup, "mainnet", 2, 0, "second reservation");
     const failures = await Promise.allSettled([
-      thinCopy(first.backup, "mainnet", 2),
-      thinCopy(second.backup, "mainnet", 2, 0, "stale"),
-      workingCopy(second.backup, undefined, undefined, "mainnet", 1),
+      loadPaymentState(first.backup, "mainnet", 2),
+      saveReservations(second.backup, "mainnet", 2, 0, "stale"),
+      saveReservations(second.backup, "mainnet", 2, 1, ""),
+      loadPaymentState(second.backup, "mainnet", 1),
     ]);
+    const original = await loadPaymentState(first.backup, "mainnet", 1);
+    const added = await loadPaymentState(second.backup, "mainnet", 2);
     return [
       (await listWallets("mainnet")).wallets.length,
-      (await thinCopy(first.backup, "mainnet", 1)).ledger,
-      (await thinCopy(second.backup, "mainnet", 2)).ledger,
-      (await workingCopy(first.backup)).bytes[0],
+      original.ledger,
+      added.ledger,
+      original.previous[0],
+      added.previous === undefined,
       failures.every((f) => f.status === "rejected"),
     ];
   });
-  assert.deepEqual(result, [3, "existing reservation", "second reservation", 42, true]);
+  assert.deepEqual(result, [3, "existing reservation", "second reservation", 42, true, true]);
+
+  // A missing legacy working copy must not make its reserved funds spendable.
+  await assert.rejects(
+    page.evaluate(async () => {
+      const { loadWallet, loadPaymentState } = await import("./wallet-store.js");
+      const { backup } = await loadWallet("mainnet", 1);
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.open("hegemon-wallet", 1);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction("wallet", "readwrite");
+          tx.objectStore("wallet").delete("working");
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+          db.close();
+        };
+      });
+      await loadPaymentState(backup, "mainnet", 1);
+    }),
+    /Wallet journal mismatch/,
+  );
 });
 console.log("Named wallets, v0.8 storage, switch, rename, backups and separate journals passed.");

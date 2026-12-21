@@ -4,7 +4,7 @@ import { cp, mkdtemp, open, readFile, rm } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import assert from "node:assert/strict";
 import { json, load, replayRpc, serve } from "./node.mjs";
-import { follower } from "../ops/public-rpc/thin.mjs";
+import { follower } from "../ops/public-rpc/index.mjs";
 import { compactIndex, compactHandler } from "../ops/public-rpc/compact.mjs";
 
 const [capture] = process.argv.slice(2);
@@ -54,8 +54,11 @@ try {
   await page.fill("#password", "disposable test passphrase");
   await page.click("#submit");
   await page.click("#account");
+  await page.click("#change-node");
+  await page.fill("#node-url", rpc.url);
+  await page.click("#add-node button");
+  assert.equal(await page.textContent("#wallet-url"), rpc.url);
   for (const run of ["cold", "repeat"]) {
-    await page.fill("#wallet-url", rpc.url);
     const { requests, bytes } = rpc.metrics;
     const start = performance.now();
     const report = setInterval(

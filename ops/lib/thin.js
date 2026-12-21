@@ -1,5 +1,5 @@
 // Separate transport. The normal RPC client has no method for disclosing keys.
-import { endpoint, readJson, GENESIS, networkFor } from "./rpc.js";
+import { endpoint, readJson, GENESIS, networkFor } from "../../extension/rpc.js";
 import { keyId, maxReply, sealScan } from "./scan-crypto.js";
 import { scannerPins } from "./scanner-pins.js";
 

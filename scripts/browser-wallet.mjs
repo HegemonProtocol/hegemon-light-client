@@ -16,7 +16,8 @@ const revision = "539c6c30def0f287e53eba093bc313dddbd3da48";
 
 // The upstream store only has filesystem constructors. Stage its pinned
 // sources outside the Cargo cache and substitute the two I/O boundaries.
-// All decryption, validation, state transitions and sealing stay upstream.
+// The worker opens an authenticated v20 file in memory. Compact persists
+// its own encrypted cache and payment journal separately.
 function prepareWallet(meta, dir) {
   const core = meta.packages.find(
     (p) => p.name === "transaction-core" && p.source?.endsWith("#" + revision),
@@ -39,15 +40,7 @@ function prepareWallet(meta, dir) {
     assert.notEqual(next, source, "Unexpected upstream store layout");
     source = next;
   }
-  replace(
-    "use fs2::FileExt;",
-    `thread_local! {
-      static SNAPSHOT: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
-  }
-  pub fn take_snapshot() -> Option<Vec<u8>> {
-      SNAPSHOT.take()
-  }`,
-  );
+  replace("use fs2::FileExt;", "");
   replace(
     /fn lock_wallet_file\([\s\S]*?\n\}/,
     `fn lock_wallet_file(_: &Path) -> Result<(PathBuf, fs::File), WalletError> {
@@ -59,25 +52,22 @@ function prepareWallet(meta, dir) {
     `fn open_inner(_: &Path, _: &str, _: bool) -> Result<Self, WalletError> {
         Err(WalletError::InvalidState("no filesystem"))
     }
-    fn browser_aad(salt: &[u8], observer: bool) -> Vec<u8> {
-        if observer { [b"hegemon/observer/v1".as_slice(), salt].concat() } else { salt.to_vec() }
-    }
-    pub fn open_browser(bytes: &[u8], passphrase: &str, observer: bool, resume_observer: bool) -> Result<Self, WalletError> {
+    pub fn open_browser(bytes: &[u8], passphrase: &str) -> Result<Self, WalletError> {
         let path = PathBuf::new();
         let file_lock = None;
         let read_only = false;
-        if (resume_observer && !observer) || !bytes.starts_with(&FILE_VERSION.to_le_bytes()) {
+        if !bytes.starts_with(&FILE_VERSION.to_le_bytes()) {
             return Err(WalletError::InvalidState("unsupported wallet version"));
         }`,
   );
-  // An observer may start from a normal journal, but can only seal observer
-  // snapshots. Relabelling one as a v20 journal must fail AEAD authentication.
-  replace("source_file_version: u32,", "source_file_version: u32, observer: bool,");
-  replace("source_file_version: FILE_VERSION,", "source_file_version: FILE_VERSION, observer: false,");
-  replace("source_file_version: file.version,", "source_file_version: file.version, observer,");
-  replace("aad: &file.salt,", "aad: &Self::browser_aad(&file.salt, resume_observer),");
-  replace("aad: &self.salt,", "aad: &Self::browser_aad(&self.salt, self.observer),");
-  replace("write_private_file(&self.path, &bytes)?;", "SNAPSHOT.set(Some(bytes));");
+  // Launch context initialization still updates the session in memory.
+  // Never serialize or export a replacement for a legacy working copy.
+  replace(
+    /fn write_state\(&self, state: &WalletState\) -> Result<\(\), WalletError> \{[\s\S]*?\n    \}/,
+    `fn write_state(&self, _: &WalletState) -> Result<(), WalletError> {
+        self.ensure_writable()
+    }`,
+  );
   writeFileSync(path, source);
   // The launch tree has 2^32 leaves. Its capacity must be represented in
   // u64 even though the browser has 32-bit pointers. Preserve all bounds.
@@ -91,7 +81,7 @@ function prepareWallet(meta, dir) {
   );
 }
 
-export function browserWallet(meta, env, flags, testnet = false) {
+export function browserWallet(meta, env, flags) {
   // Avoid recompiling the entire port when building unchanged sources.
   mkdirSync("target", { recursive: true });
   const dir = mkdtempSync("target/wallet-");
@@ -109,7 +99,6 @@ export function browserWallet(meta, env, flags, testnet = false) {
   }
   const target = "wasm32-wasip1-threads";
   const common = ["--manifest-path", "wallet-browser/Cargo.toml", "--locked"];
-  if (testnet) common.push("--features", "testnet");
   const opts = { env: { ...env, CARGO_ENCODED_RUSTFLAGS: flags.join("\x1f") } };
   // A cdylib has no main(). Link the toolchain's WASI reactor so the
   // initial thread and its TLS are ready before Rayon starts any workers.
