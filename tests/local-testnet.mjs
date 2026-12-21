@@ -97,8 +97,11 @@ try {
   await page.click("#submit");
   await page.click("#account");
   assert.equal(await page.locator("#thin-fields").count(), 0);
-  assert.equal(await page.inputValue("#wallet-url"), TESTNET_RPC);
-  await page.fill("#wallet-url", rpc.url);
+  assert.equal(await page.textContent("#wallet-url"), TESTNET_RPC);
+  await page.click("#change-node");
+  await page.fill("#node-url", rpc.url);
+  await page.click("#add-node button");
+  assert.equal(await page.textContent("#wallet-url"), rpc.url);
   async function scan() {
     await page.click("#scan");
     await page.waitForSelector("#inventory:visible, #feedback.error", { timeout: 60000 });
@@ -130,6 +133,15 @@ try {
   await page.click("#submit");
   await page.locator('#wallet-balance[data-state="ready"]').waitFor();
   assert.equal(pages, 2);
+  await page.click("#settings");
+  await page.locator("#node-list button").filter({ hasText: "Default node" }).click();
+  assert.equal(await page.getAttribute("#wallet-balance", "data-state"), "idle");
+  assert(await page.isHidden("#send"));
+  assert.equal(await page.textContent("#wallet-url"), TESTNET_RPC);
+  await page.click("#change-node");
+  await page.locator("#node-list button").filter({ hasText: rpc.url }).click();
+  await scan();
+  assert(await page.isVisible("#inventory"));
   assert.deepEqual(blocked, []);
   assert(!rpc.calls.some((q) => q.method === "hegemon_submitAction"));
   console.log(

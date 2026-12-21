@@ -1,6 +1,6 @@
 # What the wallet verifies
 
-The extension uses Compact for all wallet scans. It keeps the existing encrypted payment journals and ignores old scan preferences and scanner approvals. The mainnet chain overview still has its own header and inclusion checks. The Thin, Standard and Enhanced paths below describe [v0.13.1](https://github.com/willpiam/hegemon-light-client/tree/aa9a5dd36036800b56cfa8c30f7048df1c3c6a53).
+The extension uses Compact for all wallet scans. It keeps the existing encrypted payment journals and ignores old scan preferences and scanner approvals. The standalone mainnet dashboard runs only in development tests. Compact trusts the selected RPC for history. The dashboard, Thin, Standard and Enhanced sections below describe [v0.13.1](https://github.com/willpiam/hegemon-light-client/tree/aa9a5dd36036800b56cfa8c30f7048df1c3c6a53).
 
 Thin and Compact trust the selected server for chain history, the latest state and complete reporting. Independent consensus verification belongs to a full node. The payment proof establishes the validity of a particular spend. It cannot establish that the server found every note.
 
@@ -17,7 +17,7 @@ Thin and Compact trust the selected server for chain history, the latest state a
 
 ## Execution boundaries
 
-- The top-level wallet tab owns the operation lock. The Manifest V3 service worker accepts read-only chain requests from the dashboard. Only the wallet tab can request scans and payment submission. There are no content scripts. The wallet and worker scripts, fonts and illustration ship in the extension.
+- The top-level wallet tab owns the operation lock. The Manifest V3 service worker accepts scan and payment requests only from the top-level wallet tab. There are no content scripts. The wallet and worker scripts, fonts and illustration ship in the extension.
 - The background worker accepts specific operations. The address decryption key is sent only inside a single encrypted, approved scanner POST. The worker refuses unpinned destinations and never accepts a replacement public key over HTTP. No credential forwarding, redirects, automatic scan retries or automatic submission retries are allowed. A public metadata lookup during creation can be disabled.
 - Each successful unlock starts a private worker for that wallet in this tab. It holds an encrypted copy of the passphrase in memory under a fresh, non-exportable Web Crypto AES-GCM key. Neither the key nor the copy is written to browser storage. This is a live session. Anyone controlling the unlocked tab can view the address and request scans. Keep your device secure and use **Lock all** before stepping away.
 - A scan uses that worker only for its original network and encrypted file. Each scan opens a fresh WASM instance and reads the latest payment journal. The scan interface rejects payment commands. Each send runs in a separate worker with a fresh passphrase and one to four local threads for proving.

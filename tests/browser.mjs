@@ -1,3 +1,4 @@
+import { bundleModule } from "../scripts/bundle.mjs";
 import { PUBLIC_RPC, TESTNET_RPC } from "../extension/background-rpc.js";
 import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
@@ -9,6 +10,22 @@ import { CHECKPOINT_URL } from "../ops/lib/proofs.js";
 
 const output = "test-results";
 await mkdir(output, { recursive: true });
+
+// Exercise the standalone verifier in a disposable extension, outside the wallet ZIP.
+async function dashboard(vectors) {
+  const dir = await mkdtemp(resolve(output, "dashboard-"));
+  await cp("dist/chromium", dir, { recursive: true });
+  for (const name of ["app.js", "index.html", "style.css", "store.js", "ledger.svg", "proof-worker.js"])
+    await cp("extension/" + name, resolve(dir, name));
+  for (const name of ["proofs.js", "verifier.js"]) await cp("ops/lib/" + name, resolve(dir, name));
+  await cp(
+    (vectors ? "target/vectors" : "dist/scanner") + "/verifier.wasm",
+    resolve(dir, "verifier.wasm"),
+  );
+  await writeFile(resolve(dir, "chain.js"), await bundleModule("chain.js"));
+  await cp("tests/dashboard-worker.js", resolve(dir, "worker.js"));
+  return dir;
+}
 
 async function launch(extension) {
   const context = await chromium.launchPersistentContext("", {
@@ -25,10 +42,12 @@ async function exerciseIncompleteInstall() {
   const dir = await mkdtemp(resolve(output, "incomplete-"));
   let context;
   try {
-    await cp("dist/chromium", dir, {
+    const fixture = await dashboard(false);
+    await cp(fixture, dir, {
       recursive: true,
       filter: (file) => !file.endsWith(".wasm"),
     });
+    await rm(fixture, { recursive: true });
     context = await launch(dir);
     const requests = [];
     context.on("request", (request) => {
@@ -83,7 +102,7 @@ async function exercise(vectors) {
     : [[json("genesis")]];
   const rpc = await serve(rows);
   const second = winner && (await serve(winner));
-  const extension = resolve(vectors ? "target/vectors" : "dist/chromium");
+  const extension = await dashboard(vectors);
   let context;
   try {
     context = await launch(extension);
@@ -342,10 +361,11 @@ async function exercise(vectors) {
     console.log(
       vectors
         ? "Chromium verified native CPU blocks and local inclusion, persisted a two-node reorg and rejected a changed genesis."
-        : "Chromium release opened with loopback and public RPC access and matched the pinned native genesis.",
+        : "Standalone dashboard opened with loopback and public RPC access and matched the pinned native genesis.",
     );
   } finally {
     await context?.close();
+    await rm(extension, { recursive: true });
     rpc.close();
     second?.close();
   }

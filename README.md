@@ -11,7 +11,7 @@ A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet v0.12.0** an
 Use Git, tar, a native C compiler, Node.js 24, npm and rustup. The toolchain file pins Rust 1.91.1 and both WebAssembly targets. The first build downloads the pinned Hegemon sources.
 
 ```sh
-git clone --branch master https://github.com/willpiam/hegemon-light-client.git
+git clone --branch master https://github.com/HegemonProtocol/hegemon-light-client.git
 cd hegemon-light-client
 npm ci --ignore-scripts
 npm run build
@@ -47,7 +47,13 @@ Select the **wallet name** in the header, or **Switch or add wallet** on the unl
 - **Create wallet** makes a new wallet with its own keys, address, passphrase and encrypted backup. **Restore backup** opens an original encrypted file under a name you choose. Save and verify a separate backup for every wallet.
 - **Rename** with the pencil beside a wallet. Names must be unique within a network. Spaces and capitalization alone do not distinguish names. Names are local labels, visible even when locked. Avoid sensitive information. Changing a name keeps the same keys and address.
 
-The extension remembers the last wallet selected on each network. Open tabs keep their own selection. Each wallet remembers its own wallet RPC for Compact scans. Before sending, check the wallet name under **From** on the review screen.
+The extension remembers the last wallet selected on each network. Open tabs keep their own selection. Before sending, check the wallet name under **From** on the review screen.
+
+## Choose a node
+
+Open **Settings** from the Mainnet or Testnet button in the top bar. Under **RPC nodes**, select a saved node or enter a Compact node’s root URL and choose **Add & use**. Use HTTPS or a local HTTP server on `127.0.0.1` or `localhost`. You can also open Settings with **Change** on the scan screen.
+
+Each wallet has its own list on each network. The checked node handles scans and payments. Switching clears the balance until you scan with the new node. To remove a custom node, select another node first. The default node is always available.
 
 ## Scan your balance
 
@@ -55,13 +61,13 @@ Select **Balance & send → Scan balance**. The wallet uses Compact on mainnet a
 
 The first scan starts at genesis. After a successful scan, the wallet remembers the RPC and refreshes the balance when you unlock or switch wallets. Later scans reuse encrypted local history. Select **Rescan from genesis** to rebuild it. Custom nodes need the [Compact range service](ops/public-rpc/README.md#compact-wallet-ranges). Both default RPCs support it. See the [Compact benchmark](docs/compact.md#mainnet-benchmark).
 
-For separate mainnet header and inclusion checks, open **Settings → Advanced → Open mainnet chain overview**. The dashboard supports RPC nodes, the explorer and optional STARK checkpoints. See [verification details](docs/verification.md).
+Compact checks the network identity and trusts the selected RPC for chain history. The wallet generates and verifies a STARK proof locally when you send a payment. See [verification details](docs/verification.md).
 
 ### Upgrade from a wallet with multiple modes
 
 Rebuild and reload the existing extension in the same profile to preserve wallets and payment reservations. The wallet ignores saved scanning modes and Thin approvals. A scanner that previously received an address decryption key can still use its copy.
 
-Compact can check inclusion for earlier Thin and Compact payments using the shared payment journal. If the wallet reports an unresolved Enhanced payment, use [v0.13.1](https://github.com/willpiam/hegemon-light-client/tree/aa9a5dd36036800b56cfa8c30f7048df1c3c6a53) in the same profile to reconcile it before sending again.
+Compact can check inclusion for earlier Thin and Compact payments using the shared payment journal. If the wallet reports an unresolved Enhanced payment, use [v0.13.1](https://github.com/HegemonProtocol/hegemon-light-client/tree/aa9a5dd36036800b56cfa8c30f7048df1c3c6a53) in the same profile to reconcile it before sending again.
 
 ## Choose a network
 

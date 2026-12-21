@@ -20,22 +20,21 @@ test("distribution contains the checked release Wasm and no test or page integra
     "style.css",
     "ledger.svg",
     "chain.js",
-    "wallet-ranges.js",
+
     "verifier.js",
     "verifier.wasm",
     "proofs.js",
     "proof-worker.js",
     "store.js",
   ]) {
-    assert.ok(files[name], name + " must ship");
+    assert.equal(files[name], undefined, name + " belongs to the dashboard");
   }
   const source = Object.keys(files)
     .filter((k) => k.endsWith(".html") || k.endsWith(".js"))
     .map((k) => Buffer.from(files[k]).toString())
     .join("\n");
-  assert.match(source, /chain_getBlockActionsChunk/);
-  assert.match(source, /Sync headers/);
-  assert.ok(Buffer.from(files["verifier.wasm"]).equals(readFileSync("dist/scanner/verifier.wasm")));
+  assert.doesNotMatch(source, /Sync headers|openDashboard|STARK checkpoints/);
+  assert.ok(files["wallet-ranges.js"] && files["rpc-settings.js"]);
   assert.ok(files["wallet.html"] && files["journey.js"]);
   assert.match(source, /class="courier"/);
   assert.ok(files["scientist.js"]);

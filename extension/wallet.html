@@ -119,10 +119,31 @@
         Switching networks locks all wallets here. Check the network before sending. Both use the same
         address format.
       </p>
-      <details id="advanced">
-        <summary>Advanced</summary>
-        <button type="button" id="dashboard">Open mainnet chain overview ↗</button>
-      </details>
+      <section id="rpc-settings" hidden>
+        <h3>
+          RPC nodes <span>· <bdi id="node-wallet"></bdi></span>
+        </h3>
+        <p id="node-draft">Return to your balance to change nodes during a payment.</p>
+        <div id="node-controls">
+          <p>Select one node for balance scans and payments. Changing nodes requires a new scan.</p>
+          <div id="node-list"></div>
+          <form id="add-node" autocomplete="off">
+            <label for="node-url">Add a Compact node</label>
+            <div>
+              <input
+                id="node-url"
+                type="url"
+                placeholder="https://rpc.example.org/"
+                required
+                maxlength="512"
+                spellcheck="false"
+              />
+              <button class="primary">Add &amp; use</button>
+            </div>
+            <p id="node-error" role="alert" hidden></p>
+          </form>
+        </div>
+      </section>
     </dialog>
     <dialog id="wallets" aria-labelledby="wallets-title">
       <div class="settings-heading">
@@ -280,10 +301,9 @@
           </section>
           <section id="payments" hidden>
             <form id="scan-form" autocomplete="off">
-              <label for="wallet-url"
-                >Wallet RPC <button type="button" id="wallet-public">Use default</button></label
-              >
-              <input id="wallet-url" type="url" placeholder="HTTPS or loopback RPC URL" required />
+              <button type="button" id="change-node" aria-haspopup="dialog">
+                <span id="wallet-url"></span><span>Change</span>
+              </button>
               <p>
                 Your device downloads public notes and spends to calculate your balance. Your keys stay
                 here. The RPC sees your IP and requested block ranges and can misreport your balance.

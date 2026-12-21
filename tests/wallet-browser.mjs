@@ -227,6 +227,9 @@ await exercise(async (page) => {
   );
   await page.click("#contacts-close");
   await page.evaluate(() => localStorage.setItem("compactRPC:mainnet:1", "http://127.0.0.1:9922/"));
+  await page.evaluate(() =>
+    localStorage.setItem("compactRPC:testnet:1", "https://static.77.36.222.5.clients.your-server.de/"),
+  );
   await choose("testnet");
   await page.locator("#confirmation").waitFor();
   assert(await page.isHidden("#wallet-balance"));
@@ -243,11 +246,8 @@ await exercise(async (page) => {
   assert.equal(await page.locator("#contact-list .contact-row").count(), 0);
   await page.click("#contacts-close");
   await responsive(page);
-  await page.evaluate(() =>
-    localStorage.setItem("compactRPC:testnet:1", "https://static.77.36.222.5.clients.your-server.de/"),
-  );
   await page.click("#account");
-  assert.equal(await page.inputValue("#wallet-url"), TESTNET_RPC);
+  assert.equal(await page.textContent("#wallet-url"), TESTNET_RPC);
   await page.click("#settings");
   assert.equal(await page.locator("#networks input[type=radio]").count(), 0);
   await page.screenshot({ path: output + "/network-settings.png" });
@@ -269,9 +269,25 @@ await exercise(async (page) => {
   await page.locator("#contact-list .contact-row").waitFor({ state: "detached" });
   await page.click("#contacts-close");
   await page.click("#account");
-  assert.equal(await page.inputValue("#wallet-url"), "http://127.0.0.1:9922/");
-  await page.click("#wallet-public");
-  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
+  assert.equal(await page.textContent("#wallet-url"), "http://127.0.0.1:9922/");
+  await page.click("#change-node");
+  assert.equal(await page.locator("#node-list > div").count(), 2);
+  await page.fill("#node-url", "http://example.org");
+  await page.click("#add-node button");
+  assert.match(await page.innerText("#node-error"), /HTTPS/);
+  await page.fill("#node-url", "https://other.example.org");
+  await page.click("#add-node button");
+  assert.equal(await page.textContent("#wallet-url"), "https://other.example.org/");
+  await page.click("#settings");
+  assert.equal(await page.locator("#node-list > div").count(), 3);
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert(await page.locator("#networks").evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth));
+  await page.setViewportSize(size);
+  await page.getByRole("button", { name: "Remove http://127.0.0.1:9922/" }).click();
+  assert.equal(await page.locator("#node-list > div").count(), 2);
+  await page.locator("#node-list button").filter({ hasText: "Default node" }).click();
+  assert.equal(await page.textContent("#wallet-url"), PUBLIC_RPC);
   await choose("testnet");
   await submit(page, pass);
   assert.equal(await ready(page), test);
@@ -361,7 +377,7 @@ await exercise(async (page, context) => {
   assert.equal(await ready(page), first);
   assert.deepEqual(await download(page, "#export"), native);
   await page.click("#account");
-  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
+  assert.equal(await page.textContent("#wallet-url"), PUBLIC_RPC);
   assert.equal(await page.locator("#scan-password").count(), 0);
   await page.click("#wallet-picker");
   await page.click("#add-wallet");
@@ -406,7 +422,7 @@ await exercise(async (page, context) => {
   const second = await ready(page);
   assert.notEqual(first, second);
   await page.click("#account");
-  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
+  assert.equal(await page.textContent("#wallet-url"), PUBLIC_RPC);
   await pick("Everyday");
   assert.equal(await ready(page), first);
   await page.click("#account");

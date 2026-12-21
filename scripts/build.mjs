@@ -110,8 +110,7 @@ if (!vectors)
 
 // Cargo crates can share license text. Collect each unique notice once.
 const files = {
-  "chain.js": await bundleModule("chain.js"),
-  "verifier.wasm": wasm,
+  ...(vectors && { "verifier.wasm": wasm }),
   "contacts.js": await bundleModule("contacts.js"),
   "wallet.wasm": wallet,
   ...(!vectors && { "wallet-engine.wasm": engine.wasm, "testnet-engine.wasm": testnet.wasm }),
@@ -152,12 +151,6 @@ for (const font of ["jetbrains-mono", "space-grotesk"]) {
   files[font + ".txt"] = readFileSync(base + "/LICENSE");
 }
 for (const name of [
-  "app.js",
-  "index.html",
-  "style.css",
-  "store.js",
-  "ledger.svg",
-  "proof-worker.js",
   "manifest.json",
   "worker.js",
   "background-rpc.js",
@@ -173,6 +166,7 @@ for (const name of [
   "wallet-thread.js",
   "wallet-session.js",
   "payments.js",
+  "rpc-settings.js",
   "rpc.js",
   "journey.js",
   "scientist.js",
@@ -188,10 +182,8 @@ files["wallet.html"] = files["wallet.html"]
   .toString()
   .replace("<!-- courier.svg -->", readFileSync("extension/courier.svg", "utf8"))
   .replace("<!-- scientist.svg -->", readFileSync("extension/scientist.svg", "utf8"));
-for (const name of ["proofs.js", "wallet-ranges.js", "verifier.js"])
-  files[name] = readFileSync(join("ops/lib", name));
+files["wallet-ranges.js"] = readFileSync("ops/lib/wallet-ranges.js");
 if (vectors) {
-  files["index.html"] = files["index.html"].toString().replace("SMZL · v0.12.0", "TEST VECTORS ONLY");
   const manifest = JSON.parse(files["manifest.json"]);
   manifest.name = "TEST ONLY · Hegemon CPU vectors";
   files["manifest.json"] = JSON.stringify(manifest);

@@ -1,4 +1,3 @@
-import { openPage } from "./tabs.js";
 import { initPayments } from "./payments.js";
 import {
   FILE_SIZE,
@@ -237,9 +236,10 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
 $("lock").onclick = lock;
-$("dashboard").onclick = () => openPage("index.html");
+$("change-node").onclick = openSettings;
 function openSettings() {
   if (busy || payments.running()) return;
+  payments.settings(adding() ? null : record);
   $("networks").showModal();
   $("networks").scrollTop = 0;
 }

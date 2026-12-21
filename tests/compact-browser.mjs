@@ -170,8 +170,11 @@ try {
   await page.click("#submit");
   await header("idle", "Scan balance");
   await page.click("#account");
-  assert.equal(await page.inputValue("#wallet-url"), PUBLIC_RPC);
-  await page.fill("#wallet-url", url);
+  assert.equal(await page.textContent("#wallet-url"), PUBLIC_RPC);
+  await page.click("#change-node");
+  await page.fill("#node-url", url);
+  await page.click("#add-node button");
+  assert.equal(await page.textContent("#wallet-url"), url);
   async function result() {
     await page.waitForSelector("#inventory:visible, #feedback.error", { timeout: 1800000 });
     assert(await page.isVisible("#inventory"), await page.innerText("#feedback"));
