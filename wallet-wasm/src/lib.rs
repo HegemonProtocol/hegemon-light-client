@@ -111,9 +111,11 @@ mod tests {
 
     #[test]
     fn reject_unknown_shapes_and_tampering() {
-        let mut newer = *FRESH;
-        newer[..4].copy_from_slice(&21u32.to_le_bytes());
-        assert_eq!(store::open(PASSWORD, &newer), Err(Error::Format));
+        for version in [21u32, 22, 23] {
+            let mut newer = *FRESH;
+            newer[..4].copy_from_slice(&version.to_le_bytes());
+            assert_eq!(store::open(PASSWORD, &newer), Err(Error::Format));
+        }
         assert_eq!(
             store::open(b"wrong password", FRESH),
             Err(Error::Authentication)
