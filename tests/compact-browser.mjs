@@ -9,12 +9,23 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { json } from "./node.mjs";
 import { compactHandler, compactIndex } from "../ops/public-rpc/compact.mjs";
-import { PUBLIC_RPC } from "../extension/background-rpc.js";
+import { defaultRPC } from "../extension/background-rpc.js";
+import { TESTNET } from "../extension/rpc.js";
+import { identityFor, newEngine, openRequest } from "./engine-fixture.mjs";
 
 const pass = "disposable test passphrase";
-const { config, parameters } = json("wallet-identity");
+const testnet = process.argv.includes("--testnet");
+const network = testnet ? "testnet" : "mainnet";
+const identity = identityFor(network);
+const { config, parameters } = identity;
 const genesis = json("genesis");
+if (testnet) {
+  genesis.header = identity.header0;
+  genesis.latest.hash = identity.gh;
+  genesis.latest.timestamp = TESTNET.tip.timestampMs;
+}
 const GENESIS = genesis.latest.hash;
+console.log("Offline Chromium payment on", network);
 await mkdir("test-results", { recursive: true });
 const root = await mkdtemp(resolve("test-results/compact-wallet-"));
 const extension = join(root, "extension");
@@ -33,11 +44,14 @@ async function fixture() {
       "--exact",
       "--ignored",
     ],
-    { env: { ...process.env, HGN_TEST_DIR: root } },
+    { env: { ...process.env, HGN_TEST_DIR: root, HGN_TEST_NETWORK: network } },
   );
   return JSON.parse(await readFile(join(root, "inputs.json")));
 }
-const projection = compactIndex();
+const projection = compactIndex(
+  testnet ? resolve("target/testnet/release/thin-index") : undefined,
+  GENESIS,
+);
 const paths = [];
 let damage = false;
 const serveCompact = compactHandler({
@@ -135,10 +149,18 @@ try {
   const service = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const page = await context.newPage();
   await page.goto(new URL("wallet.html", service.url()).href);
+  if (testnet) {
+    await page.click("#settings");
+    await page.click('[data-network="testnet"]');
+    await page.waitForFunction(() => document.querySelector("#network-name").textContent === "Testnet");
+  }
   const chalkboard = page.locator("#scene .lab");
   async function header(state, value) {
     await page.locator('#wallet-balance[data-state="' + state + '"]').waitFor();
-    assert.equal(await page.innerText("#balance-amount"), value);
+    assert.equal(
+      await page.innerText("#balance-amount"),
+      testnet ? value.replace(" HGN", " Test HGN") : value,
+    );
   }
   async function unlock() {
     await page.locator("#password").waitFor();
@@ -170,7 +192,7 @@ try {
   await page.click("#submit");
   await header("idle", "Scan balance");
   await page.click("#account");
-  assert.equal(await page.textContent("#wallet-url"), PUBLIC_RPC);
+  assert.equal(await page.textContent("#wallet-url"), defaultRPC(network));
   await page.click("#change-node");
   await page.fill("#node-url", url);
   await page.click("#add-node button");
@@ -294,7 +316,10 @@ try {
       initial,
     );
     await page.waitForFunction(() => document.getElementById("elapsed").textContent !== "00:00");
-    await page.screenshot({ path: "test-results/payment.png", fullPage: true });
+    await page.screenshot({
+      path: testnet ? "test-results/payment-testnet.png" : "test-results/payment.png",
+      fullPage: true,
+    });
     console.log("Local proving underway. The clock and chalk hand are moving.");
     await result();
     assert.deepEqual(await page.evaluate(() => window.paymentStages), [
@@ -324,12 +349,22 @@ try {
     await page.reload();
     await page.locator("#more-wallets").waitFor();
     assert.equal(await page.innerText("#current-wallet"), "Loopback");
-    assert(
-      await page.evaluate(async () => {
-        const { loadWallet } = await import("./wallet-store.js");
-        return !(await loadWallet()).thinRevision && (await loadWallet("mainnet", 2)).thinRevision === 2;
-      }),
-    );
+    const journal = await page.evaluate(async (network) => {
+      const { loadWallet, loadPaymentState } = await import("./wallet-store.js");
+      const first = await loadWallet(network);
+      const { backup } = await loadWallet(network, 2);
+      const { revision, ledger } = await loadPaymentState(backup, network, 2);
+      return { first: first.thinRevision, revision, ledger };
+    }, network);
+    assert(!journal.first);
+    assert.equal(journal.revision, 2);
+    assert(journal.ledger);
+    const other = testnet ? "mainnet" : "testnet";
+    const { run } = await newEngine();
+    assert(run({ op: "hello", network: other, proving: false }).ok);
+    const open = openRequest(other);
+    assert.equal(run({ ...open, ledger: journal.ledger }).error, "storage");
+    assert(run(open).ok);
     await unlock();
     await header("ready", "0.00000000 HGN");
     await page.click("#account");

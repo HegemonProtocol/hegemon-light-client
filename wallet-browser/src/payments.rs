@@ -1,5 +1,6 @@
 //! Compact note ownership checks and the existing encrypted payment journal.
 use super::{
+    network::Network,
     session::Session,
     spend,
     thin_wire::{Output, Snapshot, FORMAT},
@@ -20,10 +21,7 @@ use transaction_circuit::{
     smallwood_poseidon2_v8_coinbase::poseidon2_v8_note_tree_compress as compress,
 };
 use wallet::{
-    poseidon2_v8_sync::{
-        encode_private_spend_candidate_action, project_private_spend_candidate_action,
-        Poseidon2V8OwnedNoteView,
-    },
+    poseidon2_v8_sync::Poseidon2V8OwnedNoteView,
     private_spend::{recover_private_spend_note, IssuedPrivateSpendAddresses},
     private_spend_build::{
         self as build, OutputRequest, SpendInput, SpendOperation, SpendReference,
@@ -55,17 +53,6 @@ pub struct State {
     inventory: Option<Inventory>,
 }
 
-// Keep the original derivation domains so existing reservations remain readable.
-fn cipher(store: &WalletStore) -> Result<ChaCha20Poly1305> {
-    local_cipher(
-        store,
-        #[cfg(not(feature = "testnet"))]
-        "hegemon.smzl.thin.local-reservations.v1",
-        #[cfg(feature = "testnet")]
-        "hegemon.testnet.4a815cc3.thin.local-reservations.v1",
-    )
-}
-
 pub(super) fn local_cipher(store: &WalletStore, context: &str) -> Result<ChaCha20Poly1305> {
     let keys = store.derived_keys()?.ok_or("locked")?;
     let seed = Zeroizing::new(keys.spend.to_bytes());
@@ -74,7 +61,7 @@ pub(super) fn local_cipher(store: &WalletStore, context: &str) -> Result<ChaCha2
 }
 
 impl State {
-    pub fn open(store: &WalletStore, ledger: Option<String>) -> Result<Self> {
+    pub fn open(store: &WalletStore, network: Network, ledger: Option<String>) -> Result<Self> {
         let Some(encoded) = ledger else {
             return Ok(Self::default());
         };
@@ -84,7 +71,7 @@ impl State {
         let data = STANDARD.decode(encoded).map_err(|_| "storage")?;
         let (nonce, body) = data.split_at_checked(12).ok_or("storage")?;
         let decrypted = Zeroizing::new(
-            cipher(store)?
+            local_cipher(store, network.ledger_domain())?
                 .decrypt(nonce.into(), body)
                 .map_err(|_| "storage")?,
         );
@@ -103,12 +90,12 @@ impl State {
         })
     }
 
-    fn seal(&self, store: &WalletStore) -> Result<String> {
+    fn seal(&self, store: &WalletStore, network: Network) -> Result<String> {
         let nonce = ChaCha20Poly1305::generate_nonce(&mut OsRng);
         let bytes = Zeroizing::new(self.attempts.encode());
         let mut file = nonce.to_vec();
         file.extend(
-            cipher(store)?
+            local_cipher(store, network.ledger_domain())?
                 .encrypt(&nonce, bytes.as_slice())
                 .map_err(|_| "storage")?,
         );
@@ -334,7 +321,6 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
         return Err(Error("address"));
     }
     let context = s.authority.context();
-    s.authority.authorize_current(s.target.0 + 1)?;
     s.store.require_launch_context(context)?;
     let reference = SpendReference {
         chain_id: context.chain_id(),
@@ -372,22 +358,7 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
     if nfs[0] != inv.notes[a].nullifier || b.is_some_and(|i| nfs[1] != inv.notes[i].nullifier) {
         return Err(Error("witness"));
     }
-    // The pinned library generates and verifies our own proof locally.
-    #[cfg(not(feature = "testnet"))]
-    let carrier = prepared.prove_authorized(context).map_err(|_| "proof")?;
-    #[cfg(feature = "testnet")]
-    let carrier = prepared.prove_local_candidate().map_err(|_| "proof")?;
-    let action = encode_private_spend_candidate_action(context, &carrier)?;
-    let (id, carrier) = project_private_spend_candidate_action(&action)?;
-    #[cfg(not(feature = "testnet"))]
-    let request =
-        wallet::private_spend_rpc::prepare_submit_request(context, s.target.0 + 1, &carrier)?;
-    #[cfg(feature = "testnet")]
-    let request = wallet::private_spend_rpc::prepare_submit_request_local_candidate(
-        &s.authority,
-        s.target.0 + 1,
-        &carrier,
-    )?;
+    let (id, request) = s.authority.prove(&prepared, s.target.0 + 1)?;
     s.payments.attempts.push(Attempt {
         id,
         nullifiers: nfs,
@@ -399,7 +370,7 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
     // The worker must commit the encrypted reservation before release.
     Ok(
         json!({"id":format!("0x{}",hex::encode(id)),"attempt":hex::encode(attempt),"request":request,
-        "ledger":s.payments.seal(&s.store)?}),
+        "ledger":s.payments.seal(&s.store, s.authority.network())?}),
     )
 }
 
@@ -410,6 +381,6 @@ pub fn ack(s: &mut Session, expected: [u8; 48]) -> Result<Value> {
     }
     a.acknowledged = true;
     let mut result = balance(s)?;
-    result["ledger"] = Value::String(s.payments.seal(&s.store)?);
+    result["ledger"] = Value::String(s.payments.seal(&s.store, s.authority.network())?);
     Ok(result)
 }

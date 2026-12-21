@@ -9,19 +9,19 @@ export function serveOperation(port, scanSession) {
     const scan = ["hello", "open", "compactResume", "compactPage", "compactFinish"];
     if (!scan.includes(message.op) && (scanSession || !["pay", "release", "ack"].includes(message.op)))
       throw Error();
+    // Never let a second handshake disagree with the storage and worker
+    // bindings, even if Rust rejected a malformed first message.
+    if (engine && message.op === "hello") return { error: "network" };
     if (!engine) {
       if (message.op !== "hello") throw Error();
       if (message.proving !== !scanSession) throw Error();
       network = message.network;
       walletId = message.walletId;
-      delete message.network;
       delete message.walletId;
       if (!Number.isSafeInteger(walletId) || walletId < 1) throw Error();
       if (!["mainnet", "testnet"].includes(network)) throw Error();
-      const name = network === "testnet" ? "testnet-engine.wasm" : "wallet-engine.wasm";
-      const file = await fetch(new URL(name, import.meta.url));
+      const file = await fetch(new URL("wallet-engine.wasm", import.meta.url));
       engine = await instantiateWallet(await file.arrayBuffer(), message.proving);
-      delete message.proving;
     }
     let previous;
     if (message.op === "open") {

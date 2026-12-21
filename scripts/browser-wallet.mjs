@@ -81,7 +81,7 @@ function prepareWallet(meta, dir) {
   );
 }
 
-export function browserWallet(meta, env, flags, testnet = false) {
+export function browserWallet(meta, env, flags) {
   // Avoid recompiling the entire port when building unchanged sources.
   mkdirSync("target", { recursive: true });
   const dir = mkdtempSync("target/wallet-");
@@ -99,7 +99,6 @@ export function browserWallet(meta, env, flags, testnet = false) {
   }
   const target = "wasm32-wasip1-threads";
   const common = ["--manifest-path", "wallet-browser/Cargo.toml", "--locked"];
-  if (testnet) common.push("--features", "testnet");
   const opts = { env: { ...env, CARGO_ENCODED_RUSTFLAGS: flags.join("\x1f") } };
   // A cdylib has no main(). Link the toolchain's WASI reactor so the
   // initial thread and its TLS are ready before Rayon starts any workers.

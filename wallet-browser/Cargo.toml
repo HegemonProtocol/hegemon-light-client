@@ -9,12 +9,9 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
-[features]
-testnet = ["wallet/private-spend-dev-artifacts"]
-
 [dependencies]
 rayon = "1.12"
-wallet = { path = "port", default-features = false }
+wallet = { path = "port", default-features = false, features = ["private-spend-dev-artifacts"] }
 synthetic-crypto = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
 hegemon-hash384 = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }
 protocol-kernel = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48" }

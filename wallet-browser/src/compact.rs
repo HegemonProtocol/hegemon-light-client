@@ -4,7 +4,7 @@
 use super::{
     compact_wire::Block,
     payments::{accept_snapshot, canonical, local_cipher},
-    session::{hex_bytes, Session, GENESIS},
+    session::{hex_bytes, Session},
     thin_wire::{Candidate, Output, Snapshot, FORMAT},
     Error, Result,
 };
@@ -25,10 +25,6 @@ use transaction_circuit::{
 };
 use zeroize::Zeroizing;
 
-#[cfg(not(feature = "testnet"))]
-const DOMAIN: &str = "hegemon.smzl.compact.cursor.v1";
-#[cfg(feature = "testnet")]
-const DOMAIN: &str = "hegemon.testnet.4a815cc3.compact.cursor.v1";
 const MAX_PAGE: usize = 4 << 20;
 const MAX_CACHE: usize = 32 << 20;
 
@@ -64,7 +60,7 @@ impl State {
         let data = STANDARD.decode(cache).map_err(|_| "storage")?;
         let (nonce, body) = data.split_at_checked(12).ok_or("storage")?;
         let opened = Zeroizing::new(
-            local_cipher(&s.store, DOMAIN)?
+            local_cipher(&s.store, s.authority.network().cache_domain())?
                 .decrypt(nonce.into(), body)
                 .map_err(|_| "storage")?,
         );
@@ -85,7 +81,7 @@ impl State {
         let nonce = ChaCha20Poly1305::generate_nonce(&mut OsRng);
         let mut data = nonce.to_vec();
         data.extend(
-            local_cipher(&s.store, DOMAIN)?
+            local_cipher(&s.store, s.authority.network().cache_domain())?
                 .encrypt(&nonce, plain.as_slice())
                 .map_err(|_| "storage")?,
         );
@@ -141,7 +137,7 @@ pub(super) fn resume(s: &mut Session, cache: Option<String>) -> Result<Value> {
     let state = cache
         .and_then(|x| State::restore(s, x).ok())
         .unwrap_or(State {
-            hash: hex_bytes(GENESIS)?,
+            hash: hex_bytes(s.authority.network().genesis())?,
             ..Default::default()
         });
     let cursor = state.cursor();
@@ -160,7 +156,7 @@ pub(super) fn page(s: &mut Session, page: String) -> Result<Value> {
     if raw.len() < 76
         || raw.len() > MAX_PAGE
         || &raw[..4] != b"HGC1"
-        || raw[4..36] != hex_bytes::<32>(GENESIS)?
+        || raw[4..36] != hex_bytes::<32>(s.authority.network().genesis())?
         || raw[36..68] != state.hash
     {
         return Err(Error("compact"));

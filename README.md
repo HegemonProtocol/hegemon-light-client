@@ -125,4 +125,4 @@ npm run bench:wallet
 npm run test:compact
 ```
 
-The first suite checks formatting, Rust, RPC boundaries, scanner and publisher tooling, archive contents, wallet recovery and the animation. The payment tests exercise the native wallet and generate real Chromium proofs in Compact with independent native verification on a synthetic loopback chain. See [test details](tests/README.md), [scanner design](docs/thin-client.md), [load tests](docs/scanner-capacity.md) and [server operations](ops/public-rpc/README.md).
+The first suite checks formatting, Rust, RPC boundaries, scanner and publisher tooling, archive contents, network isolation, wallet recovery and the animation. `npm run bench:wallet` runs the native wallet tests and `npm run test:compact`. The latter generates real Chromium proofs on synthetic mainnet and testnet histories and independently checks their authorization with the native wallet. See [test details](tests/README.md), [scanner design](docs/thin-client.md), [load tests](docs/scanner-capacity.md) and [server operations](ops/public-rpc/README.md).

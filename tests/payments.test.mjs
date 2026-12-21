@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { atoms, hgn } from "../extension/payments.js";
 import { transact } from "../extension/wallet-session.js";
+import { SMZL, TESTNET } from "../extension/rpc.js";
 import { walletClient, rpcClient, spendEnvelope } from "../ops/lib/rpc.js";
 import { gateway } from "../ops/public-rpc/gateway.mjs";
 import { backgroundRequest } from "../extension/background-rpc.js";
@@ -10,6 +11,7 @@ import { serve, json } from "./node.mjs";
 
 const framing = Buffer.alloc(6300, 99);
 framing.write("HGPSLC02");
+framing.write(SMZL.chainId.slice(2), 72, "hex");
 framing.write("SMZL", 5784);
 const request = {
   family_id: 1,
@@ -19,6 +21,23 @@ const request = {
   public_args: framing.toString("base64"),
 };
 const id = "0x" + "ba".repeat(48);
+
+test("both wallet boundaries reject a foreign payment before any network request", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("foreign payment sent"));
+  for (const [selected, foreign] of [
+    [SMZL, TESTNET],
+    [TESTNET, SMZL],
+  ]) {
+    const body = Buffer.from(framing);
+    body.write(foreign.chainId.slice(2), 72, "hex");
+    const proof = { ...request, public_args: body.toString("base64") };
+    assert.equal(spendEnvelope(proof, foreign).public_args, proof.public_args);
+    assert.throws(() => spendEnvelope(proof, selected), /different network/);
+    const rpc = walletClient("https://rpc.example.org/", undefined, selected);
+    await assert.rejects(rpc.submit(proof, id), /different network/);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+});
 
 test("retired client options never authorize sharing a scan key", async () => {
   for (const options of [
@@ -43,6 +62,52 @@ test("A scan session worker cannot authorize a payment", async () => {
   const password = Uint8Array.of(1, 2, 3);
   await assert.rejects(transact({ scanner, url, payment: { url }, password }), /Confirm/);
   assert.deepEqual(password, new Uint8Array(3));
+});
+
+test("a mismatched payment worker is stopped before receiving the passphrase or contacting the RPC", async (t) => {
+  const url = "https://rpc.example.org/";
+  const original = globalThis.Worker;
+  t.after(() => {
+    if (original === undefined) delete globalThis.Worker;
+    else globalThis.Worker = original;
+  });
+  for (const [network, selected, other] of [
+    ["mainnet", SMZL, TESTNET],
+    ["testnet", TESTNET, SMZL],
+  ]) {
+    for (const reply of [
+      { protocol: 1 },
+      { protocol: 2, genesis: other.tip.hash, proving: true },
+      { protocol: 2, genesis: selected.tip.hash, proving: false },
+    ]) {
+      let stopped = false;
+      const messages = [];
+      globalThis.Worker = class {
+        postMessage(message) {
+          messages.push(message);
+          this.onmessage({ data: { ok: reply } });
+        }
+        terminate() {
+          stopped = true;
+        }
+      };
+      const password = Uint8Array.of(1, 2, 3);
+      await assert.rejects(
+        transact({
+          url,
+          network,
+          walletId: 2,
+          password,
+          payment: { url },
+          signal: new AbortController().signal,
+        }),
+        /bundled wallet/,
+      );
+      assert.deepEqual(messages, [{ op: "hello", network, walletId: 2, proving: true }]);
+      assert(stopped);
+      assert.deepEqual(password, new Uint8Array(3));
+    }
+  }
 });
 
 test("background transport resumes throttled reads and never retries a submission", async (t) => {

@@ -45,7 +45,7 @@ function channel(send, signal) {
 
 export async function transact({
   url,
-  network = "mainnet",
+  network,
   walletId,
   backup,
   address,
@@ -90,7 +90,9 @@ export async function transact({
     const hello = await local
       .call({ op: "hello", network, walletId, proving: Boolean(payment) })
       .finally(() => clearTimeout(startup));
-    if (hello.protocol !== 1) throw Error(unavailable);
+    const genesis = networkFor(network).tip.hash;
+    if (hello.protocol !== 2 || hello.genesis !== genesis || hello.proving !== Boolean(payment))
+      throw Error(unavailable);
     const { config, parameters, canSubmit } = await read("capabilities");
     if (payment && !canSubmit) throw Error("This node does not allow public submission.");
     const { height, hash, timestampMs } = await read("tip");
@@ -111,7 +113,7 @@ export async function transact({
       address,
       config,
       parameters,
-      genesis: networkFor(network).tip.hash,
+      genesis,
       height,
       hash,
     });
@@ -168,7 +170,7 @@ export async function transact({
     try {
       stage(3);
       const ack = await backgroundRequest(
-        { op: "submit", url, network, request: spendEnvelope(request), id },
+        { op: "submit", url, network, request: spendEnvelope(request, networkFor(network)), id },
         signal,
       );
       const updated = await local.call({ op: "ack", hash: ack });

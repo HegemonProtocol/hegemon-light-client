@@ -97,23 +97,18 @@ if (!vectors) {
   for (const key of ["chainId", "rulesHash"]) assert.equal(SMZL[key], network[key]);
   for (const key of Object.keys(SMZL.tip)) assert.equal(SMZL.tip[key], network.tip[key]);
 }
-// The vector bundle exercises only header verification. Keep all payment
-// engines out of this test-only network, and build them once per release.
+// The vector bundle exercises only header verification.
 const engine = vectors ? { packages: [] } : browserWallet(meta, env, flags);
-const testnet = vectors ? { packages: [] } : browserWallet(meta, env, flags, true);
 if (!vectors)
   for (const path of [process.cwd(), cargoHome, sysroot])
-    assert.ok(
-      !engine.wasm.includes(path + "/") && !testnet.wasm.includes(path + "/"),
-      "The wallet engine contains a local build path",
-    );
+    assert.ok(!engine.wasm.includes(path + "/"), "The wallet engine contains a local build path");
 
 // Cargo crates can share license text. Collect each unique notice once.
 const files = {
   ...(vectors && { "verifier.wasm": wasm }),
   "contacts.js": await bundleModule("extension/contacts.js"),
   "wallet.wasm": wallet,
-  ...(!vectors && { "wallet-engine.wasm": engine.wasm, "testnet-engine.wasm": testnet.wasm }),
+  ...(!vectors && { "wallet-engine.wasm": engine.wasm }),
 };
 const notices = new Map();
 for (const name of ["bech32"]) {
@@ -123,9 +118,7 @@ for (const name of ["bech32"]) {
   if (!notices.has(license)) notices.set(license, []);
   notices.get(license).push(name + " " + version);
 }
-const dependencies = new Map(
-  [...meta.packages, ...engine.packages, ...testnet.packages].map((pkg) => [pkg.id, pkg]),
-);
+const dependencies = new Map([...meta.packages, ...engine.packages].map((pkg) => [pkg.id, pkg]));
 for (const pkg of dependencies.values()) {
   if (!pkg.source) continue;
   let dir = dirname(pkg.manifest_path);

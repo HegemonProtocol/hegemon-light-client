@@ -47,7 +47,7 @@ export async function readJson(response, limit, label = "RPC", reviver) {
 
 // Rebuild the exact public v0.12 PrivateSpend envelope. The wallet worker
 // never selects the RPC method or adds fields to the public request.
-export function spendEnvelope(request) {
+export function spendEnvelope(request, network) {
   const body = request?.public_args;
   if (
     request?.family_id !== 1 ||
@@ -68,6 +68,14 @@ export function spendEnvelope(request) {
     btoa(bytes) !== body
   )
     throw new Error("Invalid local proof carrier.");
+  // HGPSLC02 encodes the public chain ID at bytes 72..104. The two wallet
+  // boundaries know the selected network. The generic gateway checks framing only.
+  if (network !== undefined) {
+    const chainId = Array.from(bytes.slice(72, 104), (c) =>
+      c.charCodeAt(0).toString(16).padStart(2, "0"),
+    ).join("");
+    if ("0x" + chainId !== network.chainId) throw Error("Payment belongs to a different network.");
+  }
   return {
     binding_circuit: 12,
     binding_crypto: 7,
@@ -153,7 +161,7 @@ export function walletClient(input, signal, network = SMZL) {
     },
     async submit(request, expected) {
       if (!/^0x[0-9a-f]{96}$/.test(expected)) throw new Error("Invalid local action ID.");
-      const [ack] = await batch(["hegemon_submitAction", spendEnvelope(request)]);
+      const [ack] = await batch(["hegemon_submitAction", spendEnvelope(request, network)]);
       const hash = ack?.tx_hash ?? ack?.tx_id;
       if (
         ack?.success !== true ||

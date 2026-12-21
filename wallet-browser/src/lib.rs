@@ -3,6 +3,7 @@
 mod compact;
 #[path = "../../src/compact_wire.rs"]
 mod compact_wire;
+mod network;
 mod payments;
 mod session;
 mod spend;
@@ -11,11 +12,12 @@ mod thin_wire;
 
 use serde_json::json;
 use session::{Error, Result, Session};
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use zeroize::Zeroize;
 
 #[derive(Default)]
 struct Engine {
+    binding: OnceCell<session::Binding>,
     state: Option<Session>,
     input: Vec<u8>,
     reply: Vec<u8>,
@@ -55,7 +57,7 @@ pub extern "C" fn run(json_len: usize) -> usize {
         let (message, store) = e.input.split_at(json_len);
         let result = serde_json::from_slice(message)
             .map_err(|_| Error("invalid"))
-            .and_then(|req| session::handle(store, &mut e.state, req));
+            .and_then(|req| session::handle(store, &mut e.state, req, &e.binding));
         e.input.zeroize();
         let reply = match result {
             Ok(value) => json!({"ok":value}),

@@ -25,11 +25,13 @@ Compact trusts the selected RPC for chain history, the latest state and complete
 
 The selected RPC and encrypted scan cache belong to one wallet and one network. A scan starts at genesis unless there is a usable cache for that RPC. An unavailable Compact service stops the scan.
 
-## Browser and server builds
+The extension ships one `wallet-engine.wasm` for Compact scans and payments. Every operation gets fresh WASM memory. The worker selects mainnet or testnet and a scan or payment role before reading from the RPC. Rust accepts this selection once. The tab checks the returned genesis and role. A scan instance cannot prove or acknowledge a payment. The small `wallet.wasm` module handles offline wallet creation and backup access.
 
-The mainnet engine embeds the release manifest. The testnet engine is a separate WASM build that enables the development payment path and pins its own manifest, chain ID and genesis. Both engines check network identity, manifest and spend parameters before opening a wallet. Both use the upstream PrivateSpend prover.
+The engine embeds both manifests and genesis hashes. It checks the selected identity, manifest, spend parameters and next block height before opening the encrypted wallet. On mainnet the upstream release authority must authorize the spend. On testnet the development authority must match the pinned testnet manifest and its validity window. Both paths use the same upstream PrivateSpend prover. A failed check stops the operation. The tab and the background worker also check the public chain ID in the completed payment before submission.
 
-Mainnet and testnet use different IndexedDB databases and reservation key contexts. Within a network the original wallet keeps the v0.8.0 storage keys. Additional wallets get permanent numeric IDs. The selected ID is a startup preference. The private worker uses the tab’s wallet ID, checks the encrypted backup and verifies the journal revision before writing reservations. Renaming changes only the display label. Names and the selected ID are local, unencrypted metadata. The scan and submit requests omit them.
+Mainnet and testnet use different IndexedDB databases and retain their original encryption key derivation domains for scan caches and payment reservations. An unreadable cache triggers a fresh scan. An unreadable payment journal blocks the operation to keep reserved funds safe.
+
+Within a network the original wallet keeps the v0.8.0 storage keys. Additional wallets get permanent numeric IDs. The selected ID is a startup preference. The private worker uses the tab’s wallet ID, checks the encrypted backup and verifies the journal revision before writing reservations. Renaming changes only the display label. Names and the selected ID are local, unencrypted metadata. The scan and submit requests omit them.
 
 The extension refuses to import an identical encrypted backup twice, including on another network. It cannot recognize independently re-encrypted copies or wallets in other profiles. Use one copy of a wallet at a time. Each wallet must have its own offline backup. A backup contains neither the display name nor local payment reservations.
 
