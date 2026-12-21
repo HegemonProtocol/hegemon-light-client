@@ -75,6 +75,7 @@ mod tests {
 
     const PASSWORD: &[u8] = b"disposable test passphrase";
     const NATIVE: &[u8; FILE_SIZE] = include_bytes!("../../tests/fixtures/wallet-v20.bin");
+    const FRESH: &[u8; FILE_SIZE] = include_bytes!("../../tests/fixtures/wallet-v20-fresh.bin");
 
     #[test]
     fn reject_empty_entropy_and_wipe_failed_requests() {
@@ -93,6 +94,7 @@ mod tests {
     #[test]
     fn native_store_and_address() {
         let address = store::open(PASSWORD, NATIVE).unwrap();
+        assert_eq!(store::open(PASSWORD, FRESH).unwrap(), address);
         assert_eq!(
             format!("{:x}", Sha256::digest(&address)),
             "00eac1b27a53374fc19dff1796537e17f31d28dec947c84fb453533b3178bab4"
@@ -109,6 +111,13 @@ mod tests {
 
     #[test]
     fn reject_unknown_shapes_and_tampering() {
+        let mut newer = *FRESH;
+        newer[..4].copy_from_slice(&21u32.to_le_bytes());
+        assert_eq!(store::open(PASSWORD, &newer), Err(Error::Format));
+        assert_eq!(
+            store::open(b"wrong password", FRESH),
+            Err(Error::Authentication)
+        );
         for offset in [0, 4, 28, 48] {
             let mut file = *NATIVE;
             file[offset] = 0xff;

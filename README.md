@@ -49,6 +49,8 @@ Select the **wallet name** in the header, or **Switch or add wallet** on the unl
 
 The extension remembers the last wallet selected on each network. Open tabs keep their own selection. Each wallet remembers its own wallet RPC for Compact scans. Before sending, check the wallet name under **From** on the review screen.
 
+**Restoring a native wallet.** Use a copy of the original 948-byte encrypted v20 backup from `walletd --mode create` or `private-spend bootstrap-new`, saved before the first sync. Both creation methods work without a conversion step. If the file picker hides the backup, give the copy a `.db` extension. Choose the correct network, restore the copy, compare the full primary address with the native wallet and scan from genesis. Use the native wallet for databases with history or additional addresses. Pending payment records stay with the client that created them, so only spend from one client at a time.
+
 ## Scan your balance
 
 Select **Balance & send → Scan balance**. The wallet uses Compact on mainnet and testnet. It downloads public encrypted notes and spends, finds your notes locally, and builds the information required to spend them. Your keys stay on this device. The RPC sees your IP, timing and requested ranges. It can supply an incomplete or inaccurate history and misreport your balance.

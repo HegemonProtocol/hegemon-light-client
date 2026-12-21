@@ -15,7 +15,7 @@ import { initWalletPicker, suggestedName } from "./wallet-picker.js";
 const $ = (id) => document.getElementById(id);
 const TIMEOUT = 5 * 60 * 1000;
 const fileHint =
-  "Choose an original .db backup from this wallet. Use the native wallet for a database with history.";
+  "Choose an original .db backup from Chromium or a fresh native wallet. Use the native wallet for a database with history.";
 const wasmError = "Wallet unavailable. Rebuild the extension and reload it with wallet.wasm included.";
 const screens = {
   create: [
@@ -25,7 +25,7 @@ const screens = {
   ],
   restore: [
     "Restore from backup",
-    "Choose the original encrypted .db file you saved with this wallet.",
+    "Choose the original encrypted .db backup from Chromium or a fresh native wallet.",
     "Restore wallet",
   ],
   unlock: ["Unlock wallet", "", "Unlock wallet"],

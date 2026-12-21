@@ -72,7 +72,11 @@ struct History {
     recovery: (Empty, Empty),
 }
 
-fn state(root: &[u8; 32], keys: &Keys) -> Result<Zeroizing<Vec<u8>>, Error> {
+fn state(
+    root: &[u8; 32],
+    keys: &Keys,
+    next_address_index: u32,
+) -> Result<Zeroizing<Vec<u8>>, Error> {
     let spend = keys.spend.as_slice();
     let view = keys.view.as_slice();
     let enc = keys.encryption.as_slice();
@@ -92,7 +96,7 @@ fn state(root: &[u8; 32], keys: &Keys) -> Result<Zeroizing<Vec<u8>>, Error> {
         incoming,
         Some((incoming, nullifier.as_slice(), auth.as_slice())),
         Some((view, div)),
-        1u32, // address zero issued
+        next_address_index,
         History {
             private_spend_issued: (1, vec![]),
             ..History::default()
@@ -125,7 +129,7 @@ pub fn create(password: &[u8], random: &[u8; 60]) -> Result<(Vec<u8>, String), E
         return Err(Error::Internal);
     }
     let keys = Keys::derive(root);
-    let mut bytes = state(root, &keys)?;
+    let mut bytes = state(root, &keys, 1)?;
     cipher(password, salt)?
         .encrypt_in_place(nonce.into(), salt, &mut *bytes)
         .map_err(|_| Error::Internal)?;
@@ -158,8 +162,40 @@ pub fn open(password: &[u8], backup: &[u8]) -> Result<String, Error> {
         .map_err(|_| Error::Authentication)?;
     let root: &[u8; 32] = bytes[ROOT_OFFSET..ROOT_OFFSET + 32].try_into().unwrap();
     let keys = Keys::derive(root);
-    if !bool::from(bytes.ct_eq(&state(root, &keys)?)) {
+    // walletd reads the primary address without advancing the counter.
+    // bootstrap-new and Chromium issue it explicitly. Both register address
+    // zero for scanning and must match the entire empty state.
+    let fresh = bytes.ct_eq(&state(root, &keys, 0)?);
+    let issued = bytes.ct_eq(&state(root, &keys, 1)?);
+    if !bool::from(fresh | issued) {
         return Err(Error::Format);
     }
     keys.address()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reject_authenticated_backup_with_another_index() {
+        let password = b"disposable test passphrase";
+        let root = [42; 32];
+        let salt = [7u8; 16];
+        let nonce = [8u8; 12];
+        let mut bytes = state(&root, &Keys::derive(&root), 2).unwrap();
+        cipher(password, &salt)
+            .unwrap()
+            .encrypt_in_place((&nonce).into(), &salt, &mut *bytes)
+            .unwrap();
+        let backup = bincode::serialize(&WalletFile {
+            version: VERSION,
+            salt: &salt,
+            nonce: &nonce,
+            ciphertext: &bytes,
+        })
+        .unwrap();
+        assert_eq!(backup.len(), FILE_SIZE);
+        assert_eq!(open(password, &backup), Err(Error::Format));
+    }
 }

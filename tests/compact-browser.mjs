@@ -164,7 +164,7 @@ try {
   await page.setInputFiles("#file", {
     name: "backup.db",
     mimeType: "application/octet-stream",
-    buffer: await readFile("tests/fixtures/wallet-v20.bin"),
+    buffer: await readFile("tests/fixtures/wallet-v20-fresh.bin"),
   });
   await page.fill("#password", pass);
   await page.click("#submit");

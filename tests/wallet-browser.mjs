@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 const extension = resolve("dist/chromium");
 const pass = "disposable test passphrase";
 const native = await readFile("tests/fixtures/wallet-v20.bin");
+const freshNative = await readFile("tests/fixtures/wallet-v20-fresh.bin");
 const output = "test-results";
 await mkdir(output, { recursive: true });
 
@@ -186,15 +187,21 @@ await exercise(async (page) => {
   await page.locator("#scan").waitFor();
   assert.equal(await page.locator("#choose-scanning").count(), 0);
 });
-await exercise(async (page) => {
-  await page.click("#switch");
-  await select(page, "#file", native);
-  await submit(page, pass);
-  assert.equal(
-    hash(await ready(page)),
-    "00eac1b27a53374fc19dff1796537e17f31d28dec947c84fb453533b3178bab4",
-  );
-});
+// The same native test wallet before and after explicitly issuing address zero.
+for (const fixture of [freshNative, native]) {
+  await exercise(async (page) => {
+    await page.click("#switch");
+    await select(page, "#file", fixture);
+    await submit(page, pass);
+    const address = await ready(page);
+    assert.equal(hash(address), "00eac1b27a53374fc19dff1796537e17f31d28dec947c84fb453533b3178bab4");
+    await page.reload();
+    await page.getByText("Unlock wallet", { exact: true }).first().waitFor();
+    await submit(page, pass);
+    assert.equal(await ready(page), address);
+    assert.deepEqual(await download(page, "#export"), fixture);
+  });
+}
 console.log(
   "Fresh profiles recovered browser and native Hegemon v20 backups, rejecting malformed files.",
 );
