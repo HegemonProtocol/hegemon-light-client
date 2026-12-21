@@ -12,7 +12,7 @@
   "host_permissions": [
     "http://127.0.0.1/*",
     "https://static.176.218.29.2.clients.your-server.de/*",
-    "https://static.77.36.222.5.clients.your-server.de/*"
+    "https://testnet.hegemonprotocol.com/*"
   ],
   "optional_host_permissions": ["http://localhost/*", "https://*/*"],
   "content_security_policy": {

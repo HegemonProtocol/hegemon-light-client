@@ -17,10 +17,11 @@ import {
   thinDestination,
   scannerPin,
 } from "../extension/thin.js";
-import { PUBLIC_RPC as url, TESTNET_RPC } from "../extension/background-rpc.js";
+import { PUBLIC_RPC as url } from "../extension/background-rpc.js";
 import { keyId, sealScan, openScan, scanSuite, scanSize } from "../extension/scan-crypto.js";
 import { TESTNET } from "../extension/rpc.js";
 
+const TESTNET_SCANNER_RPC = "https://static.77.36.222.5.clients.your-server.de/";
 const fields = { height: 0, hash: GENESIS, key: "A".repeat(4224), recipient: "0x" + "23".repeat(32) };
 async function newScanner() {
   const keys = await scanSuite.kem.generateKeyPair();
@@ -101,7 +102,7 @@ test("The key is encrypted, scoped to one origin and tip, never retried or echoe
 
 test("Pinned scanner keys are distinct and cannot be replaced or downgraded by HTTP", async (t) => {
   const main = Buffer.from(scannerPin("mainnet", consent), "base64");
-  const other = Buffer.from(scannerPin("testnet", thinDestination(TESTNET_RPC)), "base64");
+  const other = Buffer.from(scannerPin("testnet", thinDestination(TESTNET_SCANNER_RPC)), "base64");
   assert.equal(main.length, 1568);
   assert.equal(other.length, 1568);
   assert.notDeepEqual(main, other);
@@ -120,7 +121,7 @@ test("Pinned scanner keys are distinct and cannot be replaced or downgraded by H
   for (const root of [
     "https://scanner.invalid/",
     url.replace(".de/", ".de:9000/"),
-    TESTNET_RPC,
+    TESTNET_SCANNER_RPC,
     "http://localhost:8000/",
   ]) {
     const unknown = { ...status, url: root, consent: thinDestination(root) };
@@ -247,7 +248,7 @@ test("The public follower stops serving on inconsistent data and rebuilds on rol
 });
 
 test("Testnet checks the scanner identity before disclosing any key", async (t) => {
-  const url = TESTNET_RPC,
+  const url = TESTNET_SCANNER_RPC,
     consent = thinDestination(url);
   let calls = 0;
   t.mock.method(globalThis, "fetch", async (_, options) => {

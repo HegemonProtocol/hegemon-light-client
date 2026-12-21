@@ -57,7 +57,10 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
     }
   }
   function preferredServer() {
-    return localStorage.getItem(rpcKey()) || rpc;
+    const saved = localStorage.getItem(rpcKey());
+    if (network === "testnet" && saved === "https://static.77.36.222.5.clients.your-server.de/")
+      return rpc;
+    return saved || rpc;
   }
   // Only wallet activation can automatically refresh a saved scan.
   function open() {

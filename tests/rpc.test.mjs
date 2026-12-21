@@ -55,6 +55,7 @@ test("distribution contains the checked release Wasm and no test or page integra
     assert.equal(files[obsolete], undefined);
   const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(TESTNET_RPC, "https://testnet.hegemonprotocol.com/");
   assert.deepEqual(manifest.host_permissions, [
     "http://127.0.0.1/*",
     PUBLIC_RPC + "*",

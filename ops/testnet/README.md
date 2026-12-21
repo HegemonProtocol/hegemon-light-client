@@ -4,7 +4,7 @@ The thin wallet uses one independently operated v0.12 development chain. Test HG
 
 | Property | Value |
 | --- | --- |
-| HTTPS JSON-RPC | `https://static.77.36.222.5.clients.your-server.de/` |
+| HTTPS JSON-RPC | `https://testnet.hegemonprotocol.com/` |
 | Scanner | [GET status and POST scans](https://static.77.36.222.5.clients.your-server.de/wallet-sync/v1/thin) |
 | [Manifest](../../wallet-browser/testnet.json) | `development` with PrivateSpend only |
 | Genesis | `0x4a815cc3651a6c042e6b088b7aaeba73eb9328792cd8bb242a909e1eab99c279` |

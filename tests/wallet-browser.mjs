@@ -243,6 +243,9 @@ await exercise(async (page) => {
   assert.equal(await page.locator("#contact-list .contact-row").count(), 0);
   await page.click("#contacts-close");
   await responsive(page);
+  await page.evaluate(() =>
+    localStorage.setItem("compactRPC:testnet:1", "https://static.77.36.222.5.clients.your-server.de/"),
+  );
   await page.click("#account");
   assert.equal(await page.inputValue("#wallet-url"), TESTNET_RPC);
   await page.click("#settings");
