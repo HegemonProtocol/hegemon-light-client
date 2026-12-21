@@ -381,6 +381,22 @@ textarea {
   padding: 11px 14px;
   min-width: 0;
 }
+.passphrase {
+  position: relative;
+}
+.passphrase:has(.caps-lock:not(:empty)) input {
+  padding-right: 120px;
+}
+.caps-lock {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: #ffce85;
+  font-size: 13px;
+  font-weight: 600;
+}
 input:focus,
 textarea:focus {
   border-color: var(--teal);

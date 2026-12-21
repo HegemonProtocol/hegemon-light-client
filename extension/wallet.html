@@ -241,10 +241,16 @@
               <input id="file" type="file" accept=".db" />
             </div>
             <label for="password">Passphrase <span id="length" class="hint">12+ characters</span></label>
-            <input id="password" type="password" autocomplete="off" spellcheck="false" required />
+            <div class="passphrase">
+              <input id="password" type="password" autocomplete="off" spellcheck="false" required />
+              <span class="caps-lock" role="status"></span>
+            </div>
             <div id="repeat">
               <label for="confirmation">Confirm passphrase</label>
-              <input id="confirmation" type="password" autocomplete="off" spellcheck="false" />
+              <div class="passphrase">
+                <input id="confirmation" type="password" autocomplete="off" spellcheck="false" />
+                <span class="caps-lock" role="status"></span>
+              </div>
             </div>
             <p class="warning" id="warning">
               Keep your passphrase and backup separate. You need both to recover your wallet.
@@ -377,7 +383,10 @@
                 usually takes about five minutes. Keep this tab open.
               </p>
               <label for="pay-password">Confirm with your wallet passphrase</label>
-              <input id="pay-password" type="password" autocomplete="off" required />
+              <div class="passphrase">
+                <input id="pay-password" type="password" autocomplete="off" required />
+                <span class="caps-lock" role="status"></span>
+              </div>
               <button id="confirm-send" class="primary">Prove and send</button>
             </form>
             <button id="back">Back to receive</button>

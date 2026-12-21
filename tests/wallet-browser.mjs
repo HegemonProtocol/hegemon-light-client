@@ -81,6 +81,14 @@ let backup, original;
 await exercise(async (page, context, service) => {
   await responsive(page);
   await page.screenshot({ path: output + "/wallet-create.png", fullPage: true });
+  await page.focus("#password");
+  const warning = page.getByText("Caps Lock is on", { exact: true });
+  await page.dispatchEvent("#password", "keydown", { key: "A", modifierCapsLock: true });
+  assert(await warning.isVisible());
+  await page.focus("#confirmation");
+  assert(await page.locator("#confirmation + .caps-lock").isVisible());
+  await page.dispatchEvent("#confirmation", "keyup", { key: "CapsLock", modifierCapsLock: false });
+  assert.equal(await warning.count(), 0);
   const other = await context.newPage();
   await other.goto(page.url());
   await other.locator("#confirmation").waitFor();
