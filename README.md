@@ -21,6 +21,21 @@ Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** 
 
 [Watch the chalkboard animation](docs/scientist.webp) or [see the courier](docs/courier.webp). For an interactive demo, run `npm run preview` after building and open `test-results/Hegemon-Scientist.html`. Use **Next step** to simulate the payment stages. This offline page has no wallet forms and makes no network requests.
 
+## Package for the Chrome Web Store
+
+From the repository root, install dependencies with `npm ci --ignore-scripts` on a fresh checkout. After editing the extension, run:
+
+```sh
+npm run package:chrome
+```
+
+The command rebuilds the extension and checks the release archive. Upload `dist/hegemon-light-client.zip` after the checks pass. The archive has `manifest.json` at its root. Chrome Web Store accepts the ZIP and handles signing.
+
+1. Sign in to the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole). Register and pay the one-time fee if this is your first submission.
+2. Choose **New item** and upload the ZIP. For an update, open the existing item, increase the `version` in `extension/manifest.json` above the uploaded version, rebuild, and upload under **Package**.
+3. Complete the listing with an icon, screenshots and a description. In **Privacy**, provide a policy URL and explain the RPC permissions. Disclose that optional Thin scanning gives the selected server the wallet's address decryption key after approval. The spending key stays on the device.
+4. Choose **Submit for review**. See [Google's publishing instructions](https://developer.chrome.com/docs/webstore/publish).
+
 ## Switch or add a wallet
 
 Select the **wallet name** in the header, or **Switch or add wallet** on the unlock screen. The list shows only wallets on the current network. A checkmark marks the selected wallet.

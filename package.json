@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "package:chrome": "npm run build && node --test tests/rpc.test.mjs",
     "test": "cargo test --workspace --locked && npm run build && node scripts/build.mjs --vectors && node --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs && node tests/wallet-browser.mjs && node tests/scan-browser.mjs && node tests/range-browser.mjs && node tests/local-testnet.mjs && node tests/journey-browser.mjs",
     "test:compact": "COMPACT_SEND=1 npm run test:thin",
