@@ -75,6 +75,7 @@ test("wrong chain, stale observations, busy nodes and oversized responses are re
     await assert.rejects(explorerSource(signal).identify(verifier.network), reason);
   }
   await reject({ genesis_hash: "0x" + "00".repeat(32) }, /Wrong network/);
+  await reject({ node_release: "0.12.0" }, /Wrong network/);
   await reject({ manifest_digest: "" }, /Wrong network/);
   await reject({ chain_id: "" }, /Wrong network/);
   await reject({ updated_at: new Date(Date.now() - 40000).toISOString() }, /stale/);

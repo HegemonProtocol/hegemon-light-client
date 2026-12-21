@@ -8,6 +8,15 @@ The browser tests assemble a [disposable dashboard](dashboard/) using the mainne
 
 The offline local testnet test replays the public testnet genesis identity, header, action chunk at height 1, node configuration and PrivateSpend parameters in `fixtures/testnet-first.json`. The fixture omits the duplicate network manifest, which is taken from `wallet-browser/testnet.json`. Tip time and state-root metadata are synthetic. The test rejects a changed chain ID, checks Compact scans, switches RPC nodes and checks that sign-in with an old Thin grant sends no scanner request.
 
+## Live mainnet compatibility check
+
+This optional check uses a synced v0.12.3 mainnet node with Safe RPC on loopback. Use the release manifest and pins, confirm `system_version` directly on the node, and compare its genesis and a recent block hash with a second synced source. The [Compact range service](../ops/public-rpc/README.md#compact-wallet-ranges) and wallet RPC must use the same node and appear at the same origin.
+
+1. Build with `npm run build`. Load `dist/chromium` in a clean Chromium profile and create a disposable wallet. In a second clean profile, restore a fresh disposable v20 backup from v0.12.3 `private-spend bootstrap-new`.
+2. Compare each full address and encrypted backup with the original. Use a separate working copy for native checks. Never use a funded wallet.
+3. In each profile choose the local Compact endpoint, scan from genesis, select **Rescan**, then reload and unlock. Check the displayed height against `chain_getBlockHash` on both nodes. Expect zero available, immature and reserved HGN, no pending payments and disabled sending.
+4. Confirm the gateway saw no submission. Keep payment tests on the synthetic chains in `npm run bench:wallet`.
+
 ## Live testnet check
 
 On December 19, 2026 a disposable Chromium wallet scanned a 1.00000000 test HGN transfer from the miner at height 126. Chromium proved and submitted a return of 0.25000000 with a 0.00010000 fee. At height 134 the miner saw the new note and the wallet showed one included payment, no reservations and 0.74990000 remaining. After restarting both services the same balance was available at height 135. The browser test routed HTTPS through an SSH forward to bypass the workspace proxy, preserving the public hostname and TLS verification. The public RPC and scanner were also checked over HTTPS without that forward.

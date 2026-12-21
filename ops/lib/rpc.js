@@ -2,6 +2,8 @@
 import { transport, hash32 } from "../../extension/rpc.js";
 export { hash32, readJson, walletClient, endpoint, spendEnvelope } from "../../extension/rpc.js";
 
+export const HEGEMON_RELEASE = "0.12.3";
+
 const METHODS = new Set([
   "chain_getBlockHash",
   "chain_getHeader",

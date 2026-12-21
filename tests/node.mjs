@@ -15,6 +15,8 @@ export function explorerReply(path, now = Date.now()) {
   if (path === "status")
     return {
       ...status,
+      // Replay the original v0.12.0 headers behind the current explorer status API.
+      node_release: "0.12.3",
       height: tip.height,
       hash: tip.hash,
       block_timestamp_ms: tip.timestamp_ms,
