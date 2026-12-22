@@ -2,21 +2,30 @@
 
 Install Hegemon Wallet in **desktop Chrome 120 or newer** before it reaches the Chrome Web Store. You can send and receive HGN on **Mainnet** or use **Testnet** with funds from the faucet. Both networks work without a Hegemon account or a local node.
 
-## 1. Get the wallet files
+## 1. Build the extension from GitHub
 
-Choose one of the options below. Only install software from a source you trust. Anyone who supplies a modified wallet could steal your keys.
+Install Git, Node.js 24 with npm, and rustup. The build also uses `tar` and native C build tools. [Git](https://git-scm.com/downloads) · [Node.js](https://nodejs.org/en/download) · [rustup](https://rustup.rs/)
 
-- **Wallet ZIP from a maintainer.** If you don't have GitHub access, ask a Hegemon maintainer for the built wallet ZIP. Confirm its source and extract it into a permanent folder such as `Documents/Hegemon Wallet`.
-- **GitHub download.** With repository access, sign in and open [Verify light client builds for master](https://github.com/HegemonProtocol/hegemon-light-client/actions/workflows/verify.yml?query=branch%3Amaster+event%3Apush). Choose the latest successful **push** to `master`. Under **Artifacts**, download **hegemon-light-client**. Extract the download once to find `hegemon-light-client.zip` and its `.sha256` checksum. Extract that **inner ZIP** into your permanent folder.
-- **Build from source.** Follow [Build from master](../README.md#build-from-master) and use `dist/chromium` as your wallet folder. GitHub's **Code → Download ZIP** contains source files and needs a build first.
+- **macOS.** Run `xcode-select --install` to install Apple's command-line developer tools. macOS includes `tar`.
+- **Ubuntu or Debian.** Run `sudo apt update` and `sudo apt install build-essential git tar`.
+- **Windows.** Install the **Desktop development with C++** workload and open **Developer Command Prompt**. Windows 11 includes `tar`. [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
 
-**Check the folder.** Look for `manifest.json`, `wallet.html` and `wallet-engine.wasm` together. If you see another ZIP, extract it. Chrome reads these files each time you use the wallet, so keep the folder in place.
+In your terminal, go to the folder where you want to keep the project. Run these commands in order. [Hegemon Wallet on GitHub](https://github.com/HegemonProtocol/hegemon-light-client)
+
+```sh
+git clone --branch master https://github.com/HegemonProtocol/hegemon-light-client.git
+cd hegemon-light-client
+npm ci --ignore-scripts
+npm run build
+```
+
+Allow several minutes for the first build. Rustup installs the pinned toolchain and WebAssembly targets as needed. The extension will be in `hegemon-light-client/dist/chromium`. Keep the checkout in place after installing.
 
 ## 2. Install the extension
 
 1. Type `chrome://extensions` into Chrome's address bar and press Enter.
 2. Turn on **Developer mode** at the top right. Click **Load unpacked** at the top left.
-3. Select the folder containing `manifest.json`. You should see **Hegemon Wallet** with its switch on, as shown below.
+3. Select `hegemon-light-client/dist/chromium`, the folder containing `manifest.json`. You should see **Hegemon Wallet** with its switch on.
 4. Click **Extensions** (the puzzle piece in Chrome's toolbar), then **Hegemon Wallet**. It opens in a new tab. Pin it for quicker access next time.
 
 ![Chrome's Extensions page with Developer mode on, Load unpacked at the upper left and the enabled Hegemon Wallet card](getting-started/extensions.png)
@@ -94,14 +103,14 @@ Get the recipient's full address and confirm their network. To send between your
 
 ![Restore from backup form with the .db file chooser and passphrase field](getting-started/restore.png)
 
-- **Update manually** after all payments are resolved. Check your backups, close the wallet tabs, replace the extension files in the same folder and click the circular **Reload** arrow on the Hegemon Wallet card at `chrome://extensions`. Keep the same Chrome profile and leave the extension installed.
+- **Update manually** after pending payments are resolved. Close the wallet tabs. In the same checkout, run `git pull --ff-only`, `npm ci --ignore-scripts` and `npm run build`. Then click **Reload** on the Hegemon Wallet card at `chrome://extensions`. Use the same Chrome profile and checkout location.
 - **Moving to the Web Store version?** It may use separate storage. Keep your backups and expect to restore each wallet. Contacts and pending payment records stay in the original profile. Use only one copy of each wallet at a time.
 
 ## If something goes wrong
 
 | What you see | What to check |
 | --- | --- |
-| Chrome can't find the manifest | Select the extracted folder with `manifest.json` directly inside it. A source checkout needs a build first. |
+| Chrome can't find the manifest | Run `npm run build` in the checkout and select `dist/chromium` in Chrome. That folder contains `manifest.json`. |
 | The wallet list is empty | Check the Chrome profile and the network. Mainnet and Testnet have separate wallet lists. |
 | **Unavailable** or **Failed to fetch** | Check your connection. Choose **Change** on the scan screen, select the default node for your network and try again. Stop if the browser warns about an insecure connection. |
 | The balance is still zero | Check the wallet, network and receiving address. Wait for the payment to appear in a block and rescan. |

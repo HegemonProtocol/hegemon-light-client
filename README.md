@@ -2,7 +2,7 @@
 
 A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet** and the **Hegemon wallet testnet**. The verifier and wallet engine use the Hegemon v0.12.4 wallet release. The node release stays at v0.12.3. Create or restore named wallets, switch between them, receive HGN, scan balances and prove payments locally. No local node, wallet helper or SSH tunnel is needed.
 
-**Installing before the Chrome Web Store launch?** The illustrated guide covers setup and payments on Mainnet and Testnet. [Markdown guide](docs/getting-started.md) · [PDF guide](docs/getting-started.pdf)
+**Install from GitHub.** The illustrated guide shows how to build the extension, load it in Chrome, and use it on Mainnet and Testnet. [Markdown guide](docs/getting-started.md) · [PDF guide](docs/getting-started.pdf)
 
 ![Hegemon Wallet proving a payment locally in Chromium](docs/payment.png)
 
@@ -17,7 +17,7 @@ npm ci --ignore-scripts
 npm run build
 ```
 
-Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** and choose **`dist/chromium`**. When rebuilding in place, reload the extension after the build finishes. Wait for any active payment to finish first. The optional archive retains its existing filename, `dist/hegemon-light-client.zip`. The build also writes the release verifier to `dist/scanner` for operators.
+Open `chrome://extensions`, enable **Developer mode**, select **Load unpacked** and choose **`dist/chromium`**. When rebuilding in place, reload the extension after the build finishes. Wait for any active payment to finish first. The build also writes the release verifier to `dist/scanner` for operators.
 
 [Watch the chalkboard animation](docs/scientist.webp) or [see the courier](docs/courier.webp). For an interactive demo, run `npm run preview` after building and open `test-results/Hegemon-Scientist.html`. Use **Next step** to simulate the payment stages. This offline page has no wallet forms and makes no network requests.
 
