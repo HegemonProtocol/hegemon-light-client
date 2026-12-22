@@ -4,6 +4,8 @@ A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet** and the **
 
 **Experimental and unaudited.** Use a disposable wallet for testing. Production qualification remains incomplete. Avoid significant funds.
 
+**Trying the wallet before the Chrome Web Store launch?** Follow the illustrated installation and Testnet guide. [Markdown guide](docs/getting-started.md) · [PDF guide](docs/getting-started.pdf)
+
 ![Hegemon Wallet proving a payment locally in Chromium](docs/payment.png)
 
 ## Build from master
