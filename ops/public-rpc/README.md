@@ -4,7 +4,7 @@ The extension ships with an existing [public node](https://static.176.218.29.2.c
 
 Use a **new, empty, dedicated Ubuntu 24.04 x86-64 server** with a public IPv4 address, normal SSH on port 22 and outbound HTTPS and P2P access. Keep the prover, archive publisher and all wallet material off this host. This directory contains a deployment recipe. A successful local test does not establish a live endpoint.
 
-The node uses the [v0.12.0 release](https://github.com/Pauli-Group/Hegemon/releases/tag/v0.12.0) with its pinned Linux binary, manifest and pins. The installer checks SHA-256 and the release selection before starting. The release reports incomplete production qualification. Mining and bootstrap authoring are disabled. The two bootstrap peers are the defaults named by [the pinned node](https://github.com/Pauli-Group/Hegemon/blob/539c6c30def0f287e53eba093bc313dddbd3da48/node/src/native/mod.rs). Check current operator guidance if they refuse connections.
+This deployment recipe uses the [v0.12.3 release](https://github.com/HegemonProtocol/Hegemon/releases/tag/v0.12.3) with its pinned Linux binary, manifest and pins. The installer checks SHA-256 and the release selection before starting. The gateway checks the explorer’s reported release separately. Verify the local node version with `system_version` on its loopback RPC. Production qualification remains incomplete. Mining and bootstrap authoring are disabled. The two bootstrap peers are the defaults named by [the pinned node](https://github.com/HegemonProtocol/Hegemon/blob/da3923ead3a1496654495909ddb0b590c12aa4e3/node/src/native/mod.rs). Check current operator guidance if they refuse connections.
 
 ## Optional Thin scanner
 

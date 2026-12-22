@@ -8,11 +8,11 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-synthetic-crypto = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
-transaction-core = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
-hegemon-field = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
-hegemon-hash384 = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
-protocol-versioning = { git = "https://github.com/Pauli-Group/Hegemon.git", rev = "539c6c30def0f287e53eba093bc313dddbd3da48", default-features = false }
+synthetic-crypto = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3", default-features = false }
+transaction-core = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3", default-features = false }
+hegemon-field = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3", default-features = false }
+hegemon-hash384 = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3", default-features = false }
+protocol-versioning = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3", default-features = false }
 argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "zeroize"] }
 chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
 bech32 = "0.9.1"

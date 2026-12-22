@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 type Result<T> = std::result::Result<T, String>;
 
-// Pauli-Group/Hegemon v0.12.0, config/mainnet/0.12/smzl{,.pins}.json.
+// HegemonProtocol/Hegemon v0.12.3, config/mainnet/0.12/smzl{,.pins}.json.
 // The release artifact has no network switch or RPC-configurable anchor.
 #[cfg(not(feature = "native-vectors"))]
 mod network {

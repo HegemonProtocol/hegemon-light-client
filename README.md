@@ -1,8 +1,8 @@
 # Hegemon Wallet
 
-A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet v0.12.0** and the **Hegemon wallet testnet**. Create or restore named wallets, switch between them, receive HGN, scan balances and prove payments locally. No local node, wallet helper or SSH tunnel is needed.
+A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet** and the **Hegemon wallet testnet**. The verifier and wallet engine use Hegemon v0.12.3. Create or restore named wallets, switch between them, receive HGN, scan balances and prove payments locally. No local node, wallet helper or SSH tunnel is needed.
 
-**Experimental and unaudited.** Use a disposable wallet for testing. The [upstream release](https://github.com/Pauli-Group/Hegemon/releases/tag/v0.12.0) reports incomplete production qualification. Avoid significant funds.
+**Experimental and unaudited.** Use a disposable wallet for testing. Production qualification remains incomplete. Avoid significant funds.
 
 ![Hegemon Wallet proving a payment locally in Chromium](docs/payment.png)
 
@@ -116,7 +116,7 @@ The scientist appears only while Chromium builds and checks your own payment pro
 
 **RPC acceptance is pending.** Scan again to check inclusion. If the response is missing, keep the original profile, check the transaction independently and avoid paying twice. The encrypted payment log lives in this browser profile. It is absent from the original backup. Use one profile at a time and resolve pending payments before a move or upgrade. The wallet locks after five idle minutes outside manual scans and payments.
 
-The original backup uses the native [Hegemon v20 wallet format](https://github.com/Pauli-Group/Hegemon/tree/539c6c30def0f287e53eba093bc313dddbd3da48/wallet). For an offline address check, run the matching upstream binary against a separate copy.
+The extension uses [Hegemon v0.12.3](https://github.com/HegemonProtocol/Hegemon/tree/da3923ead3a1496654495909ddb0b590c12aa4e3/wallet) and keeps the original v20 backup format. [Newer native stores](https://github.com/HegemonProtocol/Hegemon/releases/tag/v0.12.3), including v22 and v23 recovery files, require the native wallet. For an offline address check, run the matching upstream binary against a separate copy.
 
 ```sh
 ./target/release/private-spend --wallet /path/to/working-copy.db bootstrap-address --index 0

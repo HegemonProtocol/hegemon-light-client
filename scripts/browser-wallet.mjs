@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 
-const revision = "539c6c30def0f287e53eba093bc313dddbd3da48";
+const revision = "da3923ead3a1496654495909ddb0b590c12aa4e3";
 
 // The upstream store only has filesystem constructors. Stage its pinned
 // sources outside the Cargo cache and substitute the two I/O boundaries.
@@ -60,12 +60,11 @@ function prepareWallet(meta, dir) {
             return Err(WalletError::InvalidState("unsupported wallet version"));
         }`,
   );
-  // Launch context initialization still updates the session in memory.
-  // Never serialize or export a replacement for a legacy working copy.
+  // v0.12.3 validates wallet birthdays and solo bindings in publish_state.
+  // Keep those checks for every write, but never serialize a browser session.
   replace(
-    /fn write_state\(&self, state: &WalletState\) -> Result<\(\), WalletError> \{[\s\S]*?\n    \}/,
-    `fn write_state(&self, _: &WalletState) -> Result<(), WalletError> {
-        self.ensure_writable()
+    /fn publish_state\(&self, state: &WalletState, replace: bool\) -> Result<\(\), WalletError> \{([\s\S]*?self\.ensure_writable\(\))\?;\n        let version = state\.file_version\(\);[\s\S]*?\n    \}/,
+    `fn publish_state(&self, state: &WalletState, _: bool) -> Result<(), WalletError> {$1
     }`,
   );
   writeFileSync(path, source);

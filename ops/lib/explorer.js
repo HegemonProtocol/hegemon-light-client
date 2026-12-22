@@ -1,4 +1,4 @@
-import { hash32, readJson } from "./rpc.js";
+import { HEGEMON_RELEASE, hash32, readJson } from "./rpc.js";
 
 // Hegemon's public explorer is a read-only HTTPS API. Do not send RPC
 // methods, action IDs or wallet data to it. Only heights leave the device.
@@ -41,7 +41,7 @@ function identify(status, network) {
     throw new Error("The public explorer is offline or syncing. Try again later.");
   if (
     status.network !== "mainnet" ||
-    status.node_release !== "0.12.0" ||
+    status.node_release !== HEGEMON_RELEASE ||
     status.chain_id !== network.chainId ||
     status.genesis_hash !== g.hash ||
     status.manifest_digest !== manifest

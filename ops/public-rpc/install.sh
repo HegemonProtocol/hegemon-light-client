@@ -6,16 +6,16 @@ root=/opt/hegemon-public-rpc
 
 fetch_release() {
     local dest=$1
-    local base=https://github.com/Pauli-Group/Hegemon/releases/download/v0.12.0
+    local base=https://github.com/HegemonProtocol/Hegemon/releases/download/v0.12.3
     for file in hegemon-node-linux-x86_64 smzl.json smzl.pins.json; do
         curl -fsSL --retry 3 --proto '=https' --proto-redir '=https' "$base/$file" -o "$dest/$file"
     done
     (
         cd "$dest"
         sha256sum --check <<'HASHES'
-f834ba13b5662e616a72d586e9594ec71fbd7232f21bcc9ed4cb1fec0ed1c666  hegemon-node-linux-x86_64
+bc09256891fcdd0f1bdb3f3b091e333b20ec674b92b50fb8e83123fa994aa985  hegemon-node-linux-x86_64
 e5981d97b0e1cbde0bdf399e68f36b0fc6ea7bcf94ba069ea95d13f5a445e788  smzl.json
-0761df1b7ec0c59924431ddd35f5898f8d5461b75d0f6a75185435f8a0f904e8  smzl.pins.json
+2f317e1b9a0c0b0b67654868ca395ef9688ce09ab067f94ee96b222f7589c8b5  smzl.pins.json
 HASHES
         mv hegemon-node-linux-x86_64 hegemon-node
         chmod 755 hegemon-node
