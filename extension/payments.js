@@ -21,7 +21,7 @@ export function hgn(value) {
   return String(n / unit) + "." + String(n % unit).padStart(8, "0");
 }
 
-export function initPayments({ wallet, session, feedback, resetTimer, receive, network }) {
+export function initPayments({ wallet, session, onScanFault, feedback, resetTimer, receive, network }) {
   function autoKey() {
     return "local-scan:" + network + ":" + wallet().id + ":compact";
   }
@@ -302,6 +302,7 @@ export function initPayments({ wallet, session, feedback, resetTimer, receive, n
           fresh: !sending && !automatic && $("compact-reset").checked,
           address: active.address,
           scanner: sending ? undefined : active.worker,
+          onScanFault,
           password,
           payment: sending ? payment : null,
           progress: sending || automatic ? undefined : feedback,

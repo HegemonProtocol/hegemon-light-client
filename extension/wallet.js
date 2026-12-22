@@ -82,6 +82,15 @@ const payments = initPayments({
   network,
   wallet: () => record,
   session: () => sessions.get(record.id),
+  onScanFault(id, scanner) {
+    // A late fault must never close a replacement session for the same wallet.
+    if (sessions.get(id)?.worker !== scanner) return;
+    forget(id);
+    if (record?.id === id && unlocked()) {
+      select(record);
+      feedback("The scan stopped. Unlock this wallet to try again.", true);
+    }
+  },
   feedback,
   resetTimer,
   receive: () => render("receive"),

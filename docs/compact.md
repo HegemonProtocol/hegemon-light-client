@@ -37,6 +37,19 @@ The final build also scanned through a temporary read-only loopback proxy that f
 
 The proxy allowed only public node and network metadata, block hash and header lookups, and Compact GETs. Neither run sent an address or a decryption key. The mainnet node advanced by one block while the scan was in progress. The wallet checked the original reference and reported that one more block was available.
 
+### Comparing local Chrome builds
+
+Build each revision with `npm run build`. Supply absolute paths to the unpacked extensions and a read-only loopback Compact service fixed to one mainnet tip. The benchmark refuses an endpoint that advertises submission or changes its reference block. It uses fresh temporary profiles and the same newly generated disposable backup for every run.
+
+```sh
+node tests/bench-chrome-local.mjs --before /path/to/base/dist/chromium \
+  --after /path/to/change/dist/chromium --rpc http://127.0.0.1:19944/ --runs 4
+```
+
+Set `--chrome` to the absolute Google Chrome executable path outside the standard macOS installation. To separate a dependency change from scanner changes, add `--candidate` and `--combined` with the other two build directories. Four rounds balance run order across all four builds. Keep both the profiles and test node separate from any funded wallet.
+
+First and repeat times start with the scan button click. Unlock timing starts with the unlock click after a page reload. Each stops when the refreshed balance is ready. The script checks the wallet identity, tip, empty inventory and page traffic, then prints timings in milliseconds and build hashes.
+
 ## What the benchmarked modes did
 
 **Thin** sends the approved address decryption key to the pinned scanner. It receives matching records, paths and public spend identifiers. The scanner learns wallet activity.
@@ -47,6 +60,12 @@ The proxy allowed only public node and network metadata, block hash and header l
 
 ## Resuming and sending
 
-The encrypted Compact cache is separate from the Standard cache and the Enhanced journal. It includes public commitments, immature rewards, matched outputs and spend records. The wallet checks the cached block hash before fetching newer records. If history changes or the cache is unreadable, it restarts at genesis. After a successful scan you can also choose **Rescan → Rescan from genesis**. The current cache has a 32 MiB plaintext limit and tree reconstruction still uses the cached commitments. Larger histories will need further storage work.
+The encrypted Compact cache is separate from the Standard cache and the Enhanced journal. It includes public commitments, immature rewards, matched outputs and spend records. The wallet checks the cached block hash before fetching newer records. If history changes or the cache is unreadable, it restarts at genesis. After a successful scan you can also choose **Rescan → Rescan from genesis**.
+
+The wallet uses up to four threads for independent note decryption attempts and large tree levels. It applies results in chain order, including rewards that have just matured. Devices without an isolated worker context use a single thread.
+
+The encrypted cache can also hold the tree root and the paths for matched notes. An unchanged tip allows the wallet to reuse those paths without rewriting the cache. It still checks ownership, witnesses, spends and payment reservations. Authentication protects the local data. It cannot establish that the RPC supplied complete history.
+
+New pages invalidate the saved tree. Older caches rebuild paths once from their saved commitments. If the paths would exceed the 32 MiB encrypted cache limit, the wallet saves only the original records and rebuilds paths on the next scan. Downgrading to a client that cannot read the additional fields triggers a fresh Compact scan.
 
 Thin and Compact use the same local reservation journal. Rebuilding the balance cache leaves pending payments intact. A separate synthetic loopback test matured a 4 HGN reward, sent 1 HGN with a 0.00005 HGN fee, checked the proof with the native verifier, and found 2.99995 HGN in change. After the simulated chain rolled back, the input remained reserved in both modes. No real funds moved. See [verification details](verification.md#compact-scanning-on-both-networks).
