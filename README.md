@@ -2,9 +2,7 @@
 
 A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet** and the **Hegemon wallet testnet**. The verifier and wallet engine use the Hegemon v0.12.4 wallet release. The node release stays at v0.12.3. Create or restore named wallets, switch between them, receive HGN, scan balances and prove payments locally. No local node, wallet helper or SSH tunnel is needed.
 
-**Experimental and unaudited.** Use a disposable wallet for testing. Production qualification remains incomplete. Avoid significant funds.
-
-**Trying the wallet before the Chrome Web Store launch?** Follow the illustrated installation and Testnet guide. [Markdown guide](docs/getting-started.md) · [PDF guide](docs/getting-started.pdf)
+**Installing before the Chrome Web Store launch?** The illustrated guide covers setup and payments on Mainnet and Testnet. [Markdown guide](docs/getting-started.md) · [PDF guide](docs/getting-started.pdf)
 
 ![Hegemon Wallet proving a payment locally in Chromium](docs/payment.png)
 
@@ -81,9 +79,9 @@ Compact can check inclusion for earlier Thin and Compact payments using the shar
 
 Select **Mainnet** or **Testnet** in the top right to open **Settings**. Mainnet is the initial default. Switching locks all wallets in this tab and opens the selected network. New tabs remember the selection. Other open tabs keep their own network, and switching is disabled during manual scans and payments.
 
-**Use a separate testnet wallet.** Create it while the amber Testnet indicator is visible. Testnet backup filenames start with `hegemon-testnet-wallet-`. Each network has separate wallets, scan caches, server preferences and payment reservations. Both networks use the same address format. Never import a mainnet backup on testnet or assume a pasted address identifies the correct chain.
+Mainnet uses HGN. Testnet is available for trying payments with Test HGN. Each network has its own wallet list, scan caches, server preferences and payment reservations. Testnet backup filenames start with `hegemon-testnet-wallet-`. Restore on the wallet's original network and confirm the recipient's network before sending. Both networks use the same address format.
 
-For test funds, send the operator your full **testnet receiving address** and requested amount. You can attach the file from **Save .txt**. Keep your backup and passphrase private. Test HGN has no monetary value. Once the payment is mined, unlock your wallet or use **Rescan** in the balance details. See [operator notes](ops/testnet/README.md).
+To fund a Testnet wallet, copy its receiving address and request **0.1 Test HGN**. Once the faucet shows **Paid**, select **Balance & send → Scan balance**, or choose **Rescan** if you scanned earlier. [Testnet faucet](https://testnet.hegemonprotocol.com/faucet)
 
 ## Receive and check funds
 
@@ -94,7 +92,7 @@ For test funds, send the operator your full **testnet receiving address** and re
 
 The top bar shows **Estimated available** for the selected wallet. Immature rewards and reserved inputs are excluded. Select the amount or **Balance & send** to see the details and block height. These reuse the latest result. To check for a new deposit, choose **Rescan** and then **Scan balance**. The wallet does not poll in the background.
 
-![An unlocked disposable wallet showing the available balance from a local test chain](docs/balance.png)
+![Wallet balance screen showing available HGN after a scan](docs/balance.png)
 
 **Unavailable** means the scan failed. Select it to review the error or retry. **Scan balance** means you can set up a scan. Locking clears the displayed amount.
 
