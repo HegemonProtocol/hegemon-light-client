@@ -1,6 +1,6 @@
 # Hegemon Wallet
 
-A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet** and the **Hegemon wallet testnet**. The verifier and wallet engine use Hegemon v0.12.3. Create or restore named wallets, switch between them, receive HGN, scan balances and prove payments locally. No local node, wallet helper or SSH tunnel is needed.
+A self-custodial Chromium wallet for ordinary HGN on **SMZL mainnet** and the **Hegemon wallet testnet**. The verifier and wallet engine use the Hegemon v0.12.4 wallet release. The node release stays at v0.12.3. Create or restore named wallets, switch between them, receive HGN, scan balances and prove payments locally. No local node, wallet helper or SSH tunnel is needed.
 
 **Experimental and unaudited.** Use a disposable wallet for testing. Production qualification remains incomplete. Avoid significant funds.
 
@@ -51,7 +51,7 @@ The extension remembers the last wallet selected on each network. Open tabs keep
 
 ## Restore a native wallet
 
-Use a copy of the original 948-byte encrypted v20 backup saved before the first sync. Both `walletd --mode create` and `private-spend bootstrap-new` produce this format in v0.12.2 and v0.12.3. Choose the correct network, select **Restore backup** and open the copy. Give the copy a `.db` extension if the file picker hides it. Compare the full primary address with the native wallet and scan from genesis.
+Use a copy of the original 948-byte encrypted v20 backup saved before the first sync. Both `walletd --mode create` and `private-spend bootstrap-new` produce this format in v0.12.2, v0.12.3 and v0.12.4. Choose the correct network, select **Restore backup** and open the copy. Give the copy a `.db` extension if the file picker hides it. Compare the full primary address with the native wallet and scan from genesis.
 
 Chromium scans only address zero. Use the native wallet for additional addresses, payment history and newer stores, including [v0.12.3 recovery files](https://github.com/HegemonProtocol/Hegemon/releases/tag/v0.12.3) in v22 or v23. Keep the latest native store and resolve pending payments there before switching clients.
 
@@ -116,7 +116,7 @@ The scientist appears only while Chromium builds and checks your own payment pro
 
 **RPC acceptance is pending.** Scan again to check inclusion. If the response is missing, keep the original profile, check the transaction independently and avoid paying twice. The encrypted payment log lives in this browser profile. It is absent from the original backup. Use one profile at a time and resolve pending payments before a move or upgrade. The wallet locks after five idle minutes outside manual scans and payments.
 
-The extension uses [Hegemon v0.12.3](https://github.com/HegemonProtocol/Hegemon/tree/da3923ead3a1496654495909ddb0b590c12aa4e3/wallet) and keeps the original v20 backup format. [Newer native stores](https://github.com/HegemonProtocol/Hegemon/releases/tag/v0.12.3), including v22 and v23 recovery files, require the native wallet. For an offline address check, run the matching upstream binary against a separate copy.
+The extension uses [Hegemon Wallet v0.12.4](https://github.com/HegemonProtocol/Hegemon/releases/tag/v0.12.4) and keeps the original v20 backup format. [Newer native stores](https://github.com/HegemonProtocol/Hegemon/releases/tag/v0.12.3), including v22 and v23 recovery files, require the native wallet. For an offline address check, run the matching upstream binary against a separate copy.
 
 ```sh
 ./target/release/private-spend --wallet /path/to/working-copy.db bootstrap-address --index 0

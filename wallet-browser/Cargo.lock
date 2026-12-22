@@ -234,7 +234,7 @@ dependencies = [
 [[package]]
 name = "consensus-light-client"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "blake3",
  "hegemon-hash384",
@@ -576,7 +576,7 @@ checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 [[package]]
 name = "hegemon-field"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "serde",
 ]
@@ -584,7 +584,7 @@ dependencies = [
 [[package]]
 name = "hegemon-hash384"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "blake2",
  "parity-scale-codec",
@@ -594,7 +594,7 @@ dependencies = [
 [[package]]
 name = "hegemon-hash448"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "sha3 0.10.9",
 ]
@@ -970,7 +970,7 @@ dependencies = [
 [[package]]
 name = "protocol-kernel"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "blake3",
  "hegemon-hash384",
@@ -983,7 +983,7 @@ dependencies = [
 [[package]]
 name = "protocol-shielded-pool"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "blake2",
  "hegemon-hash384",
@@ -996,7 +996,7 @@ dependencies = [
 [[package]]
 name = "protocol-versioning"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "parity-scale-codec",
  "scale-info",
@@ -1307,7 +1307,7 @@ checksum = "3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620"
 [[package]]
 name = "state-merkle"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "thiserror 1.0.69",
  "transaction-core",
@@ -1328,7 +1328,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superneo-backend-lattice"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1344,7 +1344,7 @@ dependencies = [
 [[package]]
 name = "superneo-ccs"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "anyhow",
  "blake3",
@@ -1356,7 +1356,7 @@ dependencies = [
 [[package]]
 name = "superneo-core"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "anyhow",
  "bincode",
@@ -1367,7 +1367,7 @@ dependencies = [
 [[package]]
 name = "superneo-hegemon"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "anyhow",
  "bincode",
@@ -1386,7 +1386,7 @@ dependencies = [
 [[package]]
 name = "superneo-ring"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "anyhow",
  "hegemon-field",
@@ -1419,7 +1419,7 @@ dependencies = [
 [[package]]
 name = "synthetic-crypto"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "blake2",
  "blake3",
@@ -1556,7 +1556,7 @@ dependencies = [
 [[package]]
 name = "transaction-circuit"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "bincode",
  "blake3",
@@ -1583,7 +1583,7 @@ dependencies = [
 [[package]]
 name = "transaction-core"
 version = "0.1.0"
-source = "git+https://github.com/HegemonProtocol/Hegemon.git?rev=da3923ead3a1496654495909ddb0b590c12aa4e3#da3923ead3a1496654495909ddb0b590c12aa4e3"
+source = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#590a90a85dd9ce17e547fc1f3f726cc05007cd62"
 dependencies = [
  "blake3",
  "hegemon-field",

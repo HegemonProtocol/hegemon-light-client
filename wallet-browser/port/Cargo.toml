@@ -9,7 +9,7 @@ publish = false
 path = "../../target/browser-wallet/wallet/src/lib.rs"
 
 [dependencies]
-consensus-light-client = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3", default-features = false, optional = true }
+consensus-light-client = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4", default-features = false, optional = true }
 anyhow = "1"
 argon2 = "0.5"
 base64 = "0.22"
@@ -28,17 +28,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_bytes = "0.11"
 sha2 = "0.10"
-state-merkle = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
+state-merkle = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
 thiserror = "1"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
-transaction-circuit = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3", default-features = false }
-hegemon-field = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-superneo-hegemon = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-synthetic-crypto = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-protocol-versioning = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-protocol-kernel = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-protocol-shielded-pool = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-hegemon-hash384 = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
+transaction-circuit = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4", default-features = false }
+hegemon-field = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+superneo-hegemon = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+synthetic-crypto = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+protocol-versioning = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+protocol-kernel = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+protocol-shielded-pool = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+hegemon-hash384 = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
 twox-hash = "1.6"
 zeroize = { version = "1.8", features = ["derive"] }
 

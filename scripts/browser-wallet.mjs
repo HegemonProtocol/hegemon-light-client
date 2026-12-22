@@ -12,17 +12,18 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 
-const revision = "da3923ead3a1496654495909ddb0b590c12aa4e3";
+const release = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#";
 
 // The upstream store only has filesystem constructors. Stage its pinned
 // sources outside the Cargo cache and substitute the two I/O boundaries.
 // The worker opens an authenticated v20 file in memory. Compact persists
 // its own encrypted cache and payment journal separately.
 function prepareWallet(meta, dir) {
-  const core = meta.packages.find(
-    (p) => p.name === "transaction-core" && p.source?.endsWith("#" + revision),
-  );
+  const core = meta.packages.find((p) => p.name === "transaction-core" && p.source?.startsWith(release));
   assert.ok(core, "Expected the pinned Hegemon source");
+  // Cargo resolves the release tag under --locked. Archive that exact commit.
+  const revision = core.source.slice(release.length);
+  assert.match(revision, /^[0-9a-f]{40}$/);
   const cwd = resolve(core.manifest_path, "../../..");
   const input = execFileSync(
     "git",
@@ -49,18 +50,20 @@ function prepareWallet(meta, dir) {
   );
   replace(
     /fn open_inner\([\s\S]*?let bytes = fs::read\(&path\)\?;/,
-    `fn open_inner(_: &Path, _: &str, _: bool) -> Result<Self, WalletError> {
+    `fn open_inner(_: &Path, _: &str, _: bool, _: Option<PathBuf>) -> Result<Self, WalletError> {
         Err(WalletError::InvalidState("no filesystem"))
     }
     pub fn open_browser(bytes: &[u8], passphrase: &str) -> Result<Self, WalletError> {
         let path = PathBuf::new();
         let file_lock = None;
         let read_only = false;
+        // The native sidecar needs a filesystem. Compact has its own encrypted cursor.
+        let cache = None;
         if !bytes.starts_with(&FILE_VERSION.to_le_bytes()) {
             return Err(WalletError::InvalidState("unsupported wallet version"));
         }`,
   );
-  // v0.12.3 validates wallet birthdays and solo bindings in publish_state.
+  // The pinned store validates wallet birthdays and solo bindings in publish_state.
   // Keep those checks for every write, but never serialize a browser session.
   replace(
     /fn publish_state\(&self, state: &WalletState, replace: bool\) -> Result<\(\), WalletError> \{([\s\S]*?self\.ensure_writable\(\))\?;\n        let version = state\.file_version\(\);[\s\S]*?\n    \}/,
