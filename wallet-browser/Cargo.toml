@@ -12,9 +12,9 @@ crate-type = ["cdylib"]
 [dependencies]
 rayon = "1.12"
 wallet = { path = "port", default-features = false, features = ["private-spend-dev-artifacts"] }
-synthetic-crypto = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-hegemon-hash384 = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-protocol-kernel = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
+synthetic-crypto = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+hegemon-hash384 = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+protocol-kernel = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 hex = "0.4"
@@ -22,9 +22,9 @@ zeroize = "1"
 base64 = "0.22"
 codec = { package = "parity-scale-codec", version = "3" }
 
-protocol-versioning = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-protocol-shielded-pool = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3" }
-transaction-circuit = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "da3923ead3a1496654495909ddb0b590c12aa4e3", default-features = false }
+protocol-versioning = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+protocol-shielded-pool = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
+transaction-circuit = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4", default-features = false }
 
 blake3 = { version = "1", features = ["pure"] }
 chacha20poly1305 = "0.10"
