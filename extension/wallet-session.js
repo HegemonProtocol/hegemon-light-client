@@ -51,6 +51,7 @@ export async function transact({
   address,
   password,
   scanner,
+  onScanFault = (_, worker) => worker.terminate(),
   payment,
   progress = () => {},
   stage = () => {},
@@ -79,7 +80,12 @@ export async function transact({
       if (!data.watchThread) return local.receive(data);
       const [fault] = ports;
       faults.push(fault);
-      fault.onmessage = () => local.stop(errors.engine);
+      fault.onmessage = () => {
+        local.stop(errors.engine);
+        // A trapped thread can leave the scanner parked in an atomic wait,
+        // unable to handle the usual close message. Retire this unlock only.
+        if (!payment) onScanFault(walletId, scanner);
+      };
     };
     port.onmessageerror = port.onerror = () => local.stop(unavailable);
     const read = (op, fields = {}) =>

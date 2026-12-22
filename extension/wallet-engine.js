@@ -55,9 +55,11 @@ export async function instanceFor(module, memory, spawn = () => -1) {
 }
 
 // Load the computation workers before entering synchronous Rust code. They
-// share only the private worker's module and memory and die with the parent.
-function startThread(module, memory) {
+// share only their operation's module and memory. Track even partially
+// started workers so a failed startup cannot strand a scan pool.
+async function startThread(module, memory, port, pool) {
   const child = new Worker(new URL("wallet-thread.js", import.meta.url), { type: "module" });
+  pool.push(child);
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error("Worker startup timed out")), 15000);
     child.onerror = child.onmessageerror = () => {
@@ -72,18 +74,18 @@ function startThread(module, memory) {
     // The caller can be parked in an atomic wait if a pool thread traps.
     // Relay that failure directly to the tab, without any error details.
     const { port1, port2 } = new MessageChannel();
-    self.postMessage({ watchThread: true }, [port1]);
+    port.postMessage({ watchThread: true }, [port1]);
     child.postMessage({ module, memory }, [port2]);
   });
 }
 
-export async function instantiateWallet(wasm, proving) {
+export async function instantiateWallet(wasm, proving, scanPort = globalThis) {
   const module = await WebAssembly.compile(wasm);
   const memory = new WebAssembly.Memory({ initial: 512, maximum: 49152, shared: true });
-  const threads =
-    proving && self.crossOriginIsolated
-      ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))
-      : 1;
+  const port = proving ? globalThis : scanPort;
+  const threads = globalThis.crossOriginIsolated
+    ? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))
+    : 1;
   let next = 0;
   const pool = [];
   const instance = await instanceFor(module, memory, (arg) => {
@@ -94,10 +96,19 @@ export async function instantiateWallet(wasm, proving) {
   });
   const api = instance.exports;
   api._initialize();
-  pool.push(
-    ...(await Promise.all(Array.from({ length: threads - 1 }, () => startThread(module, memory)))),
-  );
-  if (api.init_pool(threads) !== threads) throw Error("Worker count");
+  function close() {
+    for (const child of pool.splice(0)) child.terminate();
+    new Uint8Array(memory.buffer).fill(0);
+  }
+  try {
+    await Promise.all(
+      Array.from({ length: threads - 1 }, () => startThread(module, memory, port, pool)),
+    );
+    if (api.init_pool(threads) !== threads) throw Error("Worker count");
+  } catch (error) {
+    close();
+    throw error;
+  }
   const encoder = new TextEncoder(),
     decoder = new TextDecoder();
   function run(message, snapshot) {
@@ -116,5 +127,5 @@ export async function instantiateWallet(wasm, proving) {
       input.fill(0);
     }
   }
-  return { run, memory, threads };
+  return { run, memory, threads, close };
 }

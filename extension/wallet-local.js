@@ -4,7 +4,7 @@ import { instantiateWallet } from "./wallet-engine.js";
 // Each operation gets a new WASM instance and reads the latest journal.
 // Never hand an action to the caller before the strict IDB commit completes.
 export function serveOperation(port, scanSession) {
-  let engine, network, walletId, backup, staged, busy, source, revision;
+  let engine, network, walletId, backup, staged, busy, source, revision, closed;
   async function handle(message) {
     const scan = ["hello", "open", "compactResume", "compactPage", "compactFinish"];
     if (!scan.includes(message.op) && (scanSession || !["pay", "release", "ack"].includes(message.op)))
@@ -21,13 +21,16 @@ export function serveOperation(port, scanSession) {
       if (!Number.isSafeInteger(walletId) || walletId < 1) throw Error();
       if (!["mainnet", "testnet"].includes(network)) throw Error();
       const file = await fetch(new URL("wallet-engine.wasm", import.meta.url));
-      engine = await instantiateWallet(await file.arrayBuffer(), message.proving);
+      const wasm = await file.arrayBuffer();
+      if (closed) return;
+      engine = await instantiateWallet(wasm, message.proving, port);
     }
     let previous;
     if (message.op === "open") {
       if (backup) throw Error();
       backup = message.backup;
       const saved = await loadPaymentState(backup, network, walletId);
+      if (closed) return;
       revision = saved.revision;
       message.ledger = saved.ledger;
       previous = saved.previous;
@@ -48,6 +51,7 @@ export function serveOperation(port, scanSession) {
         cache: message.fresh ? null : await compactCopy(backup, network, walletId, source),
       };
     }
+    if (closed) return;
     let reply;
     if (message.op === "release") {
       if (!staged) throw Error();
@@ -66,7 +70,7 @@ export function serveOperation(port, scanSession) {
       return { ok: { ready: true } };
     }
     if (message.op === "compactFinish") {
-      await compactCopy(backup, network, walletId, source, reply.ok.cache);
+      if (reply.ok.cache !== null) await compactCopy(backup, network, walletId, source, reply.ok.cache);
       delete reply.ok.cache;
     }
     if (message.op === "release" || message.op === "ack") {
@@ -79,23 +83,32 @@ export function serveOperation(port, scanSession) {
   }
 
   port.onmessage = async ({ data }) => {
-    if (scanSession && data.op === "close") {
+    if (scanSession && (data.op === "close" || busy)) {
+      closed = true;
       port.close();
       port.onmessage = null;
-      if (engine) new Uint8Array(engine.memory.buffer).fill(0);
+      // Scans reuse the unlock worker, but never its per-operation pool.
+      // A close during asynchronous startup is handled in finally below.
+      engine?.close();
       engine = undefined;
       return;
     }
     if (busy) return port.close();
     busy = true;
     try {
-      port.postMessage(await handle(data));
+      const reply = await handle(data);
+      if (!closed) port.postMessage(reply);
     } catch (error) {
-      port.postMessage({
-        error: !engine || error instanceof WebAssembly.RuntimeError ? "engine" : "storage",
-      });
+      if (!closed)
+        port.postMessage({
+          error: !engine || error instanceof WebAssembly.RuntimeError ? "engine" : "storage",
+        });
     } finally {
       data.password?.fill(0);
+      if (closed) {
+        engine?.close();
+        engine = undefined;
+      }
       busy = false;
     }
   };

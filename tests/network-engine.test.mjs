@@ -68,10 +68,21 @@ for (const network of networks) {
     assert.deepEqual(resume(other), { height: 0, hash: open.genesis });
     assert.deepEqual(resume(network), { height: open.height, hash: open.hash });
     const balance = run({ op: "compactFinish" }).ok;
+    assert.equal(typeof balance.cache, "string");
+    assert.notEqual(balance.cache, legacy[network].cache);
     assert.equal(balance.pending, 1);
     assert.equal(balance.uncertain, 1);
     assert.equal(balance.attempt, "49".repeat(48));
     assert.equal(run(pay).error, "pending");
+    const { run: reopen } = await newEngine();
+    assert(reopen(hello(network, true)).ok);
+    assert(reopen({ ...open, ledger: legacy[network].ledger }).ok);
+    assert.deepEqual(reopen({ op: "compactResume", cache: balance.cache }).ok, {
+      height: open.height,
+      hash: open.hash,
+    });
+    assert.deepEqual(reopen({ op: "compactFinish" }).ok, { ...balance, cache: null });
+    assert.equal(reopen(pay).error, "pending");
   });
 
   test(`${network} proving requires the pinned identity and authorized parameters`, async () => {
@@ -165,6 +176,8 @@ test("concurrent scans keep pages and encrypted cursors separate and cannot auth
     assert.equal(next(page(other)).error, "compact");
     assert.equal(next({ op: "compactFinish" }).error, "compact");
     assert.deepEqual(resume(caches[network]), { height, hash });
-    assert.equal(next({ op: "compactFinish" }).ok.height, height);
+    const result = next({ op: "compactFinish" }).ok;
+    assert.equal(result.height, height);
+    assert.equal(result.cache, null);
   }
 });

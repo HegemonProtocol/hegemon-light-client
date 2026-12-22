@@ -27,8 +27,8 @@ thread_local! {
     static ENGINE: RefCell<Engine> = RefCell::new(Engine::default());
 }
 
-// The dedicated wallet worker participates in the pool. Scanning uses
-// just that worker. A proof can use up to three preloaded subworkers.
+// Scans and proofs each use the dedicated wallet worker plus up to three
+// preloaded subworkers. Non-isolated contexts request just the caller.
 #[no_mangle]
 pub extern "C" fn init_pool(threads: usize) -> usize {
     assert!((1..=4).contains(&threads));

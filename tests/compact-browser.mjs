@@ -205,6 +205,50 @@ try {
     await page.click("#scan");
     return result();
   }
+  // Only compare fingerprints. Keep the encrypted records out of assertion output.
+  async function checkpoint(tamper = false) {
+    return page.evaluate(
+      async ({ network, url, tamper }) => {
+        const { loadWallet, compactCopy, loadPaymentState } = await import("./wallet-store.js");
+        const { backup } = await loadWallet(network, 2);
+        let cache = await compactCopy(backup, network, 2, url);
+        if (!cache) throw Error("Missing encrypted checkpoint");
+        if (tamper) {
+          // Keep the base64 framing intact so authentication must catch the damage.
+          const i = Math.floor(cache.length / 2);
+          cache = cache.slice(0, i) + (cache[i] === "A" ? "B" : "A") + cache.slice(i + 1);
+          await compactCopy(backup, network, 2, url, cache);
+        }
+        const { revision, ledger } = await loadPaymentState(backup, network, 2);
+        async function fingerprint(value) {
+          const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+          return btoa(String.fromCharCode(...new Uint8Array(hash)));
+        }
+        return {
+          cursor: await fingerprint(cache),
+          reservations: { revision, ledger: ledger && (await fingerprint(ledger)) },
+        };
+      },
+      { network, url, tamper },
+    );
+  }
+
+  async function recoverDamagedCheckpoint() {
+    const before = await checkpoint();
+    const damaged = await checkpoint(true);
+    assert.notEqual(damaged.cursor, before.cursor);
+    const from = paths.length;
+    await page.click("#again");
+    await compactScan();
+    assert.deepEqual(paths.slice(from), ["/wallet-sync/v1/compact/1/" + projection.tip.height]);
+    const repaired = await checkpoint();
+    assert.notEqual(repaired.cursor, damaged.cursor);
+    assert.deepEqual(repaired.reservations, before.reservations);
+    await page.click("#again");
+    await compactScan();
+    assert.equal(paths.length, from + 1);
+    assert.deepEqual(await checkpoint(), repaired);
+  }
   assert(await page.isHidden("#compact-options"));
   damage = true;
   await assert.rejects(compactScan(), /inconsistent Compact/);
@@ -213,25 +257,58 @@ try {
   assert.match(await page.innerText("#immature"), /4.00000000.*121/);
   assert.equal(await page.innerText("#available"), "0.00000000");
   assert.equal(paths.at(-1), "/wallet-sync/v1/compact/1/119");
+  const immature = await checkpoint();
   const beforeRepeat = paths.length;
   await page.click("#again");
   await compactScan();
   assert.equal(paths.length, beforeRepeat);
+  assert.deepEqual(await checkpoint(), immature);
   for (const row of blocks.slice(119)) await append(row);
   await page.click("#again");
   await compactScan();
   assert.match(paths.at(-1), /compact\/120\//);
+  assert.notEqual((await checkpoint()).cursor, immature.cursor);
   assert.equal(await page.innerText("#available"), "4.00000000");
   assert(await page.isEnabled("#send"));
+  await recoverDamagedCheckpoint();
+  assert.equal(await page.innerText("#available"), "4.00000000");
+
+  // Same height and public outputs, different canonical tip. Height alone
+  // must never select the old checkpoint, even when the balance agrees.
+  const original = await checkpoint();
+  const beforeFork = paths.length;
+  const last = blocks.at(-1);
+  await reset();
+  for (const row of blocks.slice(0, -1)) await append(row);
+  await append({ ...last, header: { ...last.header, hash: "0x" + "ef".repeat(32) } });
+  assert.notEqual(projection.tip.hash, last.header.hash);
+  await page.click("#again");
+  await compactScan();
+  assert.deepEqual(paths.slice(beforeFork), ["/wallet-sync/v1/compact/1/" + blocks.length]);
+  assert.notEqual((await checkpoint()).cursor, original.cursor);
+  assert.equal(await page.innerText("#available"), "4.00000000");
+  await reset();
+  for (const row of blocks) await append(row);
+  await page.click("#again");
+  await compactScan();
+  assert.equal(await page.innerText("#available"), "4.00000000");
+  // The explicit reset must also fetch genesis while the tip still matches.
   await page.click("#again");
   assert(await page.isVisible("#compact-options"));
   await page.check("#compact-reset");
+  const beforeReset = paths.length;
   await compactScan();
-  assert.match(paths.at(-1), /compact\/1\//);
+  assert.deepEqual(paths.slice(beforeReset), ["/wallet-sync/v1/compact/1/" + blocks.length]);
   console.log("Compact rejected a bad parent, resumed, matured and rescanned without Thin.");
+  const mature = await checkpoint();
+  const beforeReload = paths.length;
   await page.click("#lock");
+  await page.reload();
+  await page.locator("#more-wallets").waitFor();
   await unlock();
   await header("ready", "4.00000000 HGN");
+  assert.equal(paths.length, beforeReload);
+  assert.deepEqual(await checkpoint(), mature);
   await page.click("#account");
   await result();
   let reviews = 0;
@@ -365,22 +442,33 @@ try {
     const open = openRequest(other);
     assert.equal(run({ ...open, ledger: journal.ledger }).error, "storage");
     assert(run(open).ok);
+    const reserved = await checkpoint();
+    const beforeUnlock = paths.length;
     await unlock();
     await header("ready", "0.00000000 HGN");
     await page.click("#account");
     await page.locator("#inventory").waitFor();
     assert(await page.isDisabled("#send"));
     assert.equal(await page.innerText("#reserved"), "4.00000000");
+    assert.equal(paths.length, beforeUnlock);
+    assert.deepEqual(await checkpoint(), reserved);
+    await recoverDamagedCheckpoint();
+    assert.equal(await page.innerText("#reserved"), "4.00000000");
+    assert(await page.isDisabled("#send"));
+    const beforeInclusion = paths.length;
     await append(included);
     await page.click("#again");
     await compactScan();
     assert.equal(await page.innerText("#available"), "2.99995000");
+    assert.deepEqual(paths.slice(beforeInclusion), ["/wallet-sync/v1/compact/122/1"]);
     assert.match(await page.textContent("#attempts"), /1 included/);
+    const beforeReorg = paths.length;
     await reset();
     for (const row of blocks) await append(row);
     await page.click("#again");
     await compactScan();
-    assert.match(paths.at(-1), /compact\/1\//);
+    assert.deepEqual(paths.slice(beforeReorg), ["/wallet-sync/v1/compact/1/" + blocks.length]);
+    assert.deepEqual((await checkpoint()).reservations, reserved.reservations);
     assert.equal(await page.innerText("#reserved"), "4.00000000");
     assert(await page.isDisabled("#send"));
     console.log(
