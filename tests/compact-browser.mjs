@@ -7,6 +7,7 @@ import { resolve, join } from "node:path";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { createHash } from "node:crypto";
 import { json } from "./node.mjs";
 import { compactHandler, compactIndex } from "../ops/public-rpc/compact.mjs";
 import { PUBLIC_RPC } from "../extension/background-rpc.js";
@@ -143,17 +144,40 @@ try {
     if (name)
       await page.waitForFunction(() => Number(document.querySelector("#art").dataset.dots) > 150);
   };
-  async function header(state, value) {
-    await page.locator('#wallet-balance[data-state="' + state + '"]').waitFor();
-    assert.equal(await page.innerText("#balance-amount"), value);
+  const state = () => page.getAttribute("#wallet-balance", "data-state");
+  const tabs = () =>
+    page.evaluate(() => [...document.querySelectorAll(".tab")].map((tab) => tab.disabled));
+  // The balance on Home once it has counted up to its value.
+  const amount = async () => {
+    await page.waitForFunction(() => !("counting" in document.querySelector("#available").dataset));
+    return page.innerText("#available");
+  };
+  async function home(expected, value) {
+    await page.waitForFunction(
+      (expected) => document.querySelector("#wallet-balance").dataset.state === expected,
+      expected,
+      { timeout: 1800000 },
+    );
+    if (value !== undefined) assert.equal(await amount(), value);
   }
+  async function tab(name) {
+    await page.locator('.tab[data-tab="' + name + '"]:visible').click();
+    await page.waitForFunction((name) => document.body.dataset.tab === name, name);
+  }
+  const checkCode = (address) =>
+    createHash("sha256")
+      .update(address)
+      .digest("hex")
+      .slice(0, 12)
+      .toUpperCase()
+      .replace(/(.{4})(?=.)/g, "$1 ");
   async function unlock() {
     await page.locator("#password").waitFor();
     assert(await page.isHidden("#wallet-balance"));
-    assert.equal(await page.textContent("#balance-amount"), "");
+    assert.equal(await page.textContent("#available"), "");
     await page.fill("#password", pass);
     await page.click("#submit");
-    await page.locator("#account").waitFor();
+    await page.waitForFunction(() => document.body.dataset.screen === "wallet");
   }
   await art("mark");
   // Use ID 2 to exercise separation from the default wallet.
@@ -164,7 +188,8 @@ try {
   const saved = page.waitForEvent("download");
   await page.click("#download");
   await page.setInputFiles("#check-file", await (await saved).path());
-  await page.locator("#account").waitFor();
+  await page.click("#open-wallet");
+  await page.locator("#scan").waitFor();
   await page.click("#wallet-picker");
   await page.click("#restore-wallet");
   await page.fill("#wallet-name", "Loopback");
@@ -175,68 +200,104 @@ try {
   });
   await page.fill("#password", pass);
   await page.click("#submit");
-  await header("idle", "Scan balance");
-  await page.click("#account");
+  // Home before the first balance check: one button and the node it will use.
+  await home("idle");
+  assert.equal(await page.innerText("#scan"), "Check balance");
+  assert(await page.isHidden("#balance"));
   assert.equal(await page.textContent("#wallet-url"), PUBLIC_RPC);
+  assert.equal(requests, 0);
   await page.click("#change-node");
+  assert(await page.isHidden("#rescan")); // nothing to rescan before a first check
   await page.fill("#node-url", url);
   await page.click("#add-node button");
   assert.equal(await page.textContent("#wallet-url"), url);
   async function result() {
-    await page.waitForSelector("#inventory:visible, #feedback.error", { timeout: 1800000 });
-    assert(await page.isVisible("#inventory"), await page.innerText("#feedback"));
+    await page.waitForFunction(
+      () => ["ready", "error"].includes(document.querySelector("#wallet-balance").dataset.state),
+      undefined,
+      { timeout: 1800000 },
+    );
+    if ((await state()) === "error") throw Error(await page.innerText("#home-error-text"));
   }
+  // One click checks or refreshes the balance. The tabs wait while it runs.
   async function compactScan() {
-    await page.click("#scan");
-    return result();
+    await page.locator("#scan:visible, #refresh:visible, #retry:visible").first().click();
+    assert.equal(await state(), "loading");
+    assert((await tabs()).every(Boolean));
+    await result();
+    assert((await tabs()).every((disabled) => !disabled));
   }
-  assert(await page.isHidden("#compact-options"));
   damage = true;
   await assert.rejects(compactScan(), /inconsistent Compact/);
   damage = false;
   await compactScan();
   assert.match(await page.innerText("#immature"), /4.00000000.*121/);
-  assert.equal(await page.innerText("#available"), "0.00000000");
+  assert.equal(await amount(), "0.00000000");
   assert.equal(paths.at(-1), "/wallet-sync/v1/compact/1/119");
   const beforeRepeat = paths.length;
-  await page.click("#again");
   await compactScan();
   assert.equal(paths.length, beforeRepeat);
   for (const row of blocks.slice(119)) await append(row);
-  await page.click("#again");
   await compactScan();
   assert.match(paths.at(-1), /compact\/120\//);
-  assert.equal(await page.innerText("#available"), "4.00000000");
-  assert.match(await page.innerText("#at-block"), /· 1 available note ·/);
+  assert.equal(await amount(), "4.00000000");
+  assert.equal(await page.innerText("#note-count"), "1 available note");
   assert(await page.isEnabled("#send"));
-  await page.click("#again");
-  assert(await page.isVisible("#compact-options"));
-  await page.check("#compact-reset");
-  await compactScan();
+  // Rescan from genesis lives in Settings.
+  await page.click("#settings");
+  await page.locator("#rescan:visible").click();
+  await page.locator("#networks").waitFor({ state: "hidden" });
+  await result();
   assert.match(paths.at(-1), /compact\/1\//);
+  assert.equal(await amount(), "4.00000000");
   console.log("Compact rejected a bad parent, resumed, matured and rescanned without Thin.");
   await page.click("#lock");
   await unlock();
-  await header("ready", "4.00000000 HGN");
-  await page.click("#account");
+  await home("ready", "4.00000000");
   await result();
+  // The Send form: Max, fee advice and the total, before any review.
+  await page.click("#send");
+  await page.waitForFunction(() => document.body.dataset.tab === "send");
+  assert.equal(await page.innerText("#compose-from"), "Loopback");
+  assert.equal(await page.innerText("#from-avail"), "4.00000000 HGN available");
+  assert(await page.isVisible("#max"));
+  await page.click("#max");
+  assert.equal(
+    await page.innerText("#feedback"),
+    "Enter the fee first. Max is the balance minus the fee.",
+  );
+  assert.equal(await page.evaluate(() => document.activeElement.id), "fee");
+  await page.fill("#fee", "0");
+  assert.equal(await page.innerText("#fee-warning"), "Send with no fee? It may never be mined.");
+  await page.fill("#fee", "0.00005");
+  await page.click("#max");
+  assert.equal(await page.inputValue("#amount"), "3.99995000");
+  assert.equal(await page.innerText("#compose-total"), "4.00000000 HGN");
+  assert(await page.isHidden("#fee-warning"));
+  await page.fill("#amount", "0.0004");
+  assert.equal(await page.innerText("#fee-warning"), "This fee is more than 10% of the amount.");
+  await page.fill("#amount", "");
+  await page.fill("#fee", "");
+  // Contacts: Settings checks the address checksum. Send saves a pasted address as a contact.
+  await tab("home");
+  await page.click("#settings");
+  await page.fill("#contact-name", "Avery");
+  await page.fill("#contact-address", recipient.slice(0, -1) + (recipient.endsWith("a") ? "q" : "a"));
+  await page.click("#contact-form .primary");
+  assert.match(await page.innerText("#contact-error"), /checksum/);
+  await page.click("#dismiss");
   let reviews = 0;
   const review = async () => {
     await page.click("#send");
     if (!reviews++) {
       await page.fill("#destination", recipient);
-      await page.click("#manage-contacts");
-      assert.equal(await page.inputValue("#contact-address"), recipient);
-      await page.fill("#contact-name", "Avery");
-      await page.fill(
-        "#contact-address",
-        recipient.slice(0, -1) + (recipient.endsWith("a") ? "q" : "a"),
-      );
-      await page.click("#contact-form .primary");
-      assert.match(await page.innerText("#contact-error"), /checksum/);
-      await page.fill("#contact-address", recipient);
-      await page.click("#contact-form .primary");
+      await page.click("#save-contact");
+      assert.equal(await page.inputValue("#save-contact-address"), recipient);
+      await page.fill("#save-contact-name", "Avery");
+      await page.click("#save-contact-form .primary");
       await page.locator("#contacts").waitFor({ state: "hidden" });
+      assert.equal(await page.innerText("#chosen-contact"), "Avery");
+      assert(await page.isHidden("#save-contact"));
       await page.fill("#destination", "ave");
       await page.click("#matches .contact-row");
     } else {
@@ -261,9 +322,14 @@ try {
     await page.fill("#amount", "1");
     await page.fill("#fee", "0.00005");
     await page.click("#compose button.primary");
+    assert.equal(await page.innerText("#title"), "Review payment");
     assert.equal(await page.innerText("#review-contact"), "Avery");
     assert.equal(await page.inputValue("#pay-to"), recipient);
     assert.equal(await page.innerText("#pay-from"), "Loopback");
+    assert.equal(await page.innerText("#total"), "1.00005000 HGN");
+    assert.match(await page.innerText("#review"), /Sending cannot be undone\./);
+    await page.locator("#review-code[data-code]").waitFor();
+    assert.equal(await page.getAttribute("#review-code", "data-code"), checkCode(recipient));
   };
   // Refusing an incorrect passphrase must unwind the busy UI and the
   // navigation warning before disclosing a key or reserving any inputs.
@@ -283,22 +349,24 @@ try {
   assert.equal(await page.inputValue("#pay-to"), recipient);
   assert.equal(await page.innerText("#pay-amount"), "1.00000000 HGN");
   assert.equal(await page.innerText("#pay-fee"), "0.00005000 HGN");
-  await header("ready", "4.00000000 HGN");
+  await home("ready", "4.00000000");
   assert(!payment);
   assert.equal(await page.getAttribute("#scene", "data-step"), null);
   await art("mark");
   assert(await page.isHidden("#journey"));
   assert(await page.isEnabled("#lock"));
+  assert((await tabs()).every((disabled) => !disabled));
   assert(
     await page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true }))),
   );
   await page.fill("#pay-password", "x");
   assert(await page.isHidden("#pay-error"));
-  await page.click("#back");
-  await page.click("#back");
-  await page.click("#again");
+  await page.click("#edit-payment");
+  assert(await page.isVisible("#compose"));
+  assert.equal(await page.inputValue("#amount"), "1");
+  await tab("home");
   await compactScan();
-  assert.equal(await page.innerText("#available"), "4.00000000");
+  assert.equal(await amount(), "4.00000000");
   console.log("Failed payment cleared the animation and released the UI without sharing a key.");
   if (process.env.SCAN_ONLY) {
     console.log("Scan-only run complete.");
@@ -318,12 +386,15 @@ try {
     const began = performance.now();
     await page.click("#confirm-send");
     await page.locator('#steps li:nth-child(2)[aria-current="step"]').waitFor();
-    await header("ready", "4.00000000 HGN");
+    await home("ready", "4.00000000");
     assert(await page.isVisible("#journey"));
     assert(await page.isDisabled("#lock"));
     assert(await page.isDisabled("#wallet-picker"));
     assert(await page.isDisabled("#settings"));
+    assert((await tabs()).every(Boolean), "tabs enabled during a payment");
     assert(await page.isHidden("#confirm-send"));
+    // The steps sit beside the artwork while the proof runs.
+    assert(await page.isVisible("#scene"));
     await art("proof");
     const initial = await page.getAttribute("#art", "data-frame");
     await page.waitForFunction(
@@ -333,7 +404,8 @@ try {
     await page.waitForFunction(() => document.getElementById("elapsed").textContent !== "00:00");
     await page.screenshot({ path: "test-results/payment.png", fullPage: true });
     console.log("Local proving underway. The clock and the proof form are moving.");
-    await result();
+    await page.locator("#receipt:visible, #home-error:visible").first().waitFor({ timeout: 1800000 });
+    assert(await page.isVisible("#receipt"), await page.innerText("#home-error-text"));
     assert.deepEqual(await page.evaluate(() => window.paymentStages), [
       ["Checking your balance", "0"],
       ["Building your proof", "1"],
@@ -342,16 +414,53 @@ try {
     ]);
     assert(await page.isHidden("#journey"));
     assert(!(await page.isDisabled("#lock")));
+    assert((await tabs()).every((disabled) => !disabled));
     assert.equal(await page.getAttribute("#scene", "data-step"), null);
     await art("mark");
-    assert(payment && (await page.innerText("#sent")).endsWith(payment));
     console.log(
       "Locally proved, independently verified and accepted on loopback in",
       Math.round(performance.now() - began),
       "ms",
     );
-    assert.equal(await page.innerText("#reserved"), "4.00000000");
-    await header("ready", "0.00000000 HGN");
+    // The receipt: what was sent, to whom, the fee and the change, waiting for a block.
+    assert(payment);
+    assert.equal(await page.innerText("#title"), "Payment submitted");
+    assert.equal(await page.innerText("#receipt-amount"), "1.00000000 HGN");
+    assert.equal(await page.innerText("#receipt-fee"), "0.00005000 HGN");
+    assert.equal(await page.innerText("#receipt-change"), "2.99995000 HGN");
+    assert.equal(await page.innerText("#receipt-id"), payment);
+    assert.match(await page.innerText("#receipt-to"), /^Avery/);
+    await page.locator("#receipt-to [data-code]").waitFor();
+    assert.equal(await page.getAttribute("#receipt-to [data-code]", "data-code"), checkCode(recipient));
+    assert.equal(await page.textContent("#receipt .chip"), "Waiting for a block");
+    await home("ready");
+    assert.equal(await page.innerText("#reserved"), "4.00000000 reserved");
+    // Done returns to Home, where the payment is the first activity row, pending.
+    await page.click("#done");
+    await page.waitForFunction(() => document.body.dataset.tab === "home");
+    assert.equal(await amount(), "0.00000000");
+    assert.equal(await page.innerText("#pending-count"), "1 payment pending");
+    assert(await page.isDisabled("#send"));
+    assert.match(await page.innerText("#hold"), /A payment is pending/);
+    const row = page.locator("#activity-list .tx").first();
+    assert.equal(await row.getAttribute("data-id"), payment);
+    assert.equal(await row.getAttribute("data-status"), "pending");
+    assert.equal(await row.locator(".tx-title").innerText(), "Sent to Avery");
+    assert.equal(await row.locator(".tx-amt").innerText(), "−1.00000000");
+    assert.equal(await row.locator(".chip").innerText(), "PENDING");
+    assert(await row.locator(".tx-more").isHidden());
+    await row.locator(".tx-head").click();
+    assert.equal(await row.locator(".tx-head").getAttribute("aria-expanded"), "true");
+    await row.locator(".tx-more dl").waitFor();
+    const details = await row.locator(".tx-more").innerText();
+    for (const line of [
+      /Fee\s+0\.00005000 HGN/,
+      /Change returned\s+2\.99995000 HGN/,
+      /Status\s+Waiting for a block/,
+      new RegExp("Transaction\\s+" + payment),
+    ])
+      assert.match(details, line);
+    assert.equal(await row.locator("[data-code]").getAttribute("data-code"), checkCode(recipient));
     await page.click("#wallet-picker");
     await page.locator(".choose", { hasText: "Everyday" }).click();
     await page.locator("#current-wallet", { hasText: "Everyday" }).waitFor();
@@ -359,6 +468,53 @@ try {
     await page.click("#wallet-picker");
     await page.locator(".choose", { hasText: "Loopback" }).click();
     await page.locator("#current-wallet", { hasText: "Loopback" }).waitFor();
+    // A wallet switch refreshes by itself. The payment is still pending.
+    await home("ready", "0.00000000");
+    assert.equal(await row.getAttribute("data-status"), "pending");
+    // A fresh page (as after a restart) still holds the reservation, but only this tab knows
+    // the amount and recipient: the fresh page shows the journal's count.
+    const fresh = await context.newPage();
+    await fresh.goto(page.url());
+    await fresh.locator("#more-wallets").waitFor();
+    assert.equal(await fresh.innerText("#current-wallet"), "Loopback");
+    await fresh.fill("#password", pass);
+    await fresh.click("#submit");
+    await fresh.waitForFunction(
+      () => document.querySelector("#wallet-balance").dataset.state === "ready",
+      undefined,
+      { timeout: 1800000 },
+    );
+    assert.equal(await fresh.innerText("#reserved"), "4.00000000 reserved");
+    assert(await fresh.isDisabled("#send"));
+    const journal = fresh.locator("#activity-list .tx").first();
+    assert.equal(await journal.locator(".tx-title").innerText(), "1 payment pending");
+    await journal.locator(".tx-head").click();
+    await journal.locator(".tx-more dl").waitFor();
+    assert.match(await journal.locator(".tx-more").innerText(), new RegExp(payment.slice(2)));
+    await fresh.close();
+    await page.bringToFront();
+    // Inclusion: one Refresh releases the reservation and the row says so.
+    await append(included);
+    await compactScan();
+    assert.equal(await amount(), "2.99995000");
+    assert.equal(await page.innerText("#included-count"), "1 payment included");
+    assert(await page.isHidden("#pending-count"));
+    assert.equal(await row.getAttribute("data-status"), "included");
+    assert.equal(await row.locator(".chip").innerText(), "INCLUDED");
+    if ((await row.locator(".tx-head").getAttribute("aria-expanded")) !== "true")
+      await row.locator(".tx-head").click(); // a wallet switch closed the row
+    await row.locator(".tx-more dl").waitFor();
+    assert.match(
+      await row.locator(".tx-more").innerText(),
+      new RegExp("Status\\s+Included by block " + projection.tip.height),
+    );
+    await reset();
+    for (const row of blocks) await append(row);
+    await compactScan();
+    assert.match(paths.at(-1), /compact\/1\//);
+    assert.equal(await page.innerText("#reserved"), "4.00000000 reserved");
+    assert(await page.isDisabled("#send"));
+    assert.equal(await row.getAttribute("data-status"), "pending");
     await page.reload();
     await page.locator("#more-wallets").waitFor();
     assert.equal(await page.innerText("#current-wallet"), "Loopback");
@@ -369,23 +525,13 @@ try {
       }),
     );
     await unlock();
-    await header("ready", "0.00000000 HGN");
-    await page.click("#account");
-    await page.locator("#inventory").waitFor();
+    await home("ready", "0.00000000");
     assert(await page.isDisabled("#send"));
-    assert.equal(await page.innerText("#reserved"), "4.00000000");
-    await append(included);
-    await page.click("#again");
-    await compactScan();
-    assert.equal(await page.innerText("#available"), "2.99995000");
-    assert.match(await page.textContent("#attempts"), /1 included/);
-    await reset();
-    for (const row of blocks) await append(row);
-    await page.click("#again");
-    await compactScan();
-    assert.match(paths.at(-1), /compact\/1\//);
-    assert.equal(await page.innerText("#reserved"), "4.00000000");
-    assert(await page.isDisabled("#send"));
+    assert.equal(await page.innerText("#reserved"), "4.00000000 reserved");
+    assert.equal(
+      await page.locator("#activity-list .tx-title").first().innerText(),
+      "1 payment pending",
+    );
     console.log(
       "Payment reservations survived restart and reorg. The included payment returned change.",
     );

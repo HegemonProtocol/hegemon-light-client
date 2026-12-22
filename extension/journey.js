@@ -48,7 +48,9 @@ export function setupJourney() {
       update();
       timer = setInterval(update, 1000);
       document.addEventListener("visibilitychange", update);
-      $("title").hidden = $("lead").hidden = $("payments").hidden = $("lock").disabled = true;
+      // body.paying puts the steps beside the artwork and hides the rest of the view.
+      document.body.classList.add("paying");
+      $("lock").disabled = true;
       $("journey").hidden = false;
       scrollTo(0, 0); // the review form sits below the fold; the first step must not open under the header
     }
@@ -73,7 +75,8 @@ export function setupJourney() {
     clearInterval(timer);
     timer = undefined;
     $("journey").hidden = true;
-    $("title").hidden = $("lead").hidden = $("payments").hidden = $("lock").disabled = false;
+    document.body.classList.remove("paying");
+    $("lock").disabled = false;
     document.title = "Hegemon Wallet";
   }
   return { stage, finish };

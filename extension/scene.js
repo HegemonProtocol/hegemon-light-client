@@ -286,7 +286,7 @@ export function initScene(scene, source = (name) => "art-" + name + ".jpg") {
   const caption = scene.querySelector(".scene-caption");
   const label = scene.querySelector(".scene-label");
   const status = scene.querySelector("#scene-status");
-  const button = scene.querySelector("#motion");
+  const button = document.getElementById("motion"); // the pause button, on the page
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   const forms = {};
   const images = {}; // name -> undefined (not asked), null (loading), true (ready), false (failed)
@@ -425,7 +425,7 @@ export function initScene(scene, source = (name) => "art-" + name + ".jpg") {
     if (caption && !journey)
       for (const el of caption.children) {
         const r = el.getBoundingClientRect();
-        if (!r.width || !r.height) continue;
+        if (r.width < 2 || r.height < 2) continue; // hidden, or kept only for screen readers
         const rect = [r.left - box.left, r.top - box.top, r.right - box.left, r.bottom - box.top];
         cap = cap
           ? [
@@ -442,6 +442,18 @@ export function initScene(scene, source = (name) => "art-" + name + ".jpg") {
           ? [b.left - box.left, b.top - box.top, b.right - box.left, b.bottom - box.top]
           : null;
     const band = h < 280; // the short phone band: the caption keeps the left, the form sits right
+    // The page may place the form: --art-x and --art-y (fractions of the layer), --art-size (a
+    // fraction of its shorter side) and --art-clear (the right edge of the content column, which
+    // the form keeps clear of). Without them the form sits centred, as in a pane of its own.
+    const css = getComputedStyle(scene),
+      v = (name, fallback) => {
+        const n = parseFloat(css.getPropertyValue(name));
+        return Number.isFinite(n) ? n : fallback;
+      };
+    const ax = v("--art-x", 0.5),
+      ay = v("--art-y", 0.46),
+      size = v("--art-size", 0.6),
+      clear = v("--art-clear", 0);
     let S, cx, cy;
     if (band) {
       const left = cap ? cap[2] + 14 : w * 0.45,
@@ -452,9 +464,14 @@ export function initScene(scene, source = (name) => "art-" + name + ".jpg") {
     } else {
       const top = cap ? cap[3] + 18 : 22,
         bottom = (tool ? tool[1] : h) - 10;
-      S = Math.max(60, Math.min(Math.min(w, h) * 0.6, w - 56, bottom - top));
-      cx = w / 2;
-      cy = clamp(h * 0.46, top + S / 2, bottom - S / 2);
+      S = Math.max(60, Math.min(Math.min(w, h) * size, bottom - top));
+      cx = w * ax;
+      if (clear > 0) {
+        // beside the content column: shrink to the room on its right, then keep inside it
+        S = Math.max(60, Math.min(S, w - clear - 48));
+        cx = clamp(cx, clear + 24 + S / 2, w - 24 - S / 2);
+      } else if (ax === 0.5) S = Math.min(S, w - 56);
+      cy = clamp(h * ay, top + S / 2, bottom - S / 2);
     }
     // lines of light scale with the form's size, so the count follows it almost linearly
     const n = Math.round(clamp(14000 * Math.pow(S / 350, 1.1), 3200, MAX));
@@ -516,14 +533,20 @@ export function initScene(scene, source = (name) => "art-" + name + ".jpg") {
       state = !bal || bal.hidden ? "" : bal.dataset.state;
     let m = { loading: "scan", ready: "notes", error: "error" }[state] || "open";
     if (screen === "backup") m = "backup";
-    else if (screen !== "receive") m = "locked";
+    else if (screen !== "wallet" && screen !== "ready") m = "locked";
     if (step !== undefined) m = "journey";
     const want =
       step !== undefined ? STEP_ART[Number(step)] || "mark" : m === "backup" ? "backup" : "mark";
     return { m, want, journey: step !== undefined, count: (bal && Number(bal.dataset.notes)) || 0 };
   }
-  let journeyLaid = null;
+  let journeyLaid = null,
+    placed = "";
   function sync() {
+    const css = getComputedStyle(scene),
+      place = ["--art-x", "--art-y", "--art-size", "--art-clear"]
+        .map((name) => css.getPropertyValue(name))
+        .join();
+    if (place !== placed) ((placed = place), layout()); // a view moved or resized the form
     const s = signals(),
       now = performance.now() / 1000;
     if (s.journey) IMAGES.forEach(load);
@@ -821,7 +844,16 @@ export function initScene(scene, source = (name) => "art-" + name + ".jpg") {
   new MutationObserver(sync).observe(document.body || document.documentElement, {
     subtree: true,
     attributes: true,
-    attributeFilter: ["class", "data-screen", "hidden", "data-state", "data-notes", "data-step"],
+    attributeFilter: [
+      "class",
+      "data-screen",
+      "data-tab",
+      "data-layout",
+      "hidden",
+      "data-state",
+      "data-notes",
+      "data-step",
+    ],
   });
   const resize = new ResizeObserver(() => layout());
   resize.observe(scene);
@@ -829,7 +861,8 @@ export function initScene(scene, source = (name) => "art-" + name + ".jpg") {
   new IntersectionObserver(([e]) => ((visible = e.isIntersecting), paint(false))).observe(scene);
   document.addEventListener("visibilitychange", () => paint(false));
   motion.addEventListener("change", () => ((key = ""), sync()));
-  scene.addEventListener(
+  // The layer sits behind the page and takes no pointer events, so follow the pointer on the page.
+  window.addEventListener(
     "pointermove",
     (e) => {
       if (e.pointerType === "touch") return;
@@ -841,7 +874,7 @@ export function initScene(scene, source = (name) => "art-" + name + ".jpg") {
     },
     { passive: true },
   );
-  scene.addEventListener("pointerleave", () => (ptr.in = false), { passive: true });
+  document.documentElement.addEventListener("pointerleave", () => (ptr.in = false), { passive: true });
   sync();
   setTimeout(() => IMAGES.forEach(load), 400); // decode the payment forms ahead, once
 }

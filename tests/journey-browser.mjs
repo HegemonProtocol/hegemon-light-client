@@ -9,6 +9,9 @@ import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chromium", args: ["--mute-audio"] });
 try {
   const page = await browser.newPage({ reducedMotion: "reduce" });
+  // The payment steps sit beside the artwork, as while a real payment runs.
+  const paying = () =>
+    page.evaluate(() => [document.body.classList.contains("paying"), document.body.dataset.layout]);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("request", (request) => {
@@ -18,6 +21,7 @@ try {
   await page.goto(pathToFileURL(resolve("test-results/Hegemon-Journey.html")).href);
   await page.locator("#journey").waitFor();
   assert.equal(await page.locator("form,input,textarea").count(), 0);
+  assert.deepEqual(await paying(), [true, "art"]);
   const current = () => page.innerText('[aria-current="step"]');
   const art = () => page.getAttribute("#scene", "data-art");
   const frame = () => page.getAttribute("#art", "data-frame");
@@ -52,9 +56,19 @@ try {
   await page.clock.fastForward(1000);
   assert.equal(await frame(), still);
 
-  // The form stays inside the scene, clear of the pause button, with no page overflow.
-  for (const width of [320, 390, 760, 800, 1280]) {
-    await page.setViewportSize({ width, height: 820 });
+  // Wide screens: the step list on the left and the form on the right, inside the page, clear of
+  // the content column and the pause button. Narrow screens: the form sits dimmed behind the top
+  // of the content and fades toward the text. No page overflow anywhere.
+  for (const [width, height] of [
+    [320, 820],
+    [390, 844],
+    [760, 900],
+    [800, 820],
+    [1024, 768],
+    [1280, 820],
+    [1440, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
     const fit = await page.waitForFunction(
       () => {
         const element = document.querySelector("#scene"),
@@ -64,13 +78,22 @@ try {
         const width = Math.round(element.clientWidth * Math.min(2, devicePixelRatio));
         if (bounds.length !== 4 || canvas.width !== width) return false;
         const button = document.querySelector("#motion").getBoundingClientRect();
+        const content = document.querySelector(".content").getBoundingClientRect();
         const [left, top, right, bottom] = bounds;
+        const style = getComputedStyle(canvas);
         return {
+          wide: innerWidth >= 900,
           dots: Number(canvas.dataset.dots),
           inside:
             left >= 0 && top >= 0 && right <= element.clientWidth && bottom <= element.clientHeight,
-          clear: bottom <= button.top - scene.top || right <= button.left - scene.left,
-          overflow: document.body.scrollWidth > innerWidth,
+          beside: scene.left + left >= content.right,
+          clear:
+            bottom <= button.top - scene.top ||
+            right <= button.left - scene.left ||
+            top >= button.bottom - scene.top,
+          overflow: document.documentElement.scrollWidth > innerWidth,
+          faded: Number(style.opacity) <= 0.6 && style.maskImage !== "none",
+          masked: style.maskImage !== "none",
           size: Math.max(right - left, bottom - top) / Math.min(scene.width, scene.height),
         };
       },
@@ -78,12 +101,16 @@ try {
       { polling: 50 },
     );
     const result = await fit.jsonValue();
-    assert(result.inside, "Form outside the scene at " + width);
-    assert(result.clear, "Form under the pause button at " + width);
     assert(!result.overflow, "Page overflow at " + width);
     assert(result.dots > 300, "Too few particles at " + width + ": " + result.dots);
-    assert(result.size > 0.45, "Form too small at " + width + ": " + result.size.toFixed(2));
-    assert(result.size < 0.7, "Form too large at " + width + ": " + result.size.toFixed(2));
+    assert(result.clear, "Form under the pause button at " + width);
+    if (result.wide) {
+      assert(result.inside, "Form outside the page at " + width);
+      assert(result.beside, "Form under the step list at " + width);
+      assert(result.masked, "No fade toward the step list at " + width);
+      assert(result.size > 0.3, "Form too small at " + width + ": " + result.size.toFixed(2));
+      assert(result.size < 0.6, "Form too large at " + width + ": " + result.size.toFixed(2));
+    } else assert(result.faded, "Form behind the text without the fade at " + width);
   }
 
   // Testnet keeps the art cobalt: amber is for the banner and labels, never for the scene.

@@ -13,6 +13,7 @@ import {
 } from "./wallet-store.js";
 import { initWalletPicker, suggestedName } from "./wallet-picker.js";
 import { initScene } from "./scene.js";
+import { showCheckCode } from "./check-code.js";
 
 const $ = (id) => document.getElementById(id);
 initScene(document.getElementById("scene"));
@@ -43,11 +44,13 @@ const fileHint =
   "Choose an original .db backup from this wallet. Use the native wallet for a database with history.";
 const wasmError = "Wallet unavailable. Rebuild the extension and reload it with wallet.wasm included.";
 const slowError = "This took too long. Close other tabs or apps to free memory and try again.";
+// Title, lead, submit label and first-run step for each screen outside the tabs.
 const screens = {
   create: [
     "Create a wallet",
     "Choose a long, unique passphrase to encrypt your wallet and backup.",
     "Create wallet",
+    1,
   ],
   restore: [
     "Restore from backup",
@@ -55,8 +58,9 @@ const screens = {
     "Restore wallet",
   ],
   unlock: ["Unlock wallet", "", "Unlock wallet"],
-  backup: ["Back up your wallet", ""],
-  receive: ["Receive funds", ""],
+  backup: ["Save your backup", "", "", 2],
+  ready: ["Wallet ready", "", "", 3],
+  wallet: ["", ""],
   unavailable: [
     "Wallet unavailable",
     "Could not read local wallet storage. Reopen this tab or restore your backup in a fresh browser profile.",
@@ -67,29 +71,38 @@ const screens = {
 // an active operation when another tab changes its startup preference.
 const network = localStorage.getItem("walletNetwork") ?? "mainnet";
 const testnet = network === "testnet";
+const networkName = testnet ? "Testnet" : "Mainnet";
 const filename = testnet ? "hegemon-testnet-" : "hegemon-";
-$("network-name").textContent = testnet ? "Testnet" : "Mainnet";
+$("network-name").textContent = networkName;
 $("test-warning").hidden = !testnet;
 document.body.classList.toggle("testnet", testnet);
 if (testnet) {
   screens.create[0] = "Create a testnet wallet";
-  screens.receive[0] = "Receive test HGN";
   screens.restore[1] = "Choose your testnet backup. Keep mainnet keys separate.";
-  $("send").textContent = "Send test HGN";
 }
 let screen, record, address, worker, timer, expires;
+let tab = "home";
 let busy = false;
+let working = false; // a manual scan or a payment
 // The network is fixed for this tab. Only worker handles and public or
 // already encrypted data live here. Never serialize an unlocked session.
+// A session also holds the payments sent from this tab, in memory only.
 const sessions = new Map();
-const unlocked = () => screen === "backup" || screen === "receive";
+// The tab each wallet showed when it was locked, to return there after unlocking.
+const lastTab = new Map();
+const unlocked = () => screen === "backup" || screen === "ready" || screen === "wallet";
 const payments = initPayments({
   network,
   wallet: () => record,
   session: () => sessions.get(record.id),
   feedback,
   resetTimer,
-  receive: () => render("receive"),
+  go,
+  busy(value) {
+    working = value;
+    tools();
+  },
+  openSettings,
 });
 const adding = () => screen === "create" || screen === "restore";
 const changes = new BroadcastChannel("wallet-names-" + network);
@@ -119,41 +132,65 @@ function rename(id, name) {
   if (record?.id !== id) return;
   record.name = name;
   identity();
+  if (screen === "wallet") go(tab, false);
 }
 
+function named(prefix, suffix) {
+  const name = document.createElement("bdi");
+  name.textContent = record.name;
+  return [prefix, name, suffix];
+}
 function identity() {
   picker.update(record, adding());
   if (!record || adding()) return;
-  const name = document.createElement("bdi");
-  name.textContent = record.name;
-  if (screen === "unlock") $("lead").replaceChildren("Enter the passphrase for ", name, ".");
+  if (screen === "unlock") $("lead").replaceChildren(...named("Enter the passphrase for ", "."));
   if (screen === "backup")
     $("lead").replaceChildren(
-      "Download the encrypted backup for ",
-      name,
-      ", then select the saved file to verify it.",
+      ...named("Download the encrypted backup for ", ", then select the saved file to verify it."),
     );
-  if (screen === "receive" && $("payments").hidden && $("journey").hidden)
-    $("lead").replaceChildren("Use this address to receive funds in ", name, ".");
-  $("pay-from").textContent = record.name;
+  if (screen === "ready") $("lead").replaceChildren(...named("", " is set up on " + networkName + "."));
+  $("backup-name").textContent = record.name;
 }
 
 function feedback(message = "", error = false) {
   $("feedback").classList.toggle("error", error);
   $("feedback").textContent = message;
 }
+// Status and errors appear inside the visible view, next to what they are about.
+function placeFeedback() {
+  const view = [...document.querySelectorAll(".content .view:not([hidden])")].at(-1);
+  const steps = view && [...view.querySelectorAll(".step-view:not([hidden]) .feedback-slot")];
+  const slot = steps?.[0] ?? view?.querySelector(":scope > .feedback-slot");
+  const target = slot ?? document.querySelector(".content");
+  if ($("feedback").parentElement !== target) target.append($("feedback"));
+}
 
 function show(next, name = "") {
   payments.close();
   render(next, name);
-  if (next === "receive") payments.open();
+  if (next === "wallet") {
+    payments.open();
+    go(lastTab.get(record.id) ?? "home");
+    lastTab.delete(record.id);
+  }
 }
 
-// Returning from balance details keeps this wallet's in-memory estimate.
+function runSteps(step) {
+  $("runsteps").hidden = !step;
+  for (const [i, item] of [...$("runsteps").children].entries()) {
+    item.classList.toggle("done", i + 1 < step);
+    if (i + 1 === step) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+  }
+}
+
+// Screens outside the tabs: create, restore, unlock, backup, ready and unavailable.
 function render(next, name = "") {
   screen = next;
   document.body.dataset.screen = screen;
-  const [title, lead, submit] = screens[screen];
+  document.body.dataset.layout = "art";
+  delete document.body.dataset.tab;
+  const [title, lead, submit, step] = screens[screen];
   $("access").reset();
   $("naming").hidden = !adding();
   $("wallet-name").required = adding();
@@ -161,10 +198,14 @@ function render(next, name = "") {
   $("name-error").hidden = true;
   $("more-wallets").hidden = screen !== "unlock";
   $("cancel-add").hidden = !adding() || !record;
+  $("change-network").hidden = !submit;
   $("check-file").value = "";
-  $("address").value = screen === "receive" ? address : "";
+  $("address").value = "";
   $("title").textContent = title;
+  $("title").classList.remove("sr-only");
   $("lead").textContent = lead;
+  $("eyebrow").hidden = true;
+  runSteps(step);
   $("access").hidden = !submit;
   $("import").hidden = screen !== "restore";
   $("file").required = screen === "restore";
@@ -172,16 +213,88 @@ function render(next, name = "") {
   for (const id of ["repeat", "warning", "length"]) $(id).hidden = screen !== "create";
   $("confirmation").required = screen === "create";
   $("submit").textContent = submit || "";
-  $("switch").textContent = screen === "create" ? "Restore from backup" : "Create a new wallet";
+  $("switch").textContent = screen === "create" ? "Restore from a backup" : "Create a new wallet";
   $("switch").hidden = Boolean(record);
   $("backup").hidden = screen !== "backup";
-  $("receive").hidden = screen !== "receive";
-  $("lock").hidden = !sessions.size;
+  $("ready").hidden = screen !== "ready";
+  for (const id of ["home", "send-view", "receive"]) $(id).hidden = true;
+  if (screen === "ready")
+    void showCheckCode($("ready-code"), address, "Your address check code. Senders can compare it.");
+  else void showCheckCode($("ready-code"), "");
+  tools();
   identity();
   feedback();
+  placeFeedback();
   $("title").focus({ preventScroll: true });
   resetTimer();
 }
+
+// The header follows the screen: tabs, Settings and Lock appear once a wallet is open.
+function tools() {
+  const open = screen === "wallet";
+  $("tabs").hidden = $("tabbar").hidden = !open;
+  $("settings").hidden = !open;
+  document.body.classList.toggle("tabbed", open);
+  $("lock").hidden = !sessions.size;
+  const blocked = busy || working;
+  $("wallet-picker").disabled = $("settings").disabled = blocked;
+  $("lock").disabled = busy || document.body.classList.contains("paying");
+  for (const button of document.querySelectorAll(".tab")) {
+    button.disabled = blocked;
+    if (open && button.dataset.tab === tab) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+}
+
+// Home, Send and Receive inside an open wallet.
+function go(next, focus = true) {
+  if (screen !== "wallet") return;
+  const changed = next !== tab;
+  tab = next;
+  document.body.dataset.tab = tab;
+  document.body.dataset.layout = tab === "home" ? "art" : "single";
+  $("home").hidden = tab !== "home";
+  $("send-view").hidden = tab !== "send";
+  $("receive").hidden = tab !== "receive";
+  if (changed) feedback();
+  payments.view(tab);
+  if (tab === "receive") {
+    $("title").textContent = "Receive " + (testnet ? "test HGN" : "HGN");
+    $("lead").replaceChildren(
+      ...named("Share this address. It belongs to ", " on " + networkName + "."),
+    );
+    $("eyebrow").hidden = true;
+    $("address").value = address;
+    expandAddress(false);
+    void showCheckCode($("receive-code"), address, "Compare this code with the sender.");
+  } else $("address").value = "";
+  tools();
+  placeFeedback();
+  if (focus) {
+    scrollTo(0, 0);
+    $("title").focus({ preventScroll: true });
+  }
+  resetTimer();
+}
+for (const button of document.querySelectorAll(".tab"))
+  button.onclick = () => {
+    if (!button.disabled) go(button.dataset.tab);
+  };
+// The receive view and the steps move feedback between views.
+new MutationObserver(placeFeedback).observe(document.querySelector(".content"), {
+  subtree: true,
+  attributes: true,
+  attributeFilter: ["hidden"],
+});
+
+function expandAddress(open) {
+  $("show-all").setAttribute("aria-expanded", String(open));
+  $("show-all").firstElementChild.textContent = open ? "Show less" : "Show all";
+  $("address-panel").classList.toggle("expanded", open);
+  $("address").style.height = "";
+  if (open) $("address").style.height = $("address").scrollHeight + "px";
+}
+$("show-all").onclick = () => expandAddress($("show-all").getAttribute("aria-expanded") !== "true");
 
 function forget(id) {
   const session = sessions.get(id);
@@ -210,7 +323,7 @@ function select(next) {
     clearTimeout(session.timer);
     session.until = Infinity;
     address = session.address;
-    show(record.verified ? "receive" : "backup");
+    show(record.verified ? "wallet" : "backup");
   } else {
     forget(record.id);
     address = undefined;
@@ -223,6 +336,7 @@ function clearSessions() {
   address = undefined;
 }
 function lock() {
+  if (screen === "wallet") lastTab.set(record.id, tab);
   clearSessions();
   show("unlock");
 }
@@ -237,8 +351,7 @@ function resetTimer() {
 function expire() {
   for (const [id, session] of sessions) if (Date.now() >= session.until) forget(id);
   if (Date.now() < expires || busy || payments.running()) return;
-  $("wallets").close();
-  $("networks").close();
+  for (const id of ["wallets", "networks", "contacts"]) $(id).close();
   if (sessions.size) lock();
   else if (adding()) show(screen, $("wallet-name").value);
   else $("access").reset();
@@ -265,15 +378,25 @@ window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();
 });
 $("lock").onclick = lock;
-$("change-node").onclick = openSettings;
+
+// Settings. While no wallet is open only the network can change, as before unlocking.
 function openSettings() {
   if (busy || payments.running()) return;
-  payments.settings(adding() ? null : record);
+  const full = screen === "wallet";
+  $("settings-title").textContent = full ? "Settings" : "Network";
+  for (const id of ["backup-settings", "contact-settings", "lock-settings"]) $(id).hidden = !full;
+  if (full) payments.settings(record);
+  else $("rpc-settings").hidden = true;
   $("networks").showModal();
   $("networks").scrollTop = 0;
 }
-$("settings").onclick = openSettings;
+$("settings").onclick = $("change-network").onclick = openSettings;
 $("dismiss").onclick = () => $("networks").close();
+$("networks").addEventListener("close", () => payments.closeSettings());
+$("rescan").onclick = () => {
+  $("networks").close();
+  payments.rescan();
+};
 for (const option of document.querySelectorAll("[data-network]")) {
   const next = option.dataset.network;
   option.setAttribute("aria-pressed", String(next === network));
@@ -289,6 +412,9 @@ for (const option of document.querySelectorAll("[data-network]")) {
 }
 $("switch").onclick = () => show(screen === "create" ? "restore" : "create", $("wallet-name").value);
 $("cancel-add").onclick = () => select(record);
+$("open-wallet").onclick = () => {
+  if (screen === "ready") show("wallet");
+};
 $("wallet-name").onfocus = () => {
   if ($("wallet-name").value === suggestedName(picker.entries())) $("wallet-name").select();
 };
@@ -339,15 +465,16 @@ $("file").onchange = () => {
       : "Keep test wallets away from real funds.") +
     " To restore it on " +
     networkLabel(from) +
-    ", switch network in Settings first.";
+    ", switch network first.";
   $("network-confirm-label").textContent = "Restore it on " + networkLabel(network) + " anyway";
 };
 
 function setBusy(value) {
   busy = value;
-  $("wallet-picker").disabled = $("settings").disabled = $("lock").disabled = value;
-
-  for (const field of document.querySelectorAll(".content button, .content input"))
+  tools();
+  for (const field of document.querySelectorAll(
+    "#access button, #access input, #backup button, #backup input",
+  ))
     field.disabled = value;
   $("access").setAttribute("aria-busy", String(value));
 }
@@ -484,7 +611,7 @@ $("check-file").onchange = async () => {
     await confirmBackup(record.backup, network, record.id);
     record.verified = true;
     failed = false;
-    if (screen === "backup") show("receive");
+    if (screen === "backup") show("ready");
   } catch {
     feedback("Could not verify the saved file. Check the download and try again.", true);
   } finally {
@@ -506,16 +633,17 @@ $("download").onclick = $("export").onclick = () => {
   const stem = "wallet-" + record.id + (label && label !== "Wallet-" + record.id ? "-" + label : "");
   download(record.backup, "application/octet-stream", filename + stem + ".db");
 };
+const receiving = () => screen === "wallet" && tab === "receive";
 $("save-address").onclick = () => {
-  if (screen === "receive") download(address, "text/plain", filename + "address-" + record.id + ".txt");
+  if (receiving()) download(address, "text/plain", filename + "address-" + record.id + ".txt");
 };
 $("copy-address").onclick = async () => {
-  if (screen !== "receive") return;
+  if (!receiving()) return;
   try {
     await navigator.clipboard.writeText(address);
-    if (screen === "receive") feedback("Full address copied. Check the pasted address before use.");
+    if (receiving()) feedback("Full address copied. Check the pasted address before use.");
   } catch {
-    if (screen !== "receive") return;
+    if (!receiving()) return;
     $("address").select();
     feedback("Clipboard unavailable. Copy the selected address or save the text file.", true);
   }
@@ -529,6 +657,4 @@ try {
   } else show("create", suggestedName(wallets));
 } catch {
   show("unavailable");
-} finally {
-  $("settings").disabled = false;
 }
