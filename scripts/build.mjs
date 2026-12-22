@@ -166,6 +166,8 @@ for (const name of [
   "wallet-thread.js",
   "wallet-session.js",
   "payments.js",
+  "send-rules.js",
+  "check-code.js",
   "rpc-settings.js",
   "rpc.js",
   "journey.js",
