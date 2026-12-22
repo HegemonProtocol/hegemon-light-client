@@ -12,17 +12,18 @@ import {
 } from "node:fs";
 import { resolve } from "node:path";
 
-const revision = "590a90a85dd9ce17e547fc1f3f726cc05007cd62";
+const release = "git+https://github.com/HegemonProtocol/Hegemon.git?tag=v0.12.4#";
 
 // The upstream store only has filesystem constructors. Stage its pinned
 // sources outside the Cargo cache and substitute the two I/O boundaries.
 // The worker opens an authenticated v20 file in memory. Compact persists
 // its own encrypted cache and payment journal separately.
 function prepareWallet(meta, dir) {
-  const core = meta.packages.find(
-    (p) => p.name === "transaction-core" && p.source?.endsWith("#" + revision),
-  );
+  const core = meta.packages.find((p) => p.name === "transaction-core" && p.source?.startsWith(release));
   assert.ok(core, "Expected the pinned Hegemon source");
+  // Cargo resolves the release tag under --locked. Archive that exact commit.
+  const revision = core.source.slice(release.length);
+  assert.match(revision, /^[0-9a-f]{40}$/);
   const cwd = resolve(core.manifest_path, "../../..");
   const input = execFileSync(
     "git",

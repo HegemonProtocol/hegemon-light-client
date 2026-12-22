@@ -12,9 +12,9 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-consensus-light-client = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "590a90a85dd9ce17e547fc1f3f726cc05007cd62", default-features = false }
-protocol-kernel = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "590a90a85dd9ce17e547fc1f3f726cc05007cd62", default-features = false }
-hegemon-hash384 = { git = "https://github.com/HegemonProtocol/Hegemon.git", rev = "590a90a85dd9ce17e547fc1f3f726cc05007cd62" }
+consensus-light-client = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4", default-features = false }
+protocol-kernel = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4", default-features = false }
+hegemon-hash384 = { git = "https://github.com/HegemonProtocol/Hegemon.git", tag = "v0.12.4" }
 blake3 = { version = "1", default-features = false, features = ["pure"] }
 hex = "0.4"
 serde = { version = "1", features = ["derive"] }
