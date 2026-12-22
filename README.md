@@ -49,6 +49,12 @@ Select the **wallet name** in the header, or **Switch or add wallet** on the unl
 
 The extension remembers the last wallet selected on each network. Open tabs keep their own selection. Before sending, check the wallet name under **From** on the review screen.
 
+## Restore a native wallet
+
+Use a copy of the original 948-byte encrypted v20 backup saved before the first sync. Both `walletd --mode create` and `private-spend bootstrap-new` produce this format in v0.12.2 and v0.12.3. Choose the correct network, select **Restore backup** and open the copy. Give the copy a `.db` extension if the file picker hides it. Compare the full primary address with the native wallet and scan from genesis.
+
+Chromium scans only address zero. Use the native wallet for additional addresses, payment history and newer stores, including [v0.12.3 recovery files](https://github.com/HegemonProtocol/Hegemon/releases/tag/v0.12.3) in v22 or v23. Keep the latest native store and resolve pending payments there before switching clients.
+
 ## Choose a node
 
 Open **Settings** from the Mainnet or Testnet button in the top bar. Under **RPC nodes**, select a saved node or enter a Compact node’s root URL and choose **Add & use**. Use HTTPS or a local HTTP server on `127.0.0.1` or `localhost`. You can also open Settings with **Change** on the scan screen.
