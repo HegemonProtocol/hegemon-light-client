@@ -1669,6 +1669,10 @@ label .contact-label {
   color: var(--pos);
   border-color: color-mix(in srgb, var(--pos) 28%, transparent);
 }
+.chip.unresolved {
+  color: var(--fg);
+  border-color: var(--line-2, var(--line));
+}
 .empty {
   padding: 22px 0 4px;
   border-top: 1px solid var(--line);
@@ -2436,6 +2440,10 @@ dialog label:first-of-type {
   }
   .nav .wordmark {
     display: none;
+  }
+  /* the artwork passes behind these on narrow screens: keep them solid */
+  #home-actions button:not(.primary) {
+    background: var(--ink);
   }
   /* with the tabs showing there is no room: the eyebrow and the testnet banner name the network */
   body.tabbed #network-badge {

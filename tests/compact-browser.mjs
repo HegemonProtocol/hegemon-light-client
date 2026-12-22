@@ -455,7 +455,7 @@ try {
     const details = await row.locator(".tx-more").innerText();
     for (const line of [
       /Fee\s+0\.00005000 HGN/,
-      /Change returned\s+2\.99995000 HGN/,
+      /Change returning\s+2\.99995000 HGN/,
       /Status\s+Waiting for a block/,
       new RegExp("Transaction\\s+" + payment),
     ])
@@ -504,10 +504,9 @@ try {
     if ((await row.locator(".tx-head").getAttribute("aria-expanded")) !== "true")
       await row.locator(".tx-head").click(); // a wallet switch closed the row
     await row.locator(".tx-more dl").waitFor();
-    assert.match(
-      await row.locator(".tx-more").innerText(),
-      new RegExp("Status\\s+Included by block " + projection.tip.height),
-    );
+    const settled = await row.locator(".tx-more").innerText();
+    assert.match(settled, new RegExp("Status\\s+Included by block " + projection.tip.height));
+    assert.match(settled, /Change returned\s+2\.99995000 HGN/);
     await reset();
     for (const row of blocks) await append(row);
     await compactScan();

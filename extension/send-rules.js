@@ -20,17 +20,25 @@ export function feeWarning(amount, fee) {
 }
 
 // A payment sent from this tab is pending while the engine still lists it as the pending
-// attempt (the full 48-byte payment id in hex). The engine releases an attempt only when its
-// exact spend appears in the chain, and then counts it as included. A reorg can make it
-// pending again. Returns the records with status and the block at which inclusion was seen.
+// attempt (the full 48-byte payment id in hex). The engine stops listing an attempt when its
+// spend is mined, and then counts one more included payment, or when its notes were spent some
+// other way, and then counts nothing. So a record is included only if the included count has
+// risen above what it was when the payment was submitted (`before`). Otherwise it is
+// unresolved: no longer pending and not recorded as included. A reorg can make it pending
+// again. Returns the records with status and the block at which inclusion was first seen.
 export function trackSent(records, result) {
   for (const record of records) {
     if (Number(result.pending) > 0 && result.attempt === record.attempt) {
       record.status = "pending";
       delete record.seenAt;
-    } else if (record.status !== "included" && Number(result.included) > 0) {
+    } else if (Number(result.pending) > 0 && record.status === "pending") {
+      // another attempt is listed first: this one is still waiting
+    } else if (Number(result.included) > (record.before ?? 0)) {
+      if (record.status !== "included") record.seenAt = result.height;
       record.status = "included";
-      record.seenAt = result.height;
+    } else if (Number(result.pending) === 0) {
+      record.status = "unresolved";
+      delete record.seenAt;
     }
   }
   return records;

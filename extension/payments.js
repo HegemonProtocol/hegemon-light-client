@@ -308,7 +308,7 @@ export function initPayments({
     if (time) main.append(element("span", "tx-time", time));
     const side = element("span", "tx-side");
     if (amount) side.append(element("span", "tx-amt", amount));
-    side.append(element("span", "chip " + status, status === "pending" ? "Pending" : "Included"));
+    side.append(element("span", "chip " + status, STATUS[status]));
     head.append(
       element("span", "tx-icon", icon("sendIcon")),
       main,
@@ -325,6 +325,7 @@ export function initPayments({
     item.append(head, more);
     return item;
   }
+  const STATUS = { pending: "Pending", included: "Included", unresolved: "Check" };
   function sentRow(record) {
     const name = contacts.nameFor(record.recipient);
     const code = element("span", "check-block inline");
@@ -335,7 +336,11 @@ export function initPayments({
       ["Amount", hgn(record.amount) + " " + currency],
       ["Fee", hgn(record.fee) + " " + currency],
     ];
-    if (record.change !== null) details.push(["Change returned", hgn(record.change) + " " + currency]);
+    if (record.change !== null && record.status !== "unresolved")
+      details.push([
+        record.status === "pending" ? "Change returning" : "Change returned",
+        hgn(record.change) + " " + currency,
+      ]);
     details.push(
       ["To", to],
       ["Submitted", when.format(record.submittedAt)],
@@ -343,7 +348,9 @@ export function initPayments({
         "Status",
         record.status === "pending"
           ? "Waiting for a block"
-          : "Included by block " + record.seenAt.toLocaleString("en-US"),
+          : record.status === "included"
+            ? "Included by block " + record.seenAt.toLocaleString("en-US")
+            : "No longer pending and not recorded as included. Check your balance before sending again.",
       ],
       ["Transaction", element("span", "long", record.id)],
     );
@@ -709,6 +716,7 @@ export function initPayments({
           fee,
           change: changeFor(result, amount, fee),
           submittedAt: Date.now(),
+          before: Number(result.included), // payments already included when this one was sent
           status: "pending",
         };
         active.sent = [receipt, ...(active.sent ?? [])];

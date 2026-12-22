@@ -36,21 +36,38 @@ test("fee advice warns about no fee and a fee above 10% of the amount", () => {
 
 test("a sent payment stays pending until the engine releases its attempt as included", () => {
   const attempt = "ab".repeat(48);
-  const records = [{ attempt, status: "pending" }];
+  const records = [{ attempt, status: "pending", before: 0 }];
   trackSent(records, { pending: 1, attempt, included: 0, height: 120 });
-  assert.deepEqual(records, [{ attempt, status: "pending" }]);
-  // Another pending attempt, or a scan that counts nothing as included, changes nothing.
+  assert.deepEqual(records, [{ attempt, status: "pending", before: 0 }]);
+  // Another pending attempt listed first changes nothing.
   trackSent(records, { pending: 1, attempt: "cd".repeat(48), included: 0, height: 121 });
   assert.equal(records[0].status, "pending");
-  trackSent(records, { pending: 0, attempt: null, included: 0, height: 121 });
-  assert.equal(records[0].status, "pending");
   trackSent(records, { pending: 0, attempt: null, included: 1, height: 122 });
-  assert.deepEqual(records, [{ attempt, status: "included", seenAt: 122 }]);
+  assert.deepEqual(records, [{ attempt, status: "included", seenAt: 122, before: 0 }]);
   trackSent(records, { pending: 0, attempt: null, included: 1, height: 130 });
   assert.equal(records[0].seenAt, 122, "the first block that showed it");
-  // A reorg makes it pending again.
+  // A reorg makes it pending again, and it can be included again later.
   trackSent(records, { pending: 1, attempt, included: 0, height: 119 });
-  assert.deepEqual(records, [{ attempt, status: "pending" }]);
+  assert.deepEqual(records, [{ attempt, status: "pending", before: 0 }]);
+  trackSent(records, { pending: 0, attempt: null, included: 1, height: 125 });
+  assert.deepEqual(records, [{ attempt, status: "included", seenAt: 125, before: 0 }]);
+});
+
+test("a payment that stops being pending without a new inclusion is unresolved, not included", () => {
+  const attempt = "ef".repeat(48);
+  // One earlier payment was already included when this one was sent.
+  const records = [{ attempt, status: "pending", before: 1 }];
+  trackSent(records, { pending: 0, attempt: null, included: 1, height: 140 });
+  assert.deepEqual(records, [{ attempt, status: "unresolved", before: 1 }]);
+  // It resolves if the count rises later, and goes back to pending if the engine lists it again.
+  trackSent(records, { pending: 0, attempt: null, included: 2, height: 141 });
+  assert.deepEqual(records, [{ attempt, status: "included", seenAt: 141, before: 1 }]);
+  trackSent(records, { pending: 1, attempt, included: 1, height: 139 });
+  assert.deepEqual(records, [{ attempt, status: "pending", before: 1 }]);
+  // The first payment of a wallet: nothing included before, nothing after.
+  const first = [{ attempt, status: "pending", before: 0 }];
+  trackSent(first, { pending: 0, attempt: null, included: 0, height: 150 });
+  assert.equal(first[0].status, "unresolved");
 });
 
 test("change is the reserved notes minus amount and fee for a single pending payment", () => {
