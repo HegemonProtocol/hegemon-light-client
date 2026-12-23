@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hegemon Wallet",
-  "version": "0.14.1",
+  "version": "0.14.2",
   "minimum_chrome_version": "120",
   "description": "Send and receive HGN on Mainnet and Testnet. Scan encrypted notes and generate transaction proofs on your device.",
   "cross_origin_embedder_policy": { "value": "require-corp" },
