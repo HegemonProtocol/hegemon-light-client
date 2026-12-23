@@ -110,9 +110,10 @@ test("a mismatched payment worker is stopped before receiving the passphrase or 
   }
 });
 
-test("background transport resumes throttled reads and never retries a submission", async (t) => {
+test("background transport retries throttled and timed out reads but never retries a submission", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const calls = [];
+  let reply;
   globalThis.chrome = {
     runtime: {
       connect() {
@@ -127,6 +128,7 @@ test("background transport resumes throttled reads and never retries a submissio
           },
           postMessage({ op }) {
             calls.push(op);
+            if (reply) return receive(reply);
             receive(
               calls.length === 2
                 ? { ok: "result" }
@@ -160,6 +162,14 @@ test("background transport resumes throttled reads and never retries a submissio
   }
   await unavailable;
   assert.equal(calls.length, 8);
+  reply = { error: "timed out", code: "timeout" };
+  await assert.rejects(backgroundRequest({ op: "submit" }), /timed out/);
+  const reference = backgroundRequest({ op: "hashAt", height: 256 });
+  await new Promise((resolve) => setImmediate(resolve));
+  reply = { ok: SMZL.tip.hash };
+  t.mock.timers.tick(2000);
+  assert.equal(await reference, SMZL.tip.hash);
+  assert.deepEqual(calls.slice(8), ["submit", "hashAt", "hashAt"]);
 });
 
 test("HGN amounts and fees use eight exact decimal places", () => {

@@ -65,7 +65,9 @@ Each wallet has its own list on each network. The checked node handles scans and
 
 Select **Balance & send → Scan balance**. The wallet uses Compact on mainnet and testnet. It downloads public encrypted notes and spends, finds your notes locally, and builds the information required to spend them. Your keys stay on this device. The RPC sees your IP, timing and requested ranges. It can supply an incomplete or inaccurate history and misreport your balance.
 
-The first scan starts at genesis. After a successful scan, the wallet remembers the RPC and refreshes the balance when you unlock or switch wallets. Later scans reuse encrypted local history. Select **Rescan from genesis** to rebuild it. Custom nodes need the [Compact range service](ops/public-rpc/README.md#compact-wallet-ranges). Both default RPCs support it. See the [Compact benchmark](docs/compact.md#mainnet-benchmark).
+The first scan starts at genesis. The wallet saves encrypted progress after each batch. If a download times out or you close the tab, open the same wallet in the same browser profile, keep the same RPC and choose **Scan balance** to resume. Leave **Rescan from genesis** unchecked unless you want to rebuild the history.
+
+After a successful scan, the wallet remembers the RPC and refreshes the balance when you unlock or switch wallets. Custom nodes need the [Compact range service](ops/public-rpc/README.md#compact-wallet-ranges). Both default RPCs support it. See the [Compact benchmark](docs/compact.md#mainnet-benchmark).
 
 Compact checks the network identity and trusts the selected RPC for chain history. The wallet generates and verifies a STARK proof locally when you send a payment. See [verification details](docs/verification.md).
 

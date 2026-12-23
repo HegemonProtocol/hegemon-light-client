@@ -46,10 +46,12 @@ chrome.runtime.onConnect.addListener((port) => {
     try {
       reply = { ok: await run(message, controller.signal) };
     } catch (error) {
-      reply = {
-        error: error.name === "TimeoutError" ? "The node took too long to respond." : error.message,
-        code: error.code,
-      };
+      // DOMException names are lost when the reply crosses a Chromium port.
+      if (error.name === "TimeoutError" || error.name === "AbortError")
+        reply = { error: "The node took too long to respond.", code: "timeout" };
+      else if (error instanceof TypeError)
+        reply = { error: "Could not finish downloading from the node.", code: "connection" };
+      else reply = { error: error.message, code: error.code };
     }
     if (!controller.signal.aborted) port.postMessage(reply);
   }

@@ -21,7 +21,7 @@ function once(message, signal) {
     signal?.addEventListener("abort", cancel, { once: true });
     port.onDisconnect.addListener(() => {
       void chrome.runtime.lastError;
-      finish(Error("The background RPC connection closed."));
+      finish(Object.assign(Error("The background RPC connection closed."), { code: "connection" }));
     });
     port.onMessage.addListener(({ ok, error, code }) => {
       if (error) finish(Object.assign(Error(error), { code }));
@@ -45,6 +45,8 @@ function wait(ms, signal) {
   });
 }
 
+export const interruptedRead = (error) => ["timeout", "connection", 408, 504].includes(error.code);
+
 // Wallet submissions are single-shot, including on 429, disconnect or timeout.
 // Wait in the tab so Chrome may suspend the MV3 service worker between calls.
 export async function backgroundRequest(message, signal, progress) {
@@ -54,16 +56,27 @@ export async function backgroundRequest(message, signal, progress) {
     try {
       const result = await once(message, signal);
       // The public index can lag the node tip by one poll interval.
-      if (!compact || result !== null || attempt) return result;
+      if (!compact) return result;
+      if (result !== null || attempt) return { page: result, count: message.range.count };
       await wait(3000, signal);
     } catch (error) {
+      signal?.throwIfAborted();
       const limited = [429, -32075].includes(error.code);
-      if (attempt >= 3 || (!limited && ![502, 503, 504].includes(error.code))) throw error;
-      progress?.(
-        limited
-          ? "Node read limit reached. Resuming automatically in one minute…"
-          : "RPC temporarily unavailable. Retrying the read…",
-      );
+      const interrupted = interruptedRead(error);
+      if (attempt >= 3 || (!limited && !interrupted && ![502, 503].includes(error.code))) throw error;
+      if (limited) progress?.("Node read limit reached. Resuming automatically in one minute…");
+      else if (compact && interrupted) {
+        // Keep the first missing height fixed. Return the reduced limit to
+        // the caller for validation and subsequent pages on this connection.
+        const { start, count } = message.range;
+        const smaller = Math.ceil(count / 2);
+        message = { ...message, range: { ...message.range, count: smaller } };
+        progress?.(
+          "Download interrupted. Retrying " +
+            (smaller === 1 ? "block " + start : smaller + " blocks from " + start) +
+            "…",
+        );
+      } else progress?.("RPC temporarily unavailable. Retrying the read…");
       await wait(limited ? 61000 : [2000, 6000, 15000][attempt], signal);
       progress?.("Resuming RPC reads…");
     }

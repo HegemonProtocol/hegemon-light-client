@@ -197,7 +197,7 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
     } catch {
       saved = balance?.url;
     }
-    $("compact-options").hidden = !saved || saved !== selectedURL;
+    $("compact-options").hidden = !loadError && saved !== selectedURL;
   }
 
   $("again").onclick = scan;
@@ -208,7 +208,7 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
       // Follow the existing scan instead of sending a second request.
       disable(true);
       $("back").disabled = false;
-      feedback("Checking your balance…");
+      feedback(operation.progress || "Checking your balance…");
     } else if (loadError) feedback(loadError, true);
   };
   $("back").onclick = () => {
@@ -305,7 +305,11 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
           onScanFault,
           password,
           payment: sending ? payment : null,
-          progress: sending || automatic ? undefined : feedback,
+          progress(message) {
+            if (sending || operation !== current) return;
+            current.progress = message;
+            if (screen === "scan-form") feedback(message);
+          },
           stage: journey.stage,
           signal,
         });
@@ -334,6 +338,10 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
       balance = undefined;
       display("error");
       loadError = error.message || "Unable to complete wallet operation. Scan before retrying.";
+      // A forced scan may already have saved newer pages. Retrying should
+      // continue from there unless the user explicitly selects a fresh scan.
+      $("compact-reset").checked = false;
+      $("compact-options").hidden = false;
       if (!automatic || screen === "scan-form") feedback(loadError, true);
     } finally {
       password?.fill(0);

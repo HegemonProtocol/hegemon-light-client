@@ -48,8 +48,11 @@ export async function downloadRange(url, { kind, start, count }, signal) {
       redirect: "error",
       signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     });
-  } catch {
+  } catch (error) {
     signal.throwIfAborted();
+    // Compact has no fallback transport. Preserve timeouts before headers
+    // so they get the same bounded retries as a stalled response body.
+    if (kind === "compact") throw error;
     return null;
   }
   if (
@@ -57,7 +60,7 @@ export async function downloadRange(url, { kind, start, count }, signal) {
     response.headers.get("Content-Type")?.split(";")[0] !== "application/octet-stream"
   ) {
     await response.body?.cancel();
-    if (kind === "compact" && [429, 502, 503, 504].includes(response.status))
+    if (kind === "compact" && [408, 429, 502, 503, 504].includes(response.status))
       throw Object.assign(Error("The Compact RPC is temporarily unavailable."), {
         code: response.status,
       });

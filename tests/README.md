@@ -8,6 +8,8 @@ The browser tests assemble a [disposable dashboard](dashboard/) using the mainne
 
 The offline local testnet test replays the public testnet genesis identity, header, action chunk at height 1, node configuration and PrivateSpend parameters in `fixtures/testnet-first.json`. The fixture omits the duplicate network manifest, which is taken from `wallet-browser/testnet.json`. Tip time and state-root metadata are synthetic. The test rejects a changed chain ID, checks Compact scans, switches RPC nodes and checks that sign-in with an old Thin grant sends no scanner request.
 
+The [resume test](resume-browser.mjs) uses `fixtures/compact-reward.bin`, the single-block Compact projection of the synthetic 4 HGN reward in the native wallet's [browser fixture](../wallet-reference/src/tests.rs) for the disposable v20 wallet. Empty blocks bring the tip to 264. Chromium stalls before headers and mid-download at block 257, reloads the wallet and checks that the saved reward survives without requesting the first batch again. The test also covers a truncated page and a changed hash at the resume height.
+
 ## Live mainnet compatibility check
 
 This optional check uses a synced v0.12.3 mainnet node with Safe RPC on loopback. Use the release manifest and pins, confirm `system_version` directly on the node, and compare its genesis and a recent block hash with a second synced source. The [Compact range service](../ops/public-rpc/README.md#compact-wallet-ranges) and wallet RPC must use the same node and appear at the same origin.

@@ -85,6 +85,7 @@ pub enum Request {
     #[cfg(target_family = "wasm")]
     CompactPage {
         page: String,
+        count: u32,
     },
     #[cfg(target_family = "wasm")]
     CompactFinish,
@@ -371,7 +372,9 @@ pub fn handle(
                 let compact = s.sent.is_none();
                 return match command {
                     Request::CompactResume { cache } if compact => crate::compact::resume(s, cache),
-                    Request::CompactPage { page } if compact => crate::compact::page(s, page),
+                    Request::CompactPage { page, count } if compact => {
+                        crate::compact::page(s, page, count)
+                    }
                     Request::CompactFinish if compact => crate::compact::finish(s),
                     Request::Pay {
                         recipient,

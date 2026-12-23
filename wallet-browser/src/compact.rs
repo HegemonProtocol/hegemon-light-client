@@ -103,15 +103,17 @@ impl State {
         Ok(state)
     }
 
-    fn seal(&self, s: &Session, tree: &Tree) -> Result<String> {
+    fn seal(&self, s: &Session, tree: Option<&Tree>) -> Result<String> {
         let mut plain = Zeroizing::new(self.encode());
         if plain.len() + 28 > MAX_CACHE {
             return Err(Error("storage"));
         }
         // A wallet near the size limit can still resume from its leaves.
-        if plain.len() + TREE_FORMAT.len() + tree.encoded_size() + 28 <= MAX_CACHE {
-            plain.extend_from_slice(TREE_FORMAT);
-            tree.encode_to(&mut *plain);
+        if let Some(tree) = tree {
+            if plain.len() + TREE_FORMAT.len() + tree.encoded_size() + 28 <= MAX_CACHE {
+                plain.extend_from_slice(TREE_FORMAT);
+                tree.encode_to(&mut *plain);
+            }
         }
         let nonce = ChaCha20Poly1305::generate_nonce(&mut OsRng);
         let mut data = nonce.to_vec();
@@ -231,7 +233,7 @@ fn trial_matches(
         .collect())
 }
 
-pub(super) fn page(s: &mut Session, page: String) -> Result<Value> {
+pub(super) fn page(s: &mut Session, page: String, requested: u32) -> Result<Value> {
     if page.len() > MAX_PAGE.div_ceil(3) * 4 {
         return Err(Error("compact"));
     }
@@ -250,7 +252,8 @@ pub(super) fn page(s: &mut Session, page: String) -> Result<Value> {
     let start = u32::from_le_bytes(raw[68..72].try_into().unwrap());
     let count = u32::from_le_bytes(raw[72..76].try_into().unwrap());
     if state.height.checked_add(1) != Some(start)
-        || !(1..=256).contains(&count)
+        || !(1..=256).contains(&requested)
+        || !(1..=requested).contains(&count)
         || u64::from(state.height) + u64::from(count) > s.target.0
     {
         return Err(Error("compact"));
@@ -337,7 +340,12 @@ pub(super) fn page(s: &mut Session, page: String) -> Result<Value> {
     if matches.next().is_some() || state.encoded_size() > MAX_CACHE - 28 {
         return Err(Error("compact"));
     }
-    let cursor = state.cursor();
+    let mut cursor = state.cursor();
+    // An intermediate page can resume discovery, but cannot create an
+    // inventory. Only finish() can publish the final page and its paths.
+    if u64::from(state.height) < s.target.0 {
+        cursor["cache"] = Value::String(state.seal(s, None)?);
+    }
     s.compact = Some(state);
     Ok(cursor)
 }
@@ -351,7 +359,7 @@ pub(super) fn finish(s: &mut Session) -> Result<Value> {
         Some(tree) => (tree, Value::Null),
         None => {
             let tree = state.build_tree();
-            let cache = state.seal(s, &tree)?;
+            let cache = state.seal(s, Some(&tree))?;
             (tree, Value::String(cache))
         }
     };

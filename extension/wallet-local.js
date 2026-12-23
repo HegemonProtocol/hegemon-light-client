@@ -69,8 +69,10 @@ export function serveOperation(port, scanSession) {
       staged = reply;
       return { ok: { ready: true } };
     }
-    if (message.op === "compactFinish") {
-      if (reply.ok.cache !== null) await compactCopy(backup, network, walletId, source, reply.ok.cache);
+    // Commit each complete page before the tab asks for the next one.
+    // Only the height and hash cross the worker boundary during discovery.
+    if (message.op === "compactPage" || message.op === "compactFinish") {
+      if (reply.ok.cache != null) await compactCopy(backup, network, walletId, source, reply.ok.cache);
       delete reply.ok.cache;
     }
     if (message.op === "release" || message.op === "ack") {

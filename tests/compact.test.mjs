@@ -66,7 +66,7 @@ test("Compact WASM refuses scan key export, malformed history and Thin snapshots
   assert.equal(run({ op: "scanKey" }).error, "invalid");
   assert.equal(run({ op: "thinSnapshot", snapshot: "" }).error, "invalid");
   const resume = (cache) => run({ op: "compactResume", cache }).ok;
-  const apply = (data) => run({ op: "compactPage", page: data.toString("base64") });
+  const apply = (data, count = 2) => run({ op: "compactPage", page: data.toString("base64"), count });
   for (const offset of [0, 4, 36, 68, 72]) {
     const corrupt = Buffer.from(page);
     corrupt[offset] ^= 1;
@@ -80,7 +80,10 @@ test("Compact WASM refuses scan key export, malformed history and Thin snapshots
     assert.equal(run({ op: "compactFinish" }).error, "compact");
   }
   resume(null);
-  assert.equal(apply(page).ok.hash, hash);
+  assert.equal(apply(page, 1).error, "compact");
+  assert.equal(run({ op: "compactFinish" }).error, "compact");
+  resume(null);
+  assert.deepEqual(apply(page).ok, { height, hash });
   const snapshot = run({ op: "compactFinish" }).ok;
   assert.equal(snapshot.available, "0");
   const encrypted = Buffer.from(snapshot.cache, "base64");

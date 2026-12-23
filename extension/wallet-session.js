@@ -1,8 +1,9 @@
-import { backgroundRequest } from "./background-rpc.js";
+import { backgroundRequest, interruptedRead } from "./background-rpc.js";
 import { networkFor, spendEnvelope } from "./rpc.js";
 // Send only explicitly allowed fields to the background transport.
 const errors = {
-  compact: "Invalid or inconsistent Compact history. Check the RPC and rescan from genesis.",
+  compact:
+    "Invalid or inconsistent Compact history. Check the RPC and retry. If it persists, rescan from genesis.",
   password: "Check the passphrase and the encrypted wallet in this profile.",
   network: "The RPC failed the Hegemon v0.12 network identity checks.",
   storage: "Could not read or save the encrypted wallet. Check browser storage before retrying.",
@@ -88,8 +89,24 @@ export async function transact({
       };
     };
     port.onmessageerror = port.onerror = () => local.stop(unavailable);
-    const read = (op, fields = {}) =>
-      backgroundRequest({ op, url, network, ...fields }, signal, progress);
+    let cursor;
+    async function read(op, fields = {}) {
+      try {
+        const result = await backgroundRequest({ op, url, network, ...fields }, signal, progress);
+        if (op === "range" && !result.page)
+          throw Error("Compact data unavailable. Check that this RPC supports Compact.");
+        return result;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (op !== "range" && !interruptedRead(error)) throw error;
+        const hint = cursor?.height
+          ? " Progress saved through block " + cursor.height + ". Select Scan balance to resume."
+          : op === "range"
+            ? " Could not download the first batch of blocks."
+            : " Could not check the network. Your saved progress is unchanged.";
+        throw Error(error.message + hint);
+      }
+    }
     if (payment) stage(0);
     progress("Checking the wallet RPC and network…");
     const startup = setTimeout(() => local.stop(unavailable), 30000);
@@ -125,7 +142,7 @@ export async function transact({
     });
     password?.fill(0);
     signal.throwIfAborted();
-    let cursor = await local.call({ op: "compactResume", url, fresh });
+    cursor = await local.call({ op: "compactResume", url, fresh });
     if (
       cursor.height > height ||
       (cursor.height === height
@@ -135,18 +152,19 @@ export async function transact({
       progress("History changed. Scanning from genesis…");
       cursor = await local.call({ op: "compactResume", url, fresh: true });
     }
+    let pageSize = 256;
     while (cursor.height < height) {
       const start = cursor.height + 1;
-      const count = Math.min(256, height - cursor.height);
-      progress("Scanning Compact notes locally · " + start + " of " + height);
-      const range = { kind: "compact", start, count };
-      const page = await read("range", { range });
-      if (!page)
-        throw Error(
-          "Compact data unavailable. Check that this RPC supports Compact and try again. Your key stayed on this device.",
-        );
-      cursor = await local.call({ op: "compactPage", page });
+      const range = { kind: "compact", start, count: Math.min(pageSize, height - cursor.height) };
+      progress(
+        cursor.height
+          ? "Saved through block " + cursor.height + " of " + height + ". Scanning from " + start + "…"
+          : "Scanning Compact notes locally · 1 of " + height,
+      );
+      const { page, count } = await read("range", { range });
+      cursor = await local.call({ op: "compactPage", page, count });
       if (cursor.height < start || cursor.height >= start + count) throw Error(errors.compact);
+      pageSize = count;
     }
     if (cursor.hash !== hash) throw Error(errors.compact);
     progress("Checking notes and building spending witnesses locally…");

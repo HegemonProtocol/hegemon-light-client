@@ -60,7 +60,11 @@ First and repeat times start with the scan button click. Unlock timing starts wi
 
 ## Resuming and sending
 
-The encrypted Compact cache is separate from the Standard cache and the Enhanced journal. It includes public commitments, immature rewards, matched outputs and spend records. The wallet checks the cached block hash before fetching newer records. If history changes or the cache is unreadable, it restarts at genesis. After a successful scan you can also choose **Rescan → Rescan from genesis**.
+The wallet requests up to 256 blocks at a time. Before asking for another batch it saves the last processed height and block hash, public commitments, immature rewards, matched outputs and spends in an encrypted local cache. The cache is separate from the payment journal. The RPC sees the requested block ranges. It receives no list of your notes.
+
+If a download stalls, the wallet retries from the same block with smaller requests. If retries run out or you close the tab, choose **Scan balance** in the same browser profile with the same wallet, network and RPC. The wallet checks the saved block hash and resumes at the next block. A partially downloaded batch is discarded. If the saved history no longer matches the chain, the cache is unreadable or you select **Rescan from genesis**, the scan starts over.
+
+Only a complete scan through the selected tip can produce a balance or supply inputs for a payment. The wallet never automatically retries a payment submission.
 
 The wallet uses up to four threads for independent note decryption attempts and large tree levels. It applies results in chain order, including rewards that have just matured. Devices without an isolated worker context use a single thread.
 

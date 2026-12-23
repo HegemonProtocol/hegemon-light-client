@@ -11,6 +11,7 @@ const networks = ["mainnet", "testnet"];
 const opens = Object.fromEntries(networks.map((network) => [network, openRequest(network)]));
 const page = (network) => ({
   op: "compactPage",
+  count: opens[network].height,
   page: readFileSync(`tests/fixtures/compact-${network}.bin`, "base64"),
 });
 const pay = { op: "pay", recipient: opens.mainnet.address, amount: "100000000", fee: "5000" };
@@ -58,6 +59,35 @@ for (const network of networks) {
   const other = network === "mainnet" ? "testnet" : "mainnet";
   const open = opens[network];
   const foreign = opens[other];
+  test(`${network} partial discovery resumes without authorizing a payment or trusting another network`, async () => {
+    const { run } = await newEngine();
+    const target = { ...open, height: open.height + 1, hash: "0x" + "ab".repeat(32) };
+    assert(run(hello(network, true)).ok);
+    assert(run(target).ok);
+    assert(run({ op: "compactResume", cache: null }).ok);
+    const { cache, height, hash } = run(page(network)).ok;
+    assert.equal(height, open.height);
+    assert.equal(hash, open.hash);
+    assert.equal(typeof cache, "string");
+    assert(!Buffer.from(cache, "base64").includes(Buffer.from(hash.slice(2), "hex")));
+    assert.equal(run({ op: "compactFinish" }).error, "compact");
+    assert.equal(run(pay).error, "incomplete");
+
+    const { run: resume } = await newEngine();
+    assert(resume(hello(network, true)).ok);
+    assert(resume(target).ok);
+    const damaged = Buffer.from(cache, "base64");
+    damaged[12] ^= 1;
+    assert.equal(resume({ op: "compactResume", cache: damaged.toString("base64") }).ok.height, 0);
+    assert.deepEqual(resume({ op: "compactResume", cache }).ok, { height, hash });
+    assert.equal(resume(pay).error, "incomplete");
+    assert.equal(resume({ op: "compactFinish" }).error, "compact");
+    const { run: separate } = await newEngine();
+    assert(separate(hello(other, false)).ok);
+    assert(separate(foreign).ok);
+    assert.deepEqual(separate({ op: "compactResume", cache }).ok, { height: 0, hash: foreign.genesis });
+  });
+
   test(`${network} retains its previous scan cache and pending payment across the upgrade`, async () => {
     const legacy = json("compact-v1-storage");
     const { run } = await newEngine();
