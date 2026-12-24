@@ -604,7 +604,14 @@ export function initScene(scene, source = (name) => "art-" + name + ".jpg") {
     cancelAnimationFrame(raf);
     raf = 0;
   }
+  // Keep the particle sweep near 20 fps while Compact workers are busy.
+  // Allow 1 ms of jitter so three frames at 60 Hz still make one scan frame.
+  const scanFrameMs = 1000 / 20;
   function tick(t) {
+    if (mode === "scan" && t - last < scanFrameMs - 1) {
+      raf = requestAnimationFrame(tick);
+      return;
+    }
     const dt = Math.min(0.05, (t - last) / 1000),
       k = 1 - Math.exp(-dt * 3.4);
     last = t;
