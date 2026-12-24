@@ -116,7 +116,11 @@ pub(super) fn canonical(d: &Digest) -> bool {
     d.iter().all(|x| *x < FIELD_MODULUS_U64)
 }
 
-pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> {
+pub(super) fn accept_snapshot(
+    s: &mut Session,
+    data: Snapshot,
+    receipts: &[String],
+) -> Result<Value> {
     if s.payments.inventory.is_some()
         || data.format != FORMAT
         || (data.height as u64, data.hash) != s.target
@@ -256,7 +260,7 @@ pub(super) fn accept_snapshot(s: &mut Session, data: Snapshot) -> Result<Value> 
         }
     }
     s.payments.inventory = Some(inv);
-    balance(s)
+    balance(s, receipts)
 }
 
 fn other_pending(s: &Session) -> Result<bool> {
@@ -269,13 +273,27 @@ fn other_pending(s: &Session) -> Result<bool> {
     )
 }
 
-fn balance(s: &Session) -> Result<Value> {
+fn balance(s: &Session, receipts: &[String]) -> Result<Value> {
     let inv = s.payments.inventory.as_ref().ok_or("incomplete")?;
+    // Only return statuses for IDs the tab already knows. Keep the rest of
+    // the encrypted journal inside the wallet worker.
+    let tracked = receipts
+        .iter()
+        .map(|id| crate::session::hex_bytes::<48>(id))
+        .collect::<Result<BTreeSet<_>>>()?;
+    let mut statuses = BTreeMap::new();
     let mut included = 0;
     let mut pending = vec![];
     let mut reserved = BTreeSet::new();
     for a in &s.payments.attempts {
-        if inv.transactions.get(&a.id) == Some(&a.nullifiers) {
+        let mined = inv.transactions.get(&a.id) == Some(&a.nullifiers);
+        if tracked.contains(&a.id) {
+            statuses.insert(
+                format!("0x{}", hex::encode(a.id)),
+                if mined { "included" } else { "pending" },
+            );
+        }
+        if mined {
             included += 1;
         } else {
             // Missing or conflicting history cannot cancel an exported payment.
@@ -300,13 +318,13 @@ fn balance(s: &Session) -> Result<Value> {
     Ok(
         json!({"height":s.target.0,"available":available.to_string(),"reserved":held.to_string(),
         "notes":notes,"immature":inv.immature.to_string(),"maturity":inv.maturity,"included":included,
-        "pending":pending.len(),"attempt":pending.first().map(|a|hex::encode(a.id)),
+        "receipts":statuses,"pending":pending.len(),"attempt":pending.first().map(|a|hex::encode(a.id)),
         "uncertain":pending.iter().filter(|a|!a.acknowledged).count(),"otherPending":other_pending(s)?}),
     )
 }
 
 pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<Value> {
-    let b = balance(s)?;
+    let b = balance(s, &[])?;
     if b["pending"] != 0 || other_pending(s)? {
         return Err(Error("pending"));
     }
@@ -380,7 +398,7 @@ pub fn ack(s: &mut Session, expected: [u8; 48]) -> Result<Value> {
         return Err(Error("invalid"));
     }
     a.acknowledged = true;
-    let mut result = balance(s)?;
+    let mut result = balance(s, &[])?;
     result["ledger"] = Value::String(s.payments.seal(&s.store, s.authority.network())?);
     Ok(result)
 }

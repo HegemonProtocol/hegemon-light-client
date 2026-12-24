@@ -2,7 +2,7 @@
 
 **Compact keeps your decryption and spending keys on this device and supports payments.** The RPC still decides which history the wallet sees. An incomplete or dishonest response can hide payments, show an incorrect balance or cause a spend to fail. There is no independent chain or proof verification of the downloaded history in Compact. Generating and checking your own payment proof still happens locally.
 
-Choose **Balance & send → Scan balance**. Compact runs on both networks. If a Thin server previously received a key, it may still be able to read activity for that address.
+Choose **Home → Check balance**. After the first scan, select **Refresh** on Home to check again. Compact runs on both networks. If a Thin server previously received a key, it may still be able to read activity for that address.
 
 ## Mainnet benchmark
 
@@ -62,7 +62,7 @@ First and repeat times start with the scan button click. Unlock timing starts wi
 
 The wallet requests up to 256 blocks at a time. Before asking for another batch it saves the last processed height and block hash, public commitments, immature rewards, matched outputs and spends in an encrypted local cache. The cache is separate from the payment journal. The RPC sees the requested block ranges. It receives no list of your notes.
 
-If a download stalls, the wallet retries from the same block with smaller requests. If retries run out or you close the tab, choose **Scan balance** in the same browser profile with the same wallet, network and RPC. The wallet checks the saved block hash and resumes at the next block. A partially downloaded batch is discarded. If the saved history no longer matches the chain, the cache is unreadable or you select **Rescan from genesis**, the scan starts over.
+If a download stalls, the wallet retries from the same block with smaller requests. If retries run out, choose **Try again** on Home. If you closed the tab, reopen the same wallet in the same browser profile, keep the same network and node, and select **Home → Check balance** if the scan does not start automatically. The wallet checks the saved block hash and resumes at the next block. A partially downloaded batch is discarded. If the saved history no longer matches the chain, the cache is unreadable or you select **Settings → Rescan from genesis**, the scan starts over.
 
 Only a complete scan through the selected tip can produce a balance or supply inputs for a payment. The wallet never automatically retries a payment submission.
 

@@ -1,4 +1,11 @@
-import { listWallets, renameWallet, loadWallet, WalletError } from "./wallet-store.js";
+import {
+  listWallets,
+  renameWallet,
+  loadWallet,
+  WalletError,
+  nameLength,
+  nameLimit,
+} from "./wallet-store.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -129,7 +136,11 @@ export function initWalletPicker({ network, current, isOpen, busy, choose, add, 
     edit();
     list.children[index].querySelector(".rename").focus();
   };
-  input.oninput = () => error();
+  // Show the length limit while typing. Nothing is cut from a long name.
+  input.oninput = () => {
+    const length = nameLength(input.value);
+    error(length > 32 ? nameLimit + " This name has " + length + "." : "");
+  };
   $("rename-form").onsubmit = async (event) => {
     event.preventDefault();
     if (!editing || pending) return;

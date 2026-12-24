@@ -38,12 +38,29 @@ test("distribution contains the checked release Wasm and no test or page integra
   );
   assert.ok(files["wallet-ranges.js"] && files["rpc-settings.js"]);
   assert.ok(files["wallet.html"] && files["journey.js"]);
-  assert.match(source, /class="courier"/);
-  assert.ok(files["scientist.js"]);
-  assert.match(
-    Buffer.from(files["wallet.html"]).toString(),
-    /<template id="scientist">\s*<svg[^>]+class="lab"/,
-  );
+  // One particle scene samples three packaged line images; the mark and the send orbit are drawn in
+  // code. The halftone field, the dot-matrix objects and the old cartoons are gone.
+  assert.ok(files["scene.js"]);
+  for (const name of ["notes", "proof", "chain"]) {
+    const image = files["art-" + name + ".jpg"];
+    assert.ok(image && image[0] === 0xff && image[1] === 0xd8 && image.length < 100000, name);
+  }
+  const html = Buffer.from(files["wallet.html"]).toString();
+  assert.match(html, /<canvas id="art" aria-hidden="true">/);
+  assert.equal(html.match(/<canvas/g).length, 1);
+  assert.match(Buffer.from(files["wallet.js"]).toString(), /initScene\(/);
+  for (const obsolete of [
+    "field.js",
+    "art.js",
+    "art-vault.jpg",
+    "art-key.jpg",
+    "art-send.jpg",
+    "scientist.js",
+    "scientist.svg",
+    "courier.svg",
+  ])
+    assert.equal(files[obsolete], undefined, obsolete);
+  assert.doesNotMatch(source, /courier|scientist|Wave hello|id="change-art"/i);
   assert.ok(
     !Object.keys(files).some(
       (name) => name.startsWith("/") || name.includes("..") || /test|fixture|native\.json/.test(name),

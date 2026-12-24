@@ -106,8 +106,12 @@ export function initRPCSettings(network, onSelect) {
       update(url);
     } catch (e) {
       error(e.message);
+      $("node-url").focus();
     }
   };
+  // An edit or a new submit attempt removes an earlier error.
+  form.addEventListener("input", () => error());
+  form.addEventListener("invalid", () => error(), true);
 
   function show(wallet, current, drafting) {
     $("rpc-settings").hidden = !wallet;

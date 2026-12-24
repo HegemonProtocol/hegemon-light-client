@@ -21,8 +21,8 @@
     "bench:compact": "node --max-old-space-size=5100 tests/bench-compact.mjs test-results/3520.jsonl"
   },
   "devDependencies": {
-    "@fontsource-variable/jetbrains-mono": "5.3.1",
-    "@fontsource-variable/space-grotesk": "5.3.1",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "esbuild": "0.28.2",
     "fflate": "0.8.4",
     "playwright-core": "1.66.1",

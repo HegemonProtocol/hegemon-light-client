@@ -1,6 +1,5 @@
-import { startScientist } from "./scientist.js";
-
 // Each step is entered by the payment flow. No time-based stage transitions.
+// #scene[data-step] tells the scene which step runs; art.js and field.js draw from it.
 const stages = [
   ["Checking your balance", "Checking your notes and available funds before proving."],
   [
@@ -20,39 +19,17 @@ const $ = (id) => document.getElementById(id);
 export function setupJourney() {
   const scene = $("scene");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
-  let wave, timer, start, proofStart, scientist;
-  function illustration(proving, useBoard = proving) {
-    scientist?.stop();
-    scientist = undefined;
-    $("change-art").hidden = !proving;
-    $("wave").hidden = proving;
-    if (useBoard) scientist = startScientist(scene, scene.classList.contains("paused"));
-    scene.setAttribute(
-      "aria-label",
-      useBoard ? "Scientist writing equations on a chalkboard" : "Space courier",
-    );
-    $("change-art").textContent = useBoard ? "Show courier" : "Show scientist";
-  }
-  $("change-art").onclick = () => {
-    if (!$("change-art").hidden) illustration(true, !scientist);
-  };
+  let timer, start, proofStart;
   function pause(paused) {
     scene.classList.toggle("paused", paused);
     scene.classList.toggle("motion-ok", !paused);
     const label = paused ? "Play animation" : "Pause animation";
     $("motion").setAttribute("aria-label", label);
     $("motion").title = label;
-    $("wave").disabled = paused;
-    scientist?.pause(paused);
   }
   pause(motion.matches);
   motion.onchange = () => pause(motion.matches);
   $("motion").onclick = () => pause(!scene.classList.contains("paused"));
-  $("wave").onclick = () => {
-    clearTimeout(wave);
-    scene.classList.add("waving");
-    wave = setTimeout(() => scene.classList.remove("waving"), 2450);
-  };
   const update = () => {
     const seconds = Math.floor((performance.now() - start) / 1000);
     const two = (n) => String(n).padStart(2, "0");
@@ -64,16 +41,18 @@ export function setupJourney() {
     }
   };
   function stage(index, threads) {
-    illustration(index === 1);
+    scene.dataset.step = index;
     proofStart = index === 1 ? performance.now() : undefined;
     if (index === 0) {
       start = performance.now();
       update();
       timer = setInterval(update, 1000);
       document.addEventListener("visibilitychange", update);
-      $("title").hidden = $("lead").hidden = $("payments").hidden = $("lock").disabled = true;
+      // body.paying puts the steps beside the artwork and hides the rest of the view.
+      document.body.classList.add("paying");
+      $("lock").disabled = true;
       $("journey").hidden = false;
-      $("scene").classList.add("flight");
+      scrollTo(0, 0); // the review form sits below the fold; the first step must not open under the header
     }
     const [title, info] = stages[index];
     $("stage-count").textContent = "Payment  ·  Step " + (index + 1) + " of " + stages.length;
@@ -91,13 +70,13 @@ export function setupJourney() {
   }
   function finish() {
     if (!timer) return;
-    illustration(false);
+    delete scene.dataset.step;
     document.removeEventListener("visibilitychange", update);
     clearInterval(timer);
     timer = undefined;
     $("journey").hidden = true;
-    $("title").hidden = $("lead").hidden = $("payments").hidden = $("lock").disabled = false;
-    scene.classList.remove("flight");
+    document.body.classList.remove("paying");
+    $("lock").disabled = false;
     document.title = "Hegemon Wallet";
   }
   return { stage, finish };

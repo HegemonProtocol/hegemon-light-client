@@ -88,7 +88,10 @@ pub enum Request {
         count: u32,
     },
     #[cfg(target_family = "wasm")]
-    CompactFinish,
+    CompactFinish {
+        #[serde(default)]
+        receipts: Vec<String>,
+    },
     #[cfg(not(target_family = "wasm"))]
     Rewind,
     #[cfg(not(target_family = "wasm"))]
@@ -375,7 +378,9 @@ pub fn handle(
                     Request::CompactPage { page, count } if compact => {
                         crate::compact::page(s, page, count)
                     }
-                    Request::CompactFinish if compact => crate::compact::finish(s),
+                    Request::CompactFinish { receipts } if compact => {
+                        crate::compact::finish(s, &receipts)
+                    }
                     Request::Pay {
                         recipient,
                         amount,

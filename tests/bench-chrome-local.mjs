@@ -75,6 +75,7 @@ async function verifyPin(pin) {
   // out-of-band checks. The extension's own retries stay in the timed sample.
   for (let attempt = 0; ; attempt++) {
     try {
+      if (!pin) check(!(await node.capabilities()).canSubmit, "Read-only endpoint required");
       const { height, hash } = await node.tip();
       check(
         height > 0 &&
@@ -163,7 +164,8 @@ async function profile(extension, run) {
     await page.goto("chrome-extension://" + id + "/wallet.html");
     await page.locator("#password").waitFor();
     check((await page.textContent("#network-name")) === "Mainnet", "Wrong network");
-    const result = await run(page, stats);
+    const tabbed = (await page.locator("#tabs").count()) === 1;
+    const result = await run(page, stats, tabbed);
     check(!blocked && !fault, "Unexpected extension request or page error");
     return result;
   } finally {
@@ -175,7 +177,30 @@ async function profile(extension, run) {
   }
 }
 
-async function create(page) {
+// Keep older builds usable as the baseline. They open on the address and
+// reach the balance through Account. New builds open directly on Home.
+async function addressAndHome(page, tabbed) {
+  if (!tabbed) {
+    await page.locator("#account").waitFor();
+    const address = await page.inputValue("#address");
+    await page.click("#account");
+    return address;
+  }
+  await page.locator("#home").waitFor();
+  await page.click('.tab[data-tab="receive"]:visible');
+  await page.locator("#receive-code[data-code]").waitFor();
+  const address = await page.inputValue("#address");
+  const code = createHash("sha256").update(address).digest("hex").slice(0, 12).toUpperCase();
+  check(
+    (await page.getAttribute("#receive-code", "data-code")) === code.match(/.{4}/g).join(" "),
+    "Receive check code does not match the address",
+  );
+  await page.click('.tab[data-tab="home"]:visible');
+  await page.locator("#home").waitFor();
+  return address;
+}
+
+async function create(page, stats, tabbed) {
   stage = "disposable wallet generation";
   await page.fill("#confirmation", pass);
   await page.fill("#password", pass);
@@ -186,20 +211,21 @@ async function create(page) {
   const bytes = await readFile(await (await saved).path());
   check(bytes.length === 948 && bytes.readUInt32LE() === 20, "Expected a fresh v20 wallet");
   await page.setInputFiles("#check-file", backup(bytes));
-  await page.locator("#account").waitFor();
-  const address = await page.inputValue("#address");
+  if (tabbed) await page.click("#open-wallet");
+  const address = await addressAndHome(page, tabbed);
+  check(!stats.rpc && !stats.ranges, "Wallet creation contacted the node");
   check(address.length === 2672, "Unexpected browser address");
   return { bytes, address };
 }
 
 // Start on the real click, stop on the extension's completed DOM state. Exclude
 // Playwright's actionability waits, selector polling and the post-scan assertions.
-async function elapsed(page, unlock) {
-  const selector = unlock ? "#submit" : "#scan";
+async function elapsed(page, unlock, refresh) {
+  const selector = unlock ? "#submit" : refresh ? "#refresh" : "#scan";
   await page.evaluate(
     ({ selector, unlock }) => {
       const bar = document.querySelector("#wallet-balance");
-      const inventory = document.querySelector("#inventory");
+      const inventory = document.querySelector("#inventory, #home");
       const feedback = document.querySelector("#feedback");
       window.benchmarkDone = new Promise((resolve) => {
         document.querySelector(selector).addEventListener(
@@ -230,15 +256,35 @@ async function elapsed(page, unlock) {
   return ms;
 }
 
-async function scan(page, stats, fixture, pin) {
+async function checkHome(page, pin) {
+  check(
+    (await page.textContent("#at-block")) === "Updated at block " + pin.height &&
+      (await page.getAttribute("#wallet-balance", "data-notes")) === "0" &&
+      (await page.textContent("#available")) === "0.00000000" &&
+      (await page.isHidden("#details")) &&
+      (await page.isVisible("#activity-empty")),
+    "Unexpected Home tip, balance or activity",
+  );
+  check(
+    (await page.isDisabled("#send")) && /read-only/.test(await page.textContent("#hold")),
+    "Expected read-only Home",
+  );
+  await page.click('.tab[data-tab="send"]:visible');
+  check(
+    (await page.isHidden("#compose")) && /read-only/.test(await page.innerText("#send-hold-text")),
+    "Expected read-only Send",
+  );
+  await page.click("#send-home");
+}
+
+async function scan(page, stats, tabbed, fixture, pin) {
   stage = "restoring disposable backup";
   await page.click("#switch");
   await page.setInputFiles("#file", backup(fixture.bytes));
   await page.fill("#password", pass);
   await page.click("#submit");
-  await page.locator("#account").waitFor();
-  check((await page.inputValue("#address")) === fixture.address, "Restore changed identity");
-  await page.click("#account");
+  check((await addressAndHome(page, tabbed)) === fixture.address, "Restore changed identity");
+  check(!stats.rpc && !stats.ranges, "Wallet restore contacted the node");
   await page.click("#change-node");
   await page.fill("#node-url", root);
   await page.click("#add-node button");
@@ -247,31 +293,33 @@ async function scan(page, stats, fixture, pin) {
   for (const phase of ["first", "repeat", "unlock"]) {
     stage = phase + " scan";
     const unlock = phase === "unlock";
-    if (phase === "repeat") await page.click("#again");
+    if (!tabbed && phase === "repeat") await page.click("#again");
     if (unlock) {
       await page.reload();
       await page.fill("#password", pass);
-    } else check(!(await page.isChecked("#compact-reset")), "Unexpected forced rescan");
+    } else if (!tabbed) check(!(await page.isChecked("#compact-reset")), "Unexpected forced rescan");
     await verifyPin(pin);
     Object.assign(stats, { rpc: 0, ranges: 0, genesis: false });
-    const ms = await elapsed(page, unlock);
+    const ms = await elapsed(page, unlock, tabbed && phase === "repeat");
     if (unlock) {
-      check((await page.inputValue("#address")) === fixture.address, "Reopen changed identity");
-      await page.click("#account");
+      check((await addressAndHome(page, tabbed)) === fixture.address, "Reopen changed identity");
     }
-    check(
-      (await page.textContent("#at-block")) ===
-        "Block " + pin.height + " · 0 available notes · full history",
-      "Unexpected scanned tip or notes",
-    );
-    for (const field of ["available", "reserved", "immature"])
-      check((await page.textContent("#" + field)) === "0.00000000", "Unexpected balance");
-    check(
-      (await page.textContent("#attempts")) === "0 pending · 0 included" &&
-        (await page.isDisabled("#send")) &&
-        /read-only/.test(await page.textContent("#feedback")),
-      "Expected read-only empty history",
-    );
+    if (tabbed) await checkHome(page, pin);
+    else {
+      check(
+        (await page.textContent("#at-block")) ===
+          "Block " + pin.height + " · 0 available notes · full history",
+        "Unexpected scanned tip or notes",
+      );
+      for (const field of ["available", "reserved", "immature"])
+        check((await page.textContent("#" + field)) === "0.00000000", "Unexpected balance");
+      check(
+        (await page.textContent("#attempts")) === "0 pending · 0 included" &&
+          (await page.isDisabled("#send")) &&
+          /read-only/.test(await page.textContent("#feedback")),
+        "Expected read-only empty history",
+      );
+    }
     check(
       stats.rpc > 0 && (phase === "first" ? stats.genesis : stats.ranges === 0),
       "Unexpected scan traffic",
@@ -284,8 +332,6 @@ async function scan(page, stats, fixture, pin) {
 }
 
 async function main() {
-  const caps = await node.capabilities();
-  check(!caps.canSubmit, "Read-only endpoint required");
   const pin = await verifyPin();
   const hashes = {};
   for (const key in builds) hashes[key] = await buildHash(builds[key]);
@@ -308,7 +354,9 @@ async function main() {
     for (let i = 0; i < runs; i++) {
       for (const key of order[i % order.length]) {
         console.error("Round", i + 1, key);
-        const samples = await profile(builds[key], (page, stats) => scan(page, stats, fixture, pin));
+        const samples = await profile(builds[key], (page, stats, tabbed) =>
+          scan(page, stats, tabbed, fixture, pin),
+        );
         results.push({ round: i + 1, build: key, ...samples });
       }
     }
