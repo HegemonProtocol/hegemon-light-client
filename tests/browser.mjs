@@ -30,7 +30,7 @@ async function launch(extension) {
     channel: "chromium",
     headless: true,
     ignoreDefaultArgs: ["--disable-extensions"],
-    args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension],
+    args: ["--mute-audio", "--disable-extensions-except=" + extension, "--load-extension=" + extension],
   });
   context.setDefaultTimeout(10000);
   return context;

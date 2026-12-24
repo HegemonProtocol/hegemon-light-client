@@ -111,7 +111,14 @@ for (const network of networks) {
       height: open.height,
       hash: open.hash,
     });
-    assert.deepEqual(reopen({ op: "compactFinish" }).ok, { ...balance, cache: null });
+    assert.deepEqual(balance.receipts, {});
+    const known = "0x" + balance.attempt;
+    const unknown = "0x" + "45".repeat(48);
+    assert.deepEqual(reopen({ op: "compactFinish", receipts: [known, unknown] }).ok, {
+      ...balance,
+      cache: null,
+      receipts: { [known]: "pending" },
+    });
     assert.equal(reopen(pay).error, "pending");
   });
 

@@ -350,7 +350,7 @@ pub(super) fn page(s: &mut Session, page: String, requested: u32) -> Result<Valu
     Ok(cursor)
 }
 
-pub(super) fn finish(s: &mut Session) -> Result<Value> {
+pub(super) fn finish(s: &mut Session, receipts: &[String]) -> Result<Value> {
     let mut state = s.compact.take().ok_or("compact")?;
     if (state.height as u64, state.hash) != s.target {
         return Err(Error("compact"));
@@ -365,7 +365,7 @@ pub(super) fn finish(s: &mut Session) -> Result<Value> {
     };
     // Even an authenticated hit must pass ownership, witness, maturity,
     // nullifier and payment reservation checks against the current session.
-    let mut result = accept_snapshot(s, state.into_snapshot(tree))?;
+    let mut result = accept_snapshot(s, state.into_snapshot(tree), receipts)?;
     result["cache"] = cache;
     Ok(result)
 }

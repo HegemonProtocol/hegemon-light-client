@@ -75,8 +75,34 @@ try {
   const unlock = async () => {
     await page.fill("#password", "disposable test passphrase");
     await page.click("#submit");
-    await page.click("#account");
+    await page.locator("#scan").waitFor();
   };
+  async function scan(button, expected) {
+    await page.click(button);
+    await page.waitForFunction(
+      () => ["ready", "error"].includes(document.querySelector("#wallet-balance").dataset.state),
+      undefined,
+      { timeout: 60000 },
+    );
+    assert.equal(
+      await page.getAttribute("#wallet-balance", "data-state"),
+      expected,
+      await page.textContent("#home-error-text"),
+    );
+  }
+  async function interruptedRescan() {
+    fault = "truncate";
+    await page.click("#settings");
+    await scan("#rescan", "error");
+    assert.match(await page.innerText("#home-error-text"), /inconsistent Compact/);
+    assert.deepEqual(paths.splice(0), ["1/256", "257/8"]);
+    fault = null;
+  }
+  async function verifyReward() {
+    await page.locator("#available").waitFor();
+    assert.equal(await page.innerText("#at-block"), "Updated at block 264");
+    assert.equal(await page.innerText("#available"), "4.00000000");
+  }
   await page.goto(new URL("wallet.html", worker.url()).href);
   await page.click("#switch");
   await page.setInputFiles("#file", "tests/fixtures/wallet-v20.bin");
@@ -84,45 +110,37 @@ try {
   await page.click("#change-node");
   await page.fill("#node-url", rpc.url);
   await page.click("#add-node button");
-  await page.click("#scan");
-  await page.locator("#feedback.error").waitFor({ timeout: 60000 });
-  assert.match(await page.innerText("#feedback"), /Progress saved through block 256/);
+  await scan("#scan", "error");
+  assert.match(await page.innerText("#home-error-text"), /Progress saved through block 256/);
   assert.deepEqual(paths.splice(0), ["1/256", "257/8", "257/4", "257/2", "257/1"]);
-  assert(await page.isHidden("#inventory"));
-  assert.equal(await page.getAttribute("#wallet-balance", "data-state"), "error");
+  assert(await page.isHidden("#balance"));
+  // Even before the first successful scan, Settings must offer a fresh start.
+  await page.click("#settings");
+  assert(await page.isVisible("#rescan"));
+  assert(await page.isEnabled("#rescan"));
+  await page.click("#dismiss");
+  fault = null;
   // A completely new unlock must authenticate the partial cursor and check
   // the last saved block with the RPC before asking for the missing suffix.
-  fault = null;
   await page.reload();
   await unlock();
   const from = rpc.calls.length;
-  await page.click("#scan");
-  await page.locator("#inventory").waitFor();
+  await scan("#scan", "ready");
   assert(rpc.calls.slice(from).some((q) => q.method === "chain_getBlockHash" && q.params[0] === 256));
   assert.deepEqual(paths.splice(0), ["257/8"]);
-  assert.match(await page.innerText("#at-block"), /^Block 264 /);
-  assert.equal(await page.innerText("#available"), "4.00000000");
-  await page.click("#again");
-  await page.click("#scan");
-  await page.locator("#inventory").waitFor();
+  await verifyReward();
+  await scan("#refresh", "ready");
   assert.deepEqual(paths, []);
   // A failed manual reset must leave its last complete page resumable.
   // A changed hash at that height must force a fresh scan instead.
   for (const fork of [false, true]) {
-    fault = "truncate";
-    await page.click("#again");
-    await page.check("#compact-reset");
-    await page.click("#scan");
-    await page.locator("#feedback.error").waitFor();
-    assert.match(await page.innerText("#feedback"), /inconsistent Compact/);
-    assert.deepEqual(paths.splice(0), ["1/256", "257/8"]);
-    assert(!(await page.isChecked("#compact-reset")));
-    fault = null;
+    await interruptedRescan();
+    assert(await page.isVisible("#balance.stale"));
+    assert(await page.isDisabled("#send"));
     if (fork) rows[256].latest.hash = "0x" + "ef".repeat(32);
-    await page.click("#scan");
-    await page.locator("#inventory").waitFor();
+    await scan("#retry", "ready");
     assert.deepEqual(paths.splice(0), fork ? ["1/256", "257/8"] : ["257/8"]);
-    assert.equal(await page.innerText("#available"), "4.00000000");
+    await verifyReward();
   }
   assert(!rpc.calls.some((q) => q.method === "hegemon_submitAction"));
   console.log("Resumed at 257 with the 4 HGN reward, rejected truncation and restarted on a fork.");

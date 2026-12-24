@@ -51,10 +51,12 @@ try {
     channel: "chromium",
     headless: true,
     ignoreDefaultArgs: ["--disable-extensions"],
-    args: ["--disable-extensions-except=" + extension, "--load-extension=" + extension],
+    args: ["--mute-audio", "--disable-extensions-except=" + extension, "--load-extension=" + extension],
   });
   const blocked = [];
+  let offline = false;
   await context.route(/^https?:/, (route) => {
+    if (offline) return route.abort("internetdisconnected");
     if ([rpc.url, rpc.url + compactPath].includes(route.request().url())) return route.continue();
     blocked.push(route.request().url());
     return route.abort();
@@ -63,7 +65,7 @@ try {
   const page = await context.newPage();
   const url = new URL("wallet.html", worker.url()).href;
   await page.goto(url);
-  await page.click("#settings");
+  await page.click("#change-network");
   await page.click('[data-network="testnet"]');
   await page.waitForFunction(() => document.querySelector("#network-name").textContent === "Testnet");
   // Preserve old metadata to exercise an actual pre-upgrade profile.
@@ -95,17 +97,49 @@ try {
   const pass = "disposable test passphrase";
   await page.fill("#password", pass);
   await page.click("#submit");
-  await page.click("#account");
+  // A restore lands on Home. Nothing has contacted a node yet.
+  await page.locator("#scan").waitFor();
+  assert.equal(await page.evaluate(() => document.body.dataset.tab), "home");
   assert.equal(await page.locator("#thin-fields").count(), 0);
   assert.equal(await page.textContent("#wallet-url"), TESTNET_RPC);
   await page.click("#change-node");
   await page.fill("#node-url", rpc.url);
   await page.click("#add-node button");
   assert.equal(await page.textContent("#wallet-url"), rpc.url);
+  const state = () => page.getAttribute("#wallet-balance", "data-state");
+  const tabs = () =>
+    page.evaluate(() => [...document.querySelectorAll(".tab")].map((tab) => tab.disabled));
+  // One click checks the balance: Check balance before the first scan, Refresh after one,
+  // Try again after a failed refresh. The tabs wait while it runs.
+  let seenLoading = 0;
   async function scan() {
-    await page.click("#scan");
-    await page.waitForSelector("#inventory:visible, #feedback.error", { timeout: 60000 });
+    const button = page.locator("#scan:visible, #refresh:visible, #retry:visible").first();
+    await button.click();
+    // A cached scan can finish between Playwright calls. Read the state and
+    // the controls together so that a completed scan cannot look unlocked early.
+    const locked = await page.evaluate(() => {
+      if (document.querySelector("#wallet-balance").dataset.state !== "loading") return null;
+      return (
+        document.querySelector("#settings").disabled &&
+        document.querySelector("#wallet-picker").disabled &&
+        [...document.querySelectorAll(".tab")].every((el) => el.disabled)
+      );
+    });
+    if (locked !== null) {
+      seenLoading++;
+      assert(locked, "navigation enabled during a manual scan");
+    }
+    await page.waitForFunction(
+      () => ["ready", "error"].includes(document.querySelector("#wallet-balance").dataset.state),
+      undefined,
+      { timeout: 60000 },
+    );
+    assert(
+      (await tabs()).every((disabled) => !disabled),
+      "tabs disabled after a scan",
+    );
   }
+  const error = () => page.textContent("#home-error-text");
   // Stale callers cannot access the retired scanner even on a permitted RPC.
   const errors = await page.evaluate(async (url) => {
     const { backgroundRequest } = await import("./background-rpc.js");
@@ -118,30 +152,105 @@ try {
   assert.deepEqual(errors, ["Unsupported RPC request", "Unsupported RPC request"]);
   header0.chainId = "0x" + "00".repeat(32);
   await scan();
-  assert.match(await page.textContent("#feedback"), /Wrong network/);
+  assert.match(await error(), /Wrong network/);
+  assert(await page.isVisible("#home-error"));
+  assert(await page.isHidden("#retry")); // no balance yet: Check balance tries again
+  assert.equal(await page.evaluate(() => document.activeElement?.id), "scan");
   header0.chainId = TESTNET.chainId;
   compact[4] ^= 1;
   await scan();
-  assert.match(await page.textContent("#feedback"), /inconsistent Compact/);
+  assert.match(await error(), /inconsistent Compact/);
   compact[4] ^= 1;
   await scan();
-  assert(await page.isVisible("#inventory"), await page.textContent("#feedback"));
-  assert.match(await page.textContent("#at-block"), /^Block 1 /);
+  assert(await page.isVisible("#balance"), await error());
+  assert.equal(await page.textContent("#at-block"), "Updated at block 1");
+  assert(await page.isHidden("#home-error"));
+  assert.equal(await page.textContent("#available"), "0.00000000");
+  assert.equal(await page.textContent("#balance-unit"), "Test HGN");
+  assert.equal(
+    await page.textContent("#node-trust"),
+    "Scanned on this device. " +
+      new URL(rpc.url).host +
+      " can omit notes or spends and misreport your balance.",
+  );
   assert.equal(pages, 2);
   await page.reload();
   await page.fill("#password", pass);
   await page.click("#submit");
-  await page.locator('#wallet-balance[data-state="ready"]').waitFor();
+  // After one scan, unlocking refreshes by itself and the tabs stay usable.
+  await page.waitForFunction(() => document.querySelector("#wallet-balance").dataset.state === "ready");
+  assert((await tabs()).every((disabled) => !disabled));
   assert.equal(pages, 2);
+  // Rescan from genesis is in Settings once a scan exists for this node.
   await page.click("#settings");
+  assert(await page.isVisible("#rescan"));
   await page.locator("#node-list button").filter({ hasText: "Default node" }).click();
-  assert.equal(await page.getAttribute("#wallet-balance", "data-state"), "idle");
+  assert.equal(await state(), "idle");
   assert(await page.isHidden("#send"));
+  assert(await page.isVisible("#scan"));
   assert.equal(await page.textContent("#wallet-url"), TESTNET_RPC);
   await page.click("#change-node");
+  assert(await page.isHidden("#rescan")); // no scan saved for the default node
   await page.locator("#node-list button").filter({ hasText: rpc.url }).click();
   await scan();
-  assert(await page.isVisible("#inventory"));
+  assert(await page.isVisible("#balance"));
+  assert.equal(await page.textContent("#at-block"), "Updated at block 1");
+  // Zero details stay out: no available notes, nothing immature, reserved or pending.
+  assert(await page.isHidden("#details"));
+  assert.equal(
+    await page.textContent("#activity-empty-text"),
+    "No activity yet. Share your address to receive Test HGN.",
+  );
+  assert(await page.isHidden("#activity-list"));
+  await page.click("#empty-receive");
+  await page.waitForFunction(() => document.body.dataset.tab === "receive");
+  await page.locator('.tab[data-tab="home"]:visible').click();
+  // One click refreshes.
+  const before = rpc.calls.length;
+  await scan();
+  assert.equal(await state(), "ready");
+  assert(rpc.calls.length > before);
+  // A failed refresh explains itself plainly and keeps the last balance, marked as last known.
+  const lastKnown = async () => {
+    assert.equal(await state(), "error");
+    assert.equal(await page.textContent("#at-block"), "Last known · block 1");
+    assert.equal(await page.textContent("#available"), "0.00000000");
+    assert.equal(await page.textContent("#balance-unit"), "Test HGN");
+    assert(await page.locator("#balance").evaluate((el) => el.classList.contains("stale")));
+    assert.match(await error(), /Last known balance: 0\.00000000 Test HGN at block 1\.$/);
+    assert(await page.isHidden("#refresh"));
+    assert(await page.isVisible("#retry"));
+    assert.equal(await page.evaluate(() => document.activeElement?.id), "retry");
+  };
+  offline = true;
+  await scan();
+  assert.match(await error(), /^Could not reach the node\. Check your internet connection/);
+  assert.doesNotMatch(await error(), /fetch|HTTP/i);
+  await lastKnown();
+  offline = false;
+  // Another tab holding the scan lock does not erase the balance either.
+  const other = await context.newPage();
+  await other.goto(url);
+  await other.evaluate(
+    () =>
+      new Promise((held) =>
+        navigator.locks.request("sync", () => {
+          held();
+          return new Promise((resolve) => (window.releaseSync = resolve));
+        }),
+      ),
+  );
+  await page.bringToFront();
+  await scan();
+  assert.match(await error(), /already running in another tab/);
+  await lastKnown();
+  await other.evaluate(() => window.releaseSync());
+  await other.close();
+  await scan();
+  assert(await page.isVisible("#balance"));
+  assert.equal(await page.textContent("#at-block"), "Updated at block 1");
+  assert(await page.isHidden("#home-error"));
+  assert(seenLoading > 0, "no manual scan was seen running");
   assert.deepEqual(blocked, []);
   assert(!rpc.calls.some((q) => q.method === "hegemon_submitAction"));
   console.log(

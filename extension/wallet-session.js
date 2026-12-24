@@ -19,6 +19,28 @@ const errors = {
 };
 const unavailable = "Could not load the bundled wallet. Check the extension installation.";
 
+// Open the stored encrypted wallet with a payment passphrase, exactly as
+// unlocking does, in a short-lived worker. No node is contacted. Resolves to
+// the worker's error code (0 when the passphrase opens the wallet).
+export function checkPassphrase(backup, password, network) {
+  const copy = password.slice();
+  return new Promise((resolve, reject) => {
+    const worker = new Worker("wallet-worker.js", { type: "module" });
+    const end = (fail, code) => {
+      clearTimeout(timer);
+      worker.terminate();
+      // The worker received and wipes the transferred copy.
+      if (copy.byteLength) copy.fill(0);
+      if (fail) reject(fail);
+      else resolve(code);
+    };
+    const timer = setTimeout(() => end(Object.assign(Error(), { timeout: true })), 30000);
+    worker.onerror = worker.onmessageerror = () => end(Error());
+    worker.onmessage = ({ data }) => end(null, data.error ?? 0);
+    worker.postMessage({ password: copy, backup, network }, [copy.buffer]);
+  });
+}
+
 function channel(send, signal) {
   let pending, stopped;
   function stop(message) {
@@ -58,6 +80,7 @@ export async function transact({
   stage = () => {},
   signal,
   fresh = false,
+  receipts = [],
   ...unknown
 }) {
   let port;
@@ -100,7 +123,7 @@ export async function transact({
         signal.throwIfAborted();
         if (op !== "range" && !interruptedRead(error)) throw error;
         const hint = cursor?.height
-          ? " Progress saved through block " + cursor.height + ". Select Scan balance to resume."
+          ? " Progress saved through block " + cursor.height + ". Check your balance again to resume."
           : op === "range"
             ? " Could not download the first batch of blocks."
             : " Could not check the network. Your saved progress is unchanged.";
@@ -168,7 +191,7 @@ export async function transact({
     }
     if (cursor.hash !== hash) throw Error(errors.compact);
     progress("Checking notes and building spending witnesses locally…");
-    const balance = await local.call({ op: "compactFinish" });
+    const balance = await local.call({ op: "compactFinish", receipts });
     const behind = await checkReference();
     const snapshot = { height, hash, canSubmit, timestampMs, behind, url };
     if (!payment) return { ...snapshot, ...balance };
@@ -198,7 +221,9 @@ export async function transact({
         signal,
       );
       const updated = await local.call({ op: "ack", hash: ack });
-      return { ...snapshot, ...updated, id };
+      // The acknowledgement reserves the new payment. Only the completed
+      // scan can report inclusion of the tab's earlier receipts.
+      return { ...snapshot, ...updated, id, receipts: balance.receipts };
     } catch {
       throw Error(
         "Submission unconfirmed. Inputs remain reserved. Scan again before taking further action. Transaction " +
