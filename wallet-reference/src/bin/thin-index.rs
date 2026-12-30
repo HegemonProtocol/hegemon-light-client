@@ -4,6 +4,8 @@
 mod body;
 #[path = "../../../src/compact_wire.rs"]
 mod compact;
+#[path = "thin-index/pages.rs"]
+mod pages;
 #[path = "../../../src/thin_wire.rs"]
 mod wire;
 
@@ -66,18 +68,27 @@ enum Command {
         #[serde(default, rename = "fromHeight")]
         from_height: u32,
     },
+    Checkpoint,
+    Restore {
+        height: u32,
+        hash: String,
+        data: Option<String>,
+    },
     Reset,
 }
 
+#[derive(Encode, codec::Decode, codec::DecodeWithMemTracking)]
 struct Entry {
     height: u32,
     block: [u8; 32],
     commitment: Digest,
     output: Output,
+    #[codec(skip)]
     position: Option<u32>,
 }
 
 struct Index {
+    page: pages::Cursor,
     height: u32,
     hash: [u8; 32],
     outputs: Vec<Entry>,
@@ -92,6 +103,7 @@ struct Index {
 impl Index {
     fn new() -> Self {
         Self {
+            page: pages::Cursor::default(),
             height: 0,
             hash: bytes(GENESIS).unwrap(),
             outputs: Vec::new(),
@@ -109,6 +121,7 @@ impl Index {
         entry.position = Some(i.try_into().map_err(|_| ())?);
         let mut node = entry.commitment;
         self.levels[0].push(node);
+        self.page.inserted.push(index.try_into().map_err(|_| ())?);
         for level in 0..32 {
             node = if i & 1 == 0 {
                 compress(node, self.empty[level])
@@ -193,6 +206,11 @@ impl Index {
     }
     fn apply(&mut self, cmd: Command, project: bool) -> Result<String> {
         match cmd {
+            Command::Checkpoint if !project => return self.checkpoint(),
+            Command::Checkpoint => return Err(()),
+            Command::Restore { height, hash, data } => {
+                self.restore(height, bytes(&hash)?, data, project)?
+            }
             Command::Reset => {
                 *self = Self::new();
             }
@@ -235,6 +253,7 @@ impl Index {
                 {
                     return Err(());
                 }
+                self.begin_page();
                 let data = STANDARD.decode(body).map_err(|_| ())?;
                 let actions = body::checked_actions(bytes(&root)?, count, bytes(&digest)?, &data)
                     .map_err(|_| ())?;
@@ -330,7 +349,7 @@ fn main() -> io::Result<()> {
     for line in io::stdin().lock().lines() {
         let text = Zeroizing::new(line?);
         let cmd = serde_json::from_str::<Command>(&text);
-        let appending = matches!(cmd, Ok(Command::Append { .. }));
+        let writing = matches!(cmd, Ok(Command::Append { .. } | Command::Restore { .. }));
         match cmd
             .map_err(|_| ())
             .and_then(|request| index.apply(request, project))
@@ -338,7 +357,7 @@ fn main() -> io::Result<()> {
             Ok(data) => writeln!(out, "ok{data}")?,
             Err(_) => {
                 // An interrupted append must never expose a partial index.
-                if appending {
+                if writing {
                     index = Index::new()
                 }
                 writeln!(out, "error")?

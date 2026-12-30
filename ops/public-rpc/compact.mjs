@@ -5,6 +5,7 @@ import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { GENESIS } from "../../extension/rpc.js";
+import { cacheOptions, PAGE_BYTES } from "./index-cache.mjs";
 import { startIndex, follower } from "./index.mjs";
 import { source as testnet } from "../testnet/source.mjs";
 import { rpcClient } from "../lib/rpc.js";
@@ -15,6 +16,31 @@ export function compactIndex(path, genesis = GENESIS) {
   const worker = startIndex(path, genesis);
   const blocks = [];
   return {
+    kind: worker.kind,
+    binary: worker.binary,
+    checkpoint(from) {
+      const parts = [];
+      let size = 0;
+      for (const block of blocks.slice(from)) {
+        size += 4 + block.length;
+        if (size > PAGE_BYTES) throw Error("Compact page too large");
+        const n = Buffer.alloc(4);
+        n.writeUInt32LE(block.length);
+        parts.push(n, block);
+      }
+      return Buffer.concat(parts, size);
+    },
+    async restore(tip, page) {
+      while (blocks.length < tip.height) {
+        const n = page.readUInt32LE();
+        if (n < 32 || n > MAX_PAGE_BYTES - 76 || n + 4 > page.length) throw Error("Invalid record");
+        blocks.push(page.subarray(4, 4 + n));
+        page = page.subarray(4 + n);
+      }
+      if (page.length || "0x" + blocks.at(-1).subarray(0, 32).toString("hex") !== tip.hash)
+        throw Error("Invalid Compact checkpoint");
+      await worker.restore(tip);
+    },
     get tip() {
       return worker.tip;
     },
@@ -108,6 +134,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     },
     verifier,
     genesis,
+    cacheOptions(),
   );
   const server = createServer(
     { requestTimeout: 10000, headersTimeout: 5000 },

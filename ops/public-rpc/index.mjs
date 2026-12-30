@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { GENESIS } from "../../extension/rpc.js";
+import { indexCache } from "./index-cache.mjs";
 import { chunk } from "../lib/rpc.js";
 import { rpcInput, rpcSource } from "../lib/chain.js";
 
@@ -39,6 +40,15 @@ export function startIndex(path = binary, genesis = GENESIS, scanFields) {
     });
   }
   return {
+    binary: path,
+    kind: project ? "compact" : "thin",
+    async checkpoint() {
+      return Buffer.from(await run({ op: "checkpoint" }), "base64");
+    },
+    async restore({ height, hash }, page) {
+      await run({ op: "restore", height, hash, data: page?.toString("base64") });
+      tip = { height, hash };
+    },
     get tip() {
       return tip;
     },
@@ -74,11 +84,20 @@ export function startIndex(path = binary, genesis = GENESIS, scanFields) {
 
 // Only the background follower can trigger chain RPC reads. Rebuild the
 // in-memory public index after a fork. Stop serving until caught up.
-export async function follower(index, batch, verifier, genesis = GENESIS) {
+export async function follower(index, batch, verifier, genesis = GENESIS, options) {
   const network = verifier.network;
   if (network.tip.hash !== genesis || index.tip.hash !== genesis)
     throw Error("Unexpected release identity");
   const source = rpcSource(batch);
+  const cache = options && (await indexCache(index, network, options));
+  async function save(tip) {
+    // A transient disk error must not withdraw a verified in-memory service.
+    try {
+      await cache.save(tip);
+    } catch {
+      console.error("Index checkpoint unavailable. Retaining the last complete prefix.");
+    }
+  }
   let parent = network.tip,
     refreshed = 0,
     changing = false,
@@ -90,12 +109,18 @@ export async function follower(index, batch, verifier, genesis = GENESIS) {
       writing = true;
       try {
         const latest = await source.identify(network);
+        if (cache && !parent.height && latest.height) {
+          refreshed = 0;
+          parent = await cache.restore(latest);
+        }
         changing = parent.height !== latest.height || parent.hash !== latest.hash;
         if (
           parent.height > latest.height ||
           (parent.height && (await source.hashAt(parent.height)) !== parent.hash)
         ) {
+          changing = true;
           await index.reset();
+          cache?.reset();
           parent = network.tip;
         }
         while (parent.height < latest.height) {
@@ -129,9 +154,14 @@ export async function follower(index, batch, verifier, genesis = GENESIS) {
             bytes,
           );
           parent = next;
+          if (cache?.boundary(height) && height !== latest.height) {
+            if ((await source.hashAt(height)) !== parent.hash) throw Error();
+            await save(parent);
+          }
         }
         if (parent.hash !== latest.hash || (await source.hashAt(parent.height)) !== parent.hash)
           throw Error();
+        if (cache && changing && parent.height) await save(parent);
         refreshed = Date.now();
         return true;
       } catch {

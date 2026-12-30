@@ -1,5 +1,6 @@
 // Separate opt-in service. Only public blocks go into the persistent process.
 // A scan key lives in the request and native scan call, never in a log or file.
+import { cacheOptions } from "./index-cache.mjs";
 import { scanPool, ScanError } from "./scan-pool.mjs";
 import { gateway } from "./gateway.mjs";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -83,7 +84,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     ),
   );
   const index = scanPool([indexProcess(process.env.THIN_INDEX), indexProcess(process.env.THIN_INDEX)]);
-  const sync = await follower(index, rpcClient(upstream), verifier);
+  const sync = await follower(
+    index,
+    rpcClient(upstream),
+    verifier,
+    GENESIS,
+    cacheOptions(process.env.THIN_VERIFIER),
+  );
   const server = gateway(upstream, thinHandler(index, await scannerIdentity(), sync.healthy));
   server.listen(Number(process.env.THIN_PORT ?? 8796), "127.0.0.1");
   while (!index.stopped) {

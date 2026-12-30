@@ -73,9 +73,30 @@ Check `journalctl -u hegemon-wallet-cache` and compare its published height with
 
 ### Hosted scanner
 
-The [pool service](hegemon-scan-pool.service) uses `/opt/hegemon-scan-pool` as its working directory. Keep the repository layout for `package.json`, `ops/public-rpc/{scanner,thin,index,scan-pool,scan-keys,gateway}.mjs`, `extension/rpc.js`, `ops/lib/{rpc,chain,verifier,thin,scanner-pins,scan-crypto}.js`, `dist/scanner/verifier.wasm` and the executable `wallet-reference/target/release/thin-index`. Build the WASM and native binary from the same branch. The native executable must support the optional starting height. The scanner needs Node.js 22 or later. Install the JavaScript dependencies with `npm ci --ignore-scripts` in the deployment directory. The Compact-only browser ZIP omits the scanner modules.
+The [pool service](hegemon-scan-pool.service) uses `/opt/hegemon-scan-pool` as its working directory. Keep the repository layout for `package.json`, `ops/public-rpc/{scanner,thin,index,index-cache,scan-pool,scan-keys,gateway}.mjs`, `extension/rpc.js`, `ops/lib/{rpc,chain,verifier,thin,scanner-pins,scan-crypto}.js`, `dist/scanner/verifier.wasm` and the executable `wallet-reference/target/release/thin-index`. Build the WASM and native binary from the same branch. The native executable must support the optional starting height. The scanner needs Node.js 22 or later. Install the JavaScript dependencies with `npm ci --ignore-scripts` in the deployment directory. The Compact-only browser ZIP omits the scanner modules.
 
 The service exposes only the scan route on IPv4 loopback port 8797. Its follower paces block downloads from port 9944. The root JSON-RPC route remains on the node. Use a dedicated exact HTTPS location for `/wallet-sync/v1/thin`, with body logging, caching, disk buffering, proxy retries and credentials disabled. Limit body size to 6,192 bytes and use per-IP request and connection limits. Keep the cache route unchanged. Wait for the height and hash to match the upstream node before switching traffic. The [capacity report](../../docs/scanner-capacity.md) describes the test setup and limits.
+
+### Optional persistent public indexes
+
+Compact and Thin keep their public indexes in memory by default. To reuse the last verified prefix after a restart, deploy the matching JavaScript, verifier and native worker. Stop the service before replacing these files. For each service, use a dedicated, empty private directory and a distinct local key. Keep them outside the web root. Never reuse a scanner seed or wallet key.
+
+For a systemd deployment, choose one of `hegemon-compact`, `hegemon-scan-pool` or `hegemon-testnet-scan`. As root in the checkout, provision the key once. The command refuses to overwrite an existing key.
+
+```sh
+unit=hegemon-compact
+install -d -m 0700 /etc/hegemon-index
+node -e 'require("node:fs").writeFileSync(process.argv[1], require("node:crypto").randomBytes(48), { flag: "wx", mode: 0o600 })' "/etc/hegemon-index/$unit.key"
+install -D -m 0644 ops/public-rpc/persistent-index.conf "/etc/systemd/system/$unit.service.d/persistent-index.conf"
+systemctl daemon-reload
+systemctl restart "$unit.service"
+```
+
+The [drop-in](persistent-index.conf) grants that service a writable cache under `/var/cache` and a read-only credential. For direct starts set both `HGN_INDEX_DIR` (absolute directory owned by the service, mode 0700) and `HGN_INDEX_KEY` (absolute path outside the cache to a private 48-byte random file, mode 0400 or 0600). Incorrect configuration fails at startup. Run one writer per directory. To roll back, remove just this drop-in, reload systemd and restart the service, or unset both variables. For an intentional full rebuild start with a fresh directory.
+
+The follower persists Compact wire records or Thin public outputs, spends, pending rewards and changed tree nodes. Every 64 blocks and at catch-up it syncs and atomically replaces the current page. A crash can leave an ignored temporary file. Scan requests, replies, recipient filters and wallet secrets never enter the pages. HMAC-SHA384 binds the page to its predecessor, service, format, network, rules, worker and verifier. Protect the local key and executable files. Someone who controls both the cache and key could replace the saved history. This local mechanism adds no proof for remote wallets.
+
+After restart the service authenticates consecutive pages, checks their final tip against the co-located node, processes the missing suffix through the normal verifier and checks the tip again before serving. A missing or damaged page ends the reusable prefix. A fork at the saved tip triggers a rebuild. Check the reported height and hash before directing traffic to the service. Monitor disk space and warnings. Each service stores its own copy of the public index. A write failure or a page exceeding 16 MiB leaves the index available in memory and may require replay from the last saved prefix on the next restart.
 
 ### Scanner credentials
 
