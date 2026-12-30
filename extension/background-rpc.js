@@ -1,6 +1,6 @@
 // One MV3 port per JSON-RPC operation. Disconnecting cancels in-flight
 // downloads. A stopped worker cannot silently replay a submission.
-export const PUBLIC_RPC = "https://static.176.218.29.2.clients.your-server.de/";
+export const PUBLIC_RPC = "https://mainnet.hegemonprotocol.com/";
 export const TESTNET_RPC = "https://testnet.hegemonprotocol.com/";
 export function defaultRPC(network) {
   if (network === "mainnet") return PUBLIC_RPC;

@@ -1,3 +1,4 @@
+import { initRPCSettings } from "../extension/rpc-settings.js";
 import { PUBLIC_RPC, TESTNET_RPC } from "../extension/background-rpc.js";
 import { TESTNET, SMZL, networkFor, exactInteger, identify } from "../extension/rpc.js";
 import { test } from "node:test";
@@ -53,6 +54,7 @@ test("distribution contains the checked release Wasm and no test or page integra
     assert.equal(files[obsolete], undefined);
   const manifest = JSON.parse(new TextDecoder().decode(files["manifest.json"]));
   assert.equal(manifest.manifest_version, 3);
+  assert.equal(PUBLIC_RPC, "https://mainnet.hegemonprotocol.com/");
   assert.equal(TESTNET_RPC, "https://testnet.hegemonprotocol.com/");
   assert.deepEqual(manifest.host_permissions, [
     "http://127.0.0.1/*",
@@ -162,4 +164,35 @@ test("network selection rejects swapped identities and preserves large manifest 
   assert.equal(manifest.genesis_timestamp_ms, g.timestampMs);
   assert.equal(manifest.pow_bits, g.powBits);
   assert.equal(manifest.development_candidate.note_genesis_root[2], "17930985046722462302");
+});
+
+test("mainnet upgrades the former default and preserves custom selections", () => {
+  const prior = "https://static.176.218.29.2.clients.your-server.de/";
+  const custom = "https://node.example.org/";
+  const storage = new Map([
+    ["compactRPC:mainnet:1", prior],
+    ["rpcNodes:mainnet:2", JSON.stringify({ active: prior, custom: [custom] })],
+    ["rpcNodes:mainnet:3", JSON.stringify({ active: custom, custom: [custom] })],
+    ["rpcNodes:mainnet:4", JSON.stringify({ active: prior, custom: [prior] })],
+  ]);
+  const globals = ["document", "localStorage"].map((name) => [
+    name,
+    Object.getOwnPropertyDescriptor(globalThis, name),
+  ]);
+  try {
+    Object.defineProperties(globalThis, {
+      document: { configurable: true, value: { getElementById: () => ({}) } },
+      localStorage: { configurable: true, value: { getItem: (key) => storage.get(key) } },
+    });
+    const { preferences } = initRPCSettings("mainnet");
+    assert.deepEqual(preferences(1), { active: PUBLIC_RPC, custom: [] });
+    assert.deepEqual(preferences(2), { active: PUBLIC_RPC, custom: [custom] });
+    assert.deepEqual(preferences(3), { active: custom, custom: [custom] });
+    assert.deepEqual(preferences(4), { active: prior, custom: [prior] });
+  } finally {
+    for (const [name, descriptor] of globals) {
+      if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+      else delete globalThis[name];
+    }
+  }
 });

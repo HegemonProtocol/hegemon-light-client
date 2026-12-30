@@ -2,7 +2,10 @@ import { defaultRPC } from "./background-rpc.js";
 import { endpoint } from "./rpc.js";
 
 const $ = (id) => document.getElementById(id);
-const previousTestnet = "https://static.77.36.222.5.clients.your-server.de/";
+const previousDefault = {
+  mainnet: "https://static.176.218.29.2.clients.your-server.de/",
+  testnet: "https://static.77.36.222.5.clients.your-server.de/",
+};
 
 export function initRPCSettings(network, onSelect) {
   const standard = defaultRPC(network);
@@ -14,13 +17,16 @@ export function initRPCSettings(network, onSelect) {
     const stored = localStorage.getItem(key(id));
     if (stored) {
       const config = JSON.parse(stored);
+      const active = endpoint(config.active).url;
+      const custom = config.custom.map((node) => endpoint(node).url);
+      // Keep an explicitly added alternate endpoint selectable.
       return {
-        active: endpoint(config.active).url,
-        custom: config.custom.map((node) => endpoint(node).url),
+        active: active === previousDefault[network] && !custom.includes(active) ? standard : active,
+        custom,
       };
     }
     const legacy = localStorage.getItem("compactRPC:" + network + ":" + id);
-    const active = network === "testnet" && legacy === previousTestnet ? standard : legacy || standard;
+    const active = legacy === previousDefault[network] ? standard : legacy || standard;
     return { active: endpoint(active).url, custom: active === standard ? [] : [active] };
   }
 

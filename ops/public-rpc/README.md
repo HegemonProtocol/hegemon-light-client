@@ -1,6 +1,6 @@
 # Dedicated Hegemon wallet RPC
 
-The extension ships with an existing [public node](https://static.176.218.29.2.clients.your-server.de/). No additional server is needed to use it. This optional recipe is for a separate deployment. It does not describe the current operator’s proxy or rate limits.
+The extension ships with an existing [public node](https://mainnet.hegemonprotocol.com/). No additional server is needed to use it. This optional recipe is for a separate deployment. It does not describe the current operator’s proxy or rate limits.
 
 Use a **new, empty, dedicated Ubuntu 24.04 x86-64 server** with a public IPv4 address, normal SSH on port 22 and outbound HTTPS and P2P access. Keep the prover, archive publisher and all wallet material off this host. This directory contains a deployment recipe. A successful local test does not establish a live endpoint.
 

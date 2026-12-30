@@ -67,7 +67,7 @@ Select **Balance & send → Scan balance**. The wallet uses Compact on mainnet a
 
 The first scan starts at genesis. The wallet saves encrypted progress after each batch. If a download times out or you close the tab, open the same wallet in the same browser profile, keep the same RPC and choose **Scan balance** to resume. Leave **Rescan from genesis** unchecked unless you want to rebuild the history.
 
-After a successful scan, the wallet remembers the RPC and refreshes the balance when you unlock or switch wallets. Custom nodes need the [Compact range service](ops/public-rpc/README.md#compact-wallet-ranges). Both default RPCs support it. See the [Compact benchmark](docs/compact.md#mainnet-benchmark).
+After a successful scan, the wallet remembers the RPC and refreshes the balance when you unlock or switch wallets. Custom nodes need the [Compact range service](ops/public-rpc/README.md#compact-wallet-ranges). Both default RPCs support it. The mainnet default is `https://mainnet.hegemonprotocol.com/`. If the address changed after an update, choose **Scan balance** once to start a new scan with this endpoint. Previous versions can still use the Hetzner address. See the [Compact benchmark](docs/compact.md#mainnet-benchmark).
 
 Compact checks the network identity and trusts the selected RPC for chain history. The wallet generates and verifies a STARK proof locally when you send a payment. See [verification details](docs/verification.md).
 

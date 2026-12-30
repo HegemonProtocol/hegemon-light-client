@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hegemon Wallet",
-  "version": "0.14.3",
+  "version": "0.14.4",
   "minimum_chrome_version": "120",
   "description": "Send and receive HGN on Mainnet and Testnet. Scan encrypted notes and generate transaction proofs on your device.",
   "cross_origin_embedder_policy": { "value": "require-corp" },
@@ -11,7 +11,7 @@
   "background": { "service_worker": "worker.js", "type": "module" },
   "host_permissions": [
     "http://127.0.0.1/*",
-    "https://static.176.218.29.2.clients.your-server.de/*",
+    "https://mainnet.hegemonprotocol.com/*",
     "https://testnet.hegemonprotocol.com/*"
   ],
   "optional_host_permissions": ["http://localhost/*", "https://*/*"],
