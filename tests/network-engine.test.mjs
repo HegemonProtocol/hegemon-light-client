@@ -211,3 +211,78 @@ test("concurrent scans keep pages and encrypted cursors separate and cannot auth
     assert.equal(result.cache, null);
   }
 });
+
+test("pending review requires a complete inventory, all original inputs and the correct ID", async () => {
+  const { ledger } = json("pending-v0142");
+  const review = (run, confirm = null, dangerous = false) =>
+    run({ op: "reviewPending", confirm, dangerous });
+  const id = "49".repeat(48);
+  async function scan(height, journal, reward = true) {
+    const engine = await newEngine();
+    const { run } = engine;
+    const hash = (n) => n.toString(16).padStart(64, "0");
+    assert(run(hello("mainnet", false)).ok);
+    assert(run({ ...opens.mainnet, height, hash: "0x" + hash(height), ledger: journal }).ok);
+    assert.equal(review(run, id).error, "incomplete");
+    assert(run({ op: "compactResume", cache: null }).ok);
+    const captured = readFileSync("tests/fixtures/compact-reward.bin");
+    captured.writeUInt32LE(height, 72);
+    const blocks = [reward ? captured : captured.subarray(0, 76)];
+    for (let h = reward ? 2 : 1; h <= height; h++) {
+      const empty = Buffer.alloc(34);
+      empty.write(hash(h), 0, 32, "hex");
+      blocks.push(empty);
+    }
+    assert(run({ op: "compactPage", count: height, page: Buffer.concat(blocks).toString("base64") }).ok);
+    assert(run({ op: "compactFinish" }).ok);
+    return engine;
+  }
+  // A caller must never be able to use the legacy override for an
+  // unexpired payment. This journal records a reference at height 121.
+  const known = json("pending-reference").ledger;
+  const early = await scan(133, known);
+  assert.equal(review(early.run).ok.lastBlock, 134);
+  assert.equal(review(early.run, id).error, "changed");
+  assert.equal(review(early.run, id, true).error, "changed");
+  assert.equal(review(early.run).ok.reserved, "400000000");
+  early.close();
+  const expired = await scan(134, known);
+  assert.equal(review(expired.run, id, true).error, "changed");
+  const normal = review(expired.run, id).ok;
+  assert.equal(normal.reclaimed, true);
+  assert.equal(normal.dangerous, false);
+  assert.equal(normal.available, "400000000");
+  expired.close();
+  const detached = await scan(133, normal.ledger);
+  assert.equal(review(detached.run).ok.reserved, "400000000");
+  detached.close();
+
+  const first = await scan(121, ledger);
+  const initial = review(first.run).ok;
+  assert(initial.unknownExpiry);
+  assert.equal(initial.uncertain, 1);
+  assert.equal(initial.lastBlock, undefined);
+  assert.equal(initial.ledger, undefined);
+  assert.equal(review(first.run, id).error, "changed");
+  assert.equal(review(first.run, "48".repeat(48), true).error, "changed");
+  assert.equal(review(first.run).ok.reserved, "400000000");
+  const released = review(first.run, id, true).ok;
+  assert.equal(released.reclaimed, true);
+  assert.equal(released.dangerous, true);
+  assert.equal(released.available, "400000000");
+  assert.equal(released.reserved, "0");
+  assert.equal(review(first.run, id, true).ok.ledger, undefined);
+  first.close();
+
+  const missing = await scan(134, ledger, false);
+  assert.equal(review(missing.run, id, true).ok.blocked, true);
+  assert.equal(review(missing.run, id, true).ok.ledger, undefined);
+  missing.close();
+
+  const reopened = await scan(122, released.ledger);
+  assert.equal(review(reopened.run).ok.pending, 0);
+  reopened.close();
+  const rollback = await scan(120, released.ledger);
+  assert.equal(review(rollback.run).ok.pending, 1);
+  rollback.close();
+});

@@ -2,6 +2,7 @@ import { initContacts, validAddress } from "./contacts.js";
 import { initRPCSettings } from "./rpc-settings.js";
 import { transact } from "./wallet-session.js";
 import { endpoint } from "./rpc.js";
+import { initRecovery } from "./recovery.js";
 import { setupJourney } from "./journey.js";
 
 const $ = (id) => document.getElementById(id);
@@ -35,7 +36,10 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
     display("idle");
     scan();
   });
+  const recovery = initRecovery((request) => run(undefined, request ?? { confirm: null }));
   function settings(record) {
+    $("release-pending").hidden = !record || !selectedURL || screen === "compose" || screen === "review";
+    $("release-pending").disabled = Boolean(operation);
     nodes.show(record, selectedURL, screen === "compose" || screen === "review");
   }
   const currency = network === "testnet" ? "Test HGN" : "HGN";
@@ -138,9 +142,9 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
     const reason = data.otherPending
       ? "An earlier Enhanced payment is unresolved. Finish checking it with the previous wallet version before sending again."
       : data.uncertain
-        ? "Submission unconfirmed. Do not send again. Scan for inclusion before taking further action."
+        ? "Submission unconfirmed. Do not send again. Check Settings → Release pending."
         : data.pending || data.reserved !== "0"
-          ? "Inputs are reserved. Scan again after inclusion."
+          ? "Inputs are reserved. Check Settings → Release pending."
           : !data.canSubmit
             ? "This RPC is read-only. Select a public-submit node to send."
             : data.height === 0 || Date.now() - data.timestampMs > 3600000
@@ -155,6 +159,7 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
     for (const el of $("payments").querySelectorAll("input,textarea,button")) el.disabled = active;
   }
   function close() {
+    recovery.close();
     operation?.controller.abort();
     finishPayment();
     operation = balance = loadError = selectedURL = undefined;
@@ -256,14 +261,15 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
       feedback(error.message, true);
     }
   };
-  async function run(autoURL) {
+  async function run(autoURL, review) {
     if (operation) return;
     const automatic = autoURL !== undefined;
     if (!automatic) feedback();
-    const sending = !automatic && screen === "review";
+    const sending = !review && !automatic && screen === "review";
     const record = wallet();
     const active = session();
     if (!active) return feedback("Unlock your wallet to continue.", true);
+    if (review) recovery.start(record, selectedURL, Boolean(review.confirm));
     let password;
     if (sending) {
       const input = $("pay-password");
@@ -299,7 +305,8 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
           url,
           walletId: record.id,
           backup: record.backup,
-          fresh: !sending && !automatic && $("compact-reset").checked,
+          fresh: !review && !sending && !automatic && $("compact-reset").checked,
+          recovery: review,
           address: active.address,
           scanner: sending ? undefined : active.worker,
           onScanFault,
@@ -328,10 +335,11 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
       balance = result;
       display("ready");
       if (!automatic || screen === "scan-form") showBalance(result);
+      if (review) recovery.finish({ ...result, reservedAmount: hgn(result.reserved) }, currency);
     } catch (error) {
       if (signal.aborted) return;
       finishPayment();
-      if (sending) {
+      if (sending || review) {
         payment = undefined;
         scan();
       }
@@ -343,10 +351,12 @@ export function initPayments({ wallet, session, onScanFault, feedback, resetTime
       $("compact-reset").checked = false;
       $("compact-options").hidden = false;
       if (!automatic || screen === "scan-form") feedback(loadError, true);
+      if (review) recovery.error(loadError);
     } finally {
       password?.fill(0);
       if (operation === current) {
         operation = undefined;
+        $("release-pending").disabled = false;
         if (screen !== "inventory") disable(false);
         if (!automatic) {
           $("wallet-picker").disabled = $("settings").disabled = false;

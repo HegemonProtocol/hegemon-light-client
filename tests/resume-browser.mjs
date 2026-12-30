@@ -124,6 +124,65 @@ try {
     assert.deepEqual(paths.splice(0), fork ? ["1/256", "257/8"] : ["257/8"]);
     assert.equal(await page.innerText("#available"), "4.00000000");
   }
+  // Upgrade an encrypted 0.14.2 reservation with no recorded reference.
+  // Only explicit dangerous confirmation can release it, even on the first check.
+  await page.evaluate(async (ledger) => {
+    const { loadWallet, saveReservations } = await import("./wallet-store.js");
+    const { backup } = await loadWallet("mainnet");
+    await saveReservations(backup, "mainnet", 1, 0, ledger);
+  }, json("pending-v0142").ledger);
+  const dialog = (state) => page.locator('#pending-dialog[open][data-state="' + state + '"]').waitFor();
+  const check = async (state) => {
+    await page.click("#settings");
+    await page.click("#release-pending");
+    await dialog(state);
+  };
+  await page.setViewportSize({ width: 320, height: 568 });
+  const fits = () =>
+    page
+      .locator("#pending-dialog")
+      .evaluate((d) => d.scrollWidth <= d.clientWidth && d.offsetWidth <= innerWidth);
+  await check("unknown");
+  assert(await fits());
+  assert.match(await page.innerText("#pending-title"), /Expiry unknown/);
+  assert.match(await page.innerText("#pending-detail"), /pay twice/);
+  assert.equal(await page.getAttribute("#pending-art", "src"), "pending-skull.svg");
+  assert.equal(await page.innerText("#pending-action"), "Dangerously release pending inputs");
+  assert(await page.isEnabled("#pending-action"));
+  assert.equal(await page.innerText("#reserved"), "4.00000000");
+  await page.click("#pending-dismiss");
+  await page.reload();
+  await unlock();
+  await page.locator('#wallet-balance[data-state="ready"]').waitFor();
+  await check("unknown");
+  assert.equal(await page.innerText("#reserved"), "4.00000000");
+  assert(await page.isEnabled("#pending-action"));
+  // A stale response on the confirmation scan must leave the inputs held.
+  rows.at(-1).latest.timestamp = Date.now() - 7200000;
+  await page.click("#pending-action");
+  await dialog("error");
+  assert(await page.isDisabled("#pending-action"));
+  rows.at(-1).latest.timestamp = Date.now();
+  await page.click("#pending-refresh");
+  await dialog("unknown");
+  await page.click("#pending-dismiss");
+  assert.equal(await page.innerText("#reserved"), "4.00000000");
+  await check("unknown");
+  await page.click("#pending-action");
+  await dialog("done");
+  assert.match(await page.innerText("#pending-detail"), /could still go through/);
+  await page.click("#pending-dismiss");
+  assert.equal(await page.innerText("#reserved"), "0.00000000");
+  assert.equal(await page.innerText("#available"), "4.00000000");
+  await check("empty");
+  await page.click("#pending-dismiss");
+  assert(await page.isDisabled("#send")); // read-only fixture
+  // A rollback below the confirmed override restores the hold.
+  rows.pop();
+  await check("unknown");
+  assert.equal(await page.innerText("#reserved"), "4.00000000");
+  assert(await page.isEnabled("#pending-action"));
+  console.log("Confirmed an immediate legacy override and restored the hold on rollback.");
   assert(!rpc.calls.some((q) => q.method === "hegemon_submitAction"));
   console.log("Resumed at 257 with the 4 HGN reward, rejected truncation and restarted on a fork.");
 } finally {

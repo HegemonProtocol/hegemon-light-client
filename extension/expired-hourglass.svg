@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 148" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <radialGradient id="sky">
+      <stop stop-color="#165d82"/><stop offset=".56" stop-color="#123458"/><stop offset="1" stop-color="#0e1b31"/>
+    </radialGradient>
+    <linearGradient id="glass" x2="1" y2=".4">
+      <stop stop-color="#6aefff"/><stop offset=".26" stop-color="#2f86b3"/><stop offset=".6" stop-color="#11416e"/><stop offset="1" stop-color="#38bfdd"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".2" y2="1">
+      <stop stop-color="#fff5b5"/><stop offset=".45" stop-color="#ffc969"/><stop offset="1" stop-color="#ef7a3d"/>
+    </linearGradient>
+    <path id="star" d="M0-7Q1-1 5 0Q1 1 0 7Q-1 1-5 0Q-1-1 0-7" fill="#8cfcff"/>
+    <g id="cap">
+      <rect x="-34" y="-5" width="68" height="12" rx="6" fill="#995342" stroke="#102a47" stroke-width="2"/>
+      <rect x="-34" y="-6" width="68" height="9" rx="4.5" fill="url(#gold)"/>
+      <path d="M-26-3h23" stroke="#fff6c7" stroke-width="2"/>
+    </g>
+    <g id="coin">
+      <circle r="20" cy="3" fill="#1777aa" stroke="#0c2948" stroke-width="2"/>
+      <circle r="20" fill="#16517b" stroke="#52eeff" stroke-width="2.6"/>
+      <circle r="16" fill="#12395d" stroke="#288fc1"/>
+      <path d="M0-13 12 8H-12ZM-3-4v9m6-9v9M-3 0h6" stroke="#73faff" stroke-width="1.9"/>
+      <circle cy="-.4" r="8.5" stroke="#73faff" stroke-width="1.4"/>
+    </g>
+  </defs>
+  <ellipse cx="180" cy="74" rx="180" ry="74" fill="url(#sky)"/>
+  <path d="M72 101C30 61 256 16 285 48S120 146 72 101Z" stroke="#388cb8" stroke-dasharray="4 6"/>
+  <path d="M106 105Q59 93 99 67M249 66Q281 41 242 34" stroke="#52d3ff" stroke-width="1.5"/>
+  <g fill="#ffcd6f">
+    <circle cx="297" cy="84" r="2.2"/><circle cx="62" cy="65" r="2"/>
+    <circle cx="125" cy="31" r="2"/><circle cx="213" cy="118" r="2.3"/>
+    <path d="m95 108 8-5-2 9zM277 66l10-5-2 9z"/>
+  </g>
+  <use href="#star" x="97" y="49"/><use href="#star" x="257" y="107"/><use href="#star" x="221" y="25"/>
+  <use href="#coin" transform="translate(115 76) rotate(-19) scale(.6)"/>
+  <g transform="translate(174 73) rotate(12)">
+    <path d="M-29-40v80M29-40v80" stroke="#167d99" stroke-width="6"/>
+    <path d="M-30-40v80M28-40v80" stroke="#66edff" stroke-width="2"/>
+    <path d="M-23-40C-23-6-5-10-5 0S-23 6-23 40H23C23 6 5 10 5 0S23-6 23-40Z" fill="url(#glass)" stroke="#98f3ff" stroke-width="2"/>
+    <path d="M-20 38Q-20 26-10 21Q0 13 8 20Q14 24 19 24L21 38Z" fill="url(#gold)"/>
+    <path d="M-18-32Q-17-18-10-15m-5 37q-3 4-3 9" stroke="#defbff" stroke-width="3"/>
+    <path d="M-7-23q-4 3-6 0m18 0q2 3 6 0M-4-15q4-4 8 0" stroke="#072e56" stroke-width="2"/>
+    <g fill="#fff4ae"><circle cy="11" r="1.7"/><circle cx="1" cy="4" r="1.1"/><circle cx="-8" cy="27" r="1.5"/><circle cx="8" cy="31" r="1.7"/></g>
+    <use href="#cap" y="-41"/><use href="#cap" y="41"/>
+  </g>
+  <path d="M218 98q41-2 38-33m-9 7 9-9 7 10" stroke="#6bf5f8" stroke-width="3"/>
+  <use href="#coin" transform="translate(228 73) rotate(-12)"/>
+  <use href="#star" x="242" y="58"/>
+</svg>

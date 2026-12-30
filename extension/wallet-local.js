@@ -7,6 +7,7 @@ export function serveOperation(port, scanSession) {
   let engine, network, walletId, backup, staged, busy, source, revision, closed;
   async function handle(message) {
     const scan = ["hello", "open", "compactResume", "compactPage", "compactFinish"];
+    if (scanSession) scan.push("reviewPending");
     if (!scan.includes(message.op) && (scanSession || !["pay", "release", "ack"].includes(message.op)))
       throw Error();
     // Never let a second handshake disagree with the storage and worker
@@ -75,7 +76,11 @@ export function serveOperation(port, scanSession) {
       if (reply.ok.cache != null) await compactCopy(backup, network, walletId, source, reply.ok.cache);
       delete reply.ok.cache;
     }
-    if (message.op === "release" || message.op === "ack") {
+    if (
+      message.op === "release" ||
+      message.op === "ack" ||
+      (message.op === "reviewPending" && (reply.ok?.ledger || reply.ok?.reclaimed))
+    ) {
       if (!reply.ok?.ledger) throw Error();
       await saveReservations(backup, network, walletId, revision, reply.ok.ledger);
       revision++;

@@ -11,12 +11,22 @@ Compact trusts the selected RPC for chain history, the latest state and complete
 | Payment | Rechecks available funds and reservations, prepares the spend and verifies its own proof in the pinned WASM wallet. Rechecks the reference before allowing submission. | The RPC can withhold a payment or report misleading network state. |
 | Submission | Commits the encrypted reservation before releasing the action, submits once, checks the returned action ID and records acknowledgement. | Acceptance does not establish inclusion or finality. A later scan can restore a reservation if the action disappears. |
 
+## Manual recovery of pending inputs
+
+**Settings → Release pending** uses the same trusted Compact RPC as the balance scan. A wrong or incomplete chain view can result in duplicate payment. The selected RPC gets ordinary scan requests only. The transaction ID and input checks stay on the device.
+
+The encrypted journal records the reference height and hash before submission. The extra fields are authenticated with the journal. Older readers reject the extended format, so keep the updated extension in the original profile.
+
+For a known reference R, ordinary release requires scanning through R + 13. The last eligible parent is R + 12. The wallet engine rejects the dangerous override for every known reference. Older entries without a reference allow only the explicitly confirmed dangerous override, immediately. Their original transactions may still be included.
+
+Confirmation triggers a second check against the same node and full transaction ID. A matching transaction and nullifiers take precedence. Missing or spent inputs, inconsistent records, unresolved Enhanced payments and stale scans block release. The worker saves a release marker using a revision-checked transaction. A rollback below the last eligible block restores the hold. For a dangerous override, the rollback threshold is the height observed at confirmation. Compact recovery never creates, signs, or resubmits a payment.
+
 ## Execution boundaries
 
 - The top-level wallet tab owns the operation lock. The Manifest V3 service worker accepts scan and payment requests only from the top-level wallet tab. There are no content scripts. The wallet and worker scripts, fonts and illustration ship in the extension.
 - The background worker requests public Compact pages and network data from the selected RPC. It can retry interrupted reads. It submits a completed payment at most once. The decryption and spending keys stay on the device.
 - Each successful unlock starts a private worker for that wallet in this tab. It holds an encrypted copy of the passphrase in memory under a fresh, non-exportable Web Crypto AES-GCM key. Neither the key nor the copy is written to browser storage. This is a live session. Anyone controlling the unlocked tab can view the address and request scans. Keep your device secure and use **Lock all** before stepping away.
-- A scan uses that worker only for its original network and encrypted file. Each scan opens a fresh WASM instance and reads the latest payment journal. The scan interface rejects payment commands. Each send runs in a separate worker with a fresh passphrase and one to four local threads for proving.
+- A scan uses that worker only for its original network and encrypted file. Each scan opens a fresh WASM instance and reads the latest payment journal. The scan interface can update a recovery marker on explicit request, but rejects proving, submission and acknowledgement commands. Each send runs in a separate worker with a fresh passphrase and one to four local threads for proving.
 - Inactive wallets expire individually after five minutes. A manual scan or payment keeps its own wallet open. Automatic checks leave the idle timer unchanged. Locking all wallets, changing networks, closing the tab or reloading terminates these workers. JavaScript and browser memory cannot guarantee erasure of every temporary copy.
 - A previous Thin approval cannot trigger a scan key upload. A scanner that received a key in the past may still have a copy.
 - Compact reads the existing Thin and Compact reservation journal and checks earlier Enhanced working copies for unresolved payments. A missing or inconsistent journal blocks the operation. The worker opens Enhanced data read-only and never exports a replacement. Reconcile pending Enhanced payments in the [original version and profile](../README.md#upgrade-from-a-wallet-with-multiple-modes).

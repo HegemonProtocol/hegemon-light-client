@@ -116,7 +116,17 @@ Chromium refreshes the balance, generates and verifies your STARK proof, checks 
 
 The scientist appears only while Chromium builds and checks your own payment proof. The equations are illustrative and contain no transaction data. He repeats the exercise with fresh numbers until the proof is ready. **Show courier** and **Pause animation** affect only the artwork. The drawing respects reduced motion and pauses in background tabs.
 
-**RPC acceptance is pending.** Scan again to check inclusion. If the response is missing, keep the original profile, check the transaction independently and avoid paying twice. The encrypted payment log lives in this browser profile. It is absent from the original backup. Use one profile at a time and resolve pending payments before a move or upgrade. The wallet locks after five idle minutes outside manual scans and payments.
+**RPC acceptance is pending.** Scan again to check inclusion. If the response is missing, keep the original profile and check the payment in **Settings → Release pending** before trying again. The encrypted payment log lives in this browser profile. It is absent from the original backup. Use one profile at a time and keep that profile until all pending payments are resolved. The wallet locks after five idle minutes outside manual scans and payments.
+
+### Release pending inputs
+
+Unlock the original wallet and select **Settings → Release pending**. The wallet checks the selected RPC and shows the remaining blocks. Use **Check again** to refresh. A payment built against block R can still land in block R + 13. The wallet must scan that block before you can release the inputs.
+
+If an older wallet did not save the reference block, **Expiry unknown** offers **Dangerously release pending inputs** immediately after the scan. The original payment could still go through. Releasing the hold does not cancel it. Check with the recipient before paying again. Use a synced node you trust because missing history can lead to duplicate payment.
+
+For a known, expired payment, choose **Release pending inputs**. The wallet checks the payment and inputs again before removing the hold locally. It never resubmits the payment. If the wallet finds the payment, it accounts for it normally. If it cannot establish that every input remains available, it keeps the hold.
+
+### Native compatibility
 
 The extension uses [Hegemon Wallet v0.12.4](https://github.com/HegemonProtocol/Hegemon/releases/tag/v0.12.4) and keeps the original v20 backup format. [Newer native stores](https://github.com/HegemonProtocol/Hegemon/releases/tag/v0.12.3), including v22 and v23 recovery files, require the native wallet. For an offline address check, run the matching upstream binary against a separate copy.
 

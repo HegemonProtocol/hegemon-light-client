@@ -12,6 +12,7 @@ use chacha20poly1305::{
     ChaCha20Poly1305,
 };
 use codec::{Decode, DecodeWithMemLimit, DecodeWithMemTracking, Encode};
+use protocol_versioning::launch_reference_policy::LAUNCH_REFERENCE_WINDOW;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use synthetic_crypto::private_note_payload::NoteState;
@@ -36,6 +37,31 @@ struct Attempt {
     nullifiers: [Digest; 2],
     inputs: u8,
     acknowledged: bool,
+    #[codec(skip)]
+    recovery: Recovery,
+}
+
+// Preserve the original SCALE vector. Optional metadata is authenticated
+// under the same wallet/network key. Old readers reject trailing bytes.
+const RECOVERY_FORMAT: &[u8; 8] = b"HGNREL01";
+
+#[derive(Default, Encode, Decode, DecodeWithMemTracking)]
+struct Recovery {
+    anchor: Option<(u64, [u8; 32])>,
+    // For an explicit legacy override this is the height at confirmation.
+    // For a known reference it must equal the last eligible block.
+    released_from: Option<u64>,
+}
+
+impl Recovery {
+    fn last_block(&self) -> Option<u64> {
+        // The inclusion block's parent can be R + LAUNCH_REFERENCE_WINDOW.
+        self.anchor?.0.checked_add(LAUNCH_REFERENCE_WINDOW + 1)
+    }
+
+    fn released_at(&self, height: u64) -> bool {
+        self.released_from.is_some_and(|from| height >= from)
+    }
 }
 
 struct Inventory {
@@ -76,8 +102,21 @@ impl State {
                 .map_err(|_| "storage")?,
         );
         let mut bytes = decrypted.as_slice();
-        let attempts =
+        let mut attempts =
             Vec::<Attempt>::decode_with_mem_limit(&mut bytes, 2 << 20).map_err(|_| "storage")?;
+        if !bytes.is_empty() {
+            bytes = bytes.strip_prefix(RECOVERY_FORMAT).ok_or("storage")?;
+            for a in &mut attempts {
+                let recovery = Recovery::decode(&mut bytes).map_err(|_| "storage")?;
+                if recovery.anchor.is_some() {
+                    let last = recovery.last_block().ok_or("storage")?;
+                    if recovery.released_from.is_some_and(|from| from != last) {
+                        return Err(Error("storage"));
+                    }
+                }
+                a.recovery = recovery;
+            }
+        }
         if !bytes.is_empty()
             || attempts.is_empty()
             || attempts.iter().any(|a| !(1..=2).contains(&a.inputs))
@@ -92,7 +131,11 @@ impl State {
 
     fn seal(&self, store: &WalletStore, network: Network) -> Result<String> {
         let nonce = ChaCha20Poly1305::generate_nonce(&mut OsRng);
-        let bytes = Zeroizing::new(self.attempts.encode());
+        let mut bytes = Zeroizing::new(self.attempts.encode());
+        bytes.extend_from_slice(RECOVERY_FORMAT);
+        for a in &self.attempts {
+            a.recovery.encode_to(&mut *bytes);
+        }
         let mut file = nonce.to_vec();
         file.extend(
             local_cipher(store, network.ledger_domain())?
@@ -107,6 +150,10 @@ impl State {
     }
 }
 impl Attempt {
+    fn included(&self, inv: &Inventory) -> bool {
+        inv.transactions.get(&self.id) == Some(&self.nullifiers)
+    }
+
     fn real(&self) -> impl Iterator<Item = &Digest> {
         self.nullifiers[..self.inputs as usize].iter()
     }
@@ -275,10 +322,10 @@ fn balance(s: &Session) -> Result<Value> {
     let mut pending = vec![];
     let mut reserved = BTreeSet::new();
     for a in &s.payments.attempts {
-        if inv.transactions.get(&a.id) == Some(&a.nullifiers) {
+        if a.included(inv) {
             included += 1;
-        } else {
-            // Missing or conflicting history cannot cancel an exported payment.
+        } else if !a.recovery.released_at(s.target.0) {
+            // A scan alone never releases a reservation.
             reserved.extend(a.real().copied());
             pending.push(a);
         }
@@ -303,6 +350,51 @@ fn balance(s: &Session) -> Result<Value> {
         "pending":pending.len(),"attempt":pending.first().map(|a|hex::encode(a.id)),
         "uncertain":pending.iter().filter(|a|!a.acknowledged).count(),"otherPending":other_pending(s)?}),
     )
+}
+
+// Called only after a complete Compact scan and a canonical tip check.
+// Only an explicit request for the reviewed ID can release a reservation.
+// The legacy override is valid exclusively for a missing reference.
+pub fn review_pending(s: &mut Session, confirm: Option<String>, dangerous: bool) -> Result<Value> {
+    let mut result = balance(s)?;
+    let inv = s.payments.inventory.as_ref().ok_or("incomplete")?;
+    let older_payment = other_pending(s)?;
+    let Some(a) = s
+        .payments
+        .attempts
+        .iter_mut()
+        .find(|a| !a.included(inv) && !a.recovery.released_at(s.target.0))
+    else {
+        return Ok(result);
+    };
+    if older_payment
+        || inv.transactions.contains_key(&a.id)
+        || !a
+            .real()
+            .all(|nf| inv.notes.iter().any(|n| n.nullifier == *nf))
+    {
+        result["blocked"] = json!(true);
+        return Ok(result);
+    }
+    let last = a.recovery.last_block();
+    if let Some(expected) = confirm {
+        if expected != hex::encode(a.id)
+            || dangerous != a.recovery.anchor.is_none()
+            || last.is_some_and(|height| s.target.0 < height)
+        {
+            return Err(Error("changed"));
+        }
+        a.recovery.released_from = Some(last.unwrap_or(s.target.0));
+        result = balance(s)?;
+        result["reclaimed"] = json!(true);
+        result["dangerous"] = json!(dangerous);
+        result["ledger"] = Value::String(s.payments.seal(&s.store, s.authority.network())?);
+    } else if let Some(height) = last {
+        result["lastBlock"] = json!(height);
+    } else {
+        result["unknownExpiry"] = json!(true);
+    }
+    Ok(result)
 }
 
 pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<Value> {
@@ -364,6 +456,10 @@ pub fn pay(s: &mut Session, recipient: &str, amount: &str, fee: &str) -> Result<
         nullifiers: nfs,
         inputs: if b.is_some() { 2 } else { 1 },
         acknowledged: false,
+        recovery: Recovery {
+            anchor: Some(s.target),
+            ..Default::default()
+        },
     });
     let attempt: [u8; 32] = id[..32].try_into().unwrap();
     s.sent = Some((attempt, id));

@@ -119,6 +119,9 @@
         Switching networks locks all wallets here. Check the network before sending. Both use the same
         address format.
       </p>
+      <button type="button" id="release-pending" aria-haspopup="dialog" hidden>
+        <svg aria-hidden="true"><use href="#walletIcon" /></svg>Release pending
+      </button>
       <section id="rpc-settings" hidden>
         <h3>
           RPC nodes <span>· <bdi id="node-wallet"></bdi></span>
@@ -144,6 +147,22 @@
           </form>
         </div>
       </section>
+    </dialog>
+    <dialog id="pending-dialog" aria-labelledby="pending-title" aria-describedby="pending-detail">
+      <img hidden id="pending-art" alt="" width="360" height="148" />
+      <div id="pending-content">
+        <div aria-live="polite" aria-atomic="true">
+          <h2 id="pending-title">Release pending</h2>
+          <p id="pending-status" hidden></p>
+          <p id="pending-detail"></p>
+        </div>
+        <p id="pending-source"></p>
+        <button type="button" id="pending-action" disabled hidden></button>
+        <div class="pending-controls">
+          <button type="button" id="pending-dismiss" autofocus>Close</button>
+          <button type="button" class="primary" id="pending-refresh" hidden>Check again</button>
+        </div>
+      </div>
     </dialog>
     <dialog id="wallets" aria-labelledby="wallets-title">
       <div class="settings-heading">

@@ -1502,3 +1502,84 @@ footer svg,
     align-items: stretch;
   }
 }
+
+#release-pending {
+  width: 100%;
+  margin-top: 18px;
+}
+#pending-dialog {
+  padding: 0;
+  max-height: calc(100dvh - 28px);
+  text-align: center;
+  scrollbar-width: thin;
+}
+#pending-art {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+#pending-content {
+  padding: 22px clamp(16px, 5vw, 24px);
+}
+#pending-art:not([hidden]) + #pending-content {
+  padding-top: 5px;
+}
+#pending-title {
+  margin: 0 auto;
+  font-size: 24px;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+#pending-status {
+  margin: 14px auto 0;
+  color: var(--teal);
+  font: 600 13px/1.6 var(--mono);
+}
+#pending-dialog[data-state="unknown"] #pending-status,
+#pending-dialog[data-state="waiting"] #pending-status,
+#pending-dialog[data-state="blocked"] #pending-status {
+  color: #ffb38f;
+}
+#pending-detail {
+  color: #dde9fa;
+  font-size: 15px;
+  margin: 12px 0;
+}
+#pending-source {
+  font: 12px/1.45 var(--mono);
+  color: var(--muted);
+  margin: 10px 0 20px;
+}
+#pending-action {
+  width: 100%;
+  margin-bottom: 10px;
+}
+#pending-action:disabled {
+  color: #a4b1c3;
+  background: #202d42;
+  border-color: #334258;
+  opacity: 1;
+}
+#pending-action:enabled {
+  background: var(--teal);
+  border-color: transparent;
+  color: #07253a;
+}
+#pending-action:enabled:hover {
+  background: #88f6ff;
+}
+#pending-dialog[data-state="unknown"] #pending-action:enabled {
+  background: #ff947d;
+  color: #381222;
+}
+#pending-dialog[data-state="unknown"] #pending-action:enabled:hover {
+  background: #ffb19d;
+}
+.pending-controls {
+  display: flex;
+  gap: 10px;
+}
+.pending-controls button {
+  flex: 1;
+  padding-inline: 8px;
+}

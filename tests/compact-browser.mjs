@@ -72,6 +72,7 @@ async function reset() {
   hashes.length = 1;
 }
 let context, server, payment, included;
+let rpcSubmissions = 0;
 const methods = {
   rpc_methods: { methods: ["chain_getBlockActionsChunk", "hegemon_submitAction"] },
   hegemon_nodeConfig: config,
@@ -106,6 +107,7 @@ try {
             timestamp: projection.tip.height ? Date.now() : genesis.latest.timestamp,
           };
         if (q.method === "hegemon_submitAction") {
+          rpcSubmissions++;
           assert(!payment);
           await writeFile(
             join(root, "public-carrier.bin"),
@@ -462,6 +464,15 @@ try {
     assert.equal(await page.innerText("#available"), "2.99995000");
     assert.deepEqual(paths.slice(beforeInclusion), ["/wallet-sync/v1/compact/122/1"]);
     assert.match(await page.textContent("#attempts"), /1 included/);
+    const recovery = (state) =>
+      page.locator('#pending-dialog[open][data-state="' + state + '"]').waitFor();
+    const inspect = async (state) => {
+      await page.click("#settings");
+      await page.click("#release-pending");
+      await recovery(state);
+    };
+    await inspect("empty");
+    await page.click("#pending-dismiss");
     const beforeReorg = paths.length;
     await reset();
     for (const row of blocks) await append(row);
@@ -471,6 +482,45 @@ try {
     assert.deepEqual((await checkpoint()).reservations, reserved.reservations);
     assert.equal(await page.innerText("#reserved"), "4.00000000");
     assert(await page.isDisabled("#send"));
+    // The actual payment used reference 121. Start the first check at
+    // R+12 to exercise the final eligible block before ordinary release.
+    async function emptyBlock(height) {
+      const hash = "0x" + (height + 1000).toString(16).padStart(64, "0");
+      const empty = blocks.at(-1);
+      await append({ ...empty, header: { ...empty.header, hash, height, parent: hashes.at(-1) } });
+    }
+    for (let h = 122; h <= 133; h++) await emptyBlock(h);
+    await inspect("waiting");
+    assert.match(await page.innerText("#pending-status"), /1 block left/);
+    assert.equal(await page.getAttribute("#pending-art", "src"), "pending-skull.svg");
+    assert(await page.isDisabled("#pending-action"));
+    await emptyBlock(134);
+    await page.click("#pending-refresh");
+    await recovery("expired");
+    assert.match(await page.innerText("#pending-title"), /Womp womp/);
+    assert.equal(await page.getAttribute("#pending-art", "src"), "expired-hourglass.svg");
+    assert.deepEqual((await checkpoint()).reservations, reserved.reservations);
+    // Inclusion can change between opening the dialog and confirming it.
+    await reset();
+    for (const row of [...blocks, included]) await append(row);
+    await page.click("#pending-action");
+    await recovery("empty");
+    assert.match(await page.innerText("#pending-detail"), /Nothing was released/);
+    assert.deepEqual((await checkpoint()).reservations, reserved.reservations);
+    assert.equal(await page.innerText("#available"), "2.99995000");
+    await page.click("#pending-dismiss");
+    await reset();
+    for (const row of blocks) await append(row);
+    for (let h = 122; h <= 134; h++) await emptyBlock(h);
+    await inspect("expired");
+    await page.click("#pending-action");
+    await recovery("done");
+    await page.click("#pending-dismiss");
+    assert.equal(await page.innerText("#available"), "4.00000000");
+    assert.equal(await page.innerText("#reserved"), "0.00000000");
+    assert(await page.isEnabled("#send"));
+    assert.equal((await checkpoint()).reservations.revision, 3);
+    assert.equal(rpcSubmissions, 1);
     console.log(
       "Payment reservations survived restart and reorg. The included payment returned change.",
     );

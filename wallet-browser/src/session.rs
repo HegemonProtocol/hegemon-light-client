@@ -89,6 +89,12 @@ pub enum Request {
     },
     #[cfg(target_family = "wasm")]
     CompactFinish,
+    #[cfg(target_family = "wasm")]
+    ReviewPending {
+        confirm: Option<String>,
+        #[serde(default)]
+        dangerous: bool,
+    },
     #[cfg(not(target_family = "wasm"))]
     Rewind,
     #[cfg(not(target_family = "wasm"))]
@@ -376,6 +382,11 @@ pub fn handle(
                         crate::compact::page(s, page, count)
                     }
                     Request::CompactFinish if compact => crate::compact::finish(s),
+                    Request::ReviewPending { confirm, dangerous }
+                        if compact && !binding.get().ok_or("network")?.proving =>
+                    {
+                        crate::payments::review_pending(s, confirm, dangerous)
+                    }
                     Request::Pay {
                         recipient,
                         amount,

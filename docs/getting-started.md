@@ -96,6 +96,10 @@ Get the recipient's full address and confirm their network. To send between your
 
 > **Submission unconfirmed** means the wallet didn't get a clear answer. Keep the original browser profile and rescan both wallets. **Do not resend** the payment.
 
+For a pending payment, open **Settings → Release pending** in the original profile. The wallet trusts the selected node. Choose **Check again** to update the block countdown. Once the payment has expired and the node shows the inputs are still available, **Release pending inputs** removes the local hold. It does not send a payment.
+
+If an older wallet did not record the reference block, **Expiry unknown** offers an immediate override. **Dangerously release pending inputs** removes the hold without canceling the payment. You could pay twice if you send again. Check with the recipient first.
+
 ## 8. Reopen, restore or update
 
 - **Reopen** the extension in the same Chrome profile, check the network, choose the wallet and enter its passphrase. Use **Lock all** when you're done. The wallet locks after five idle minutes outside active scans and payments.
@@ -103,7 +107,7 @@ Get the recipient's full address and confirm their network. To send between your
 
 ![Restore from backup form with the .db file chooser and passphrase field](getting-started/restore.png)
 
-- **Update manually** after pending payments are resolved. Close the wallet tabs. In the same checkout, run `git pull --ff-only`, `npm ci --ignore-scripts` and `npm run build`. Then click **Reload** on the Hegemon Wallet card at `chrome://extensions`. Use the same Chrome profile and checkout location.
+- **Update manually** once any active scan or payment submission finishes. For a stuck Compact payment, update in place so the wallet can read its reservation. Close the wallet tabs. In the same checkout, run `git pull --ff-only`, `npm ci --ignore-scripts` and `npm run build`. Then click **Reload** on the Hegemon Wallet card at `chrome://extensions`. Use the same Chrome profile and checkout location. Keep the extension installed. Older versions cannot read a journal after the wallet saves recovery information.
 - **Moving to the Web Store version?** It may use separate storage. Keep your backups and expect to restore each wallet. Contacts and pending payment records stay in the original profile. Use only one copy of each wallet at a time.
 
 ## If something goes wrong
@@ -114,3 +118,4 @@ Get the recipient's full address and confirm their network. To send between your
 | The wallet list is empty | Check the Chrome profile and the network. Mainnet and Testnet have separate wallet lists. |
 | **Unavailable** or **Failed to fetch** | Check your connection. Choose **Change** on the scan screen, select the default node for your network and try again. Stop if the browser warns about an insecure connection. |
 | The balance is still zero | Check the wallet, network and receiving address. Wait for the payment to appear in a block and rescan. |
+| **Submission unconfirmed** or **Inputs are reserved** | Keep the original profile. Open **Settings → Release pending** to check for inclusion and the remaining wait before you try again. |

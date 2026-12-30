@@ -56,6 +56,20 @@ test("retired client options never authorize sharing a scan key", async () => {
   }
 });
 
+test("pending recovery accepts only a review or a full ID and cannot be combined with a payment", async () => {
+  const scanner = { postMessage: () => assert.fail("invalid recovery started a scan") };
+  for (const confirm of [undefined, true, "49".repeat(47), "zz".repeat(48)]) {
+    await assert.rejects(transact({ scanner, recovery: { confirm } }), /Confirm/);
+  }
+  const password = Uint8Array.of(1, 2, 3);
+  const url = "https://rpc.example.org/";
+  await assert.rejects(
+    transact({ password, url, payment: { url }, recovery: { confirm: "49".repeat(48) } }),
+    /Confirm/,
+  );
+  assert.deepEqual(password, new Uint8Array(3));
+});
+
 test("A scan session worker cannot authorize a payment", async () => {
   const scanner = { postMessage: () => assert.fail("wrong worker") };
   const url = "https://rpc.example.org/";

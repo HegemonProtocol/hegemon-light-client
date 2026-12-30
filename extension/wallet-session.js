@@ -2,6 +2,7 @@ import { backgroundRequest, interruptedRead } from "./background-rpc.js";
 import { networkFor, spendEnvelope } from "./rpc.js";
 // Send only explicitly allowed fields to the background transport.
 const errors = {
+  changed: "The payment or its expiry changed. Check again before releasing inputs.",
   compact:
     "Invalid or inconsistent Compact history. Check the RPC and retry. If it persists, rescan from genesis.",
   password: "Check the passphrase and the encrypted wallet in this profile.",
@@ -58,6 +59,7 @@ export async function transact({
   stage = () => {},
   signal,
   fresh = false,
+  recovery,
   ...unknown
 }) {
   let port;
@@ -65,6 +67,11 @@ export async function transact({
   try {
     if (
       Object.keys(unknown).length ||
+      (recovery !== undefined &&
+        (payment ||
+          !recovery ||
+          (recovery.dangerous !== undefined && (recovery.dangerous !== true || !recovery.confirm)) ||
+          !(recovery.confirm === null || /^[a-f0-9]{96}$/.test(recovery.confirm)))) ||
       (payment ? !password || scanner : !scanner || password) ||
       (payment && payment.url !== url)
     )
@@ -171,6 +178,17 @@ export async function transact({
     const balance = await local.call({ op: "compactFinish" });
     const behind = await checkReference();
     const snapshot = { height, hash, canSubmit, timestampMs, behind, url };
+    if (recovery) {
+      if (behind || !height || Math.abs(Date.now() - timestampMs) > 3600000)
+        throw Error("The tip moved or the node is out of date. Check again with a synced node.");
+      signal.throwIfAborted();
+      const review = await local.call({
+        op: "reviewPending",
+        confirm: recovery.confirm,
+        dangerous: recovery.dangerous === true,
+      });
+      return { ...snapshot, ...review };
+    }
     if (!payment) return { ...snapshot, ...balance };
     if (
       payment.available !== balance.available ||
