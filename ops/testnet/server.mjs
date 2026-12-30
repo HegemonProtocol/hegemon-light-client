@@ -1,6 +1,7 @@
 // This service follows the co-located development node's canonical chain.
 // The node verifies PoW and proofs. The index verifies body digests and roots.
 import { setTimeout as sleep } from "node:timers/promises";
+import { cacheOptions } from "../public-rpc/index-cache.mjs";
 import { source } from "./source.mjs";
 import { TESTNET } from "../../extension/rpc.js";
 import { rpcClient } from "../lib/rpc.js";
@@ -29,6 +30,7 @@ const sync = await follower(
   },
   source,
   genesis,
+  cacheOptions(),
 );
 gateway(node, thinHandler(index, await scannerIdentity(), sync.healthy, genesis)).listen(
   Number(process.env.THIN_PORT ?? 19944),

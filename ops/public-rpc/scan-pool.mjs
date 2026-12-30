@@ -60,7 +60,7 @@ export function scanPool(workers, { capacity = 64, timeout = 15000 } = {}) {
       pump();
     }
   }
-  async function write(method, args) {
+  async function write(method, args, targets = workers) {
     if (writing || stopped()) throw new ScanError(503);
     writing = true;
     try {
@@ -68,11 +68,14 @@ export function scanPool(workers, { capacity = 64, timeout = 15000 } = {}) {
         await new Promise((resolve) => {
           drain = resolve;
         });
-      const results = await Promise.allSettled(workers.map((w) => w[method](...args)));
+      const results = await Promise.allSettled(targets.map((w) => w[method](...args)));
       if (results.some((r) => r.status === "rejected")) {
-        stop();
+        // A failed export does not mutate any worker. A failed initial
+        // restore is reset across every replica by the offline follower.
+        if (method === "append" || method === "reset") stop();
         throw new ScanError(503);
       }
+      return results[0].value;
     } finally {
       drain = undefined;
       writing = false;
@@ -95,6 +98,10 @@ export function scanPool(workers, { capacity = 64, timeout = 15000 } = {}) {
       return workers[0].tip;
     },
     stop,
+    kind: "thin",
+    binary: workers[0].binary,
+    checkpoint: () => write("checkpoint", [], [workers[0]]),
+    restore: (...args) => write("restore", args),
     append: (...args) => write("append", args),
     reset: () => write("reset", []),
     scan(input, signal) {

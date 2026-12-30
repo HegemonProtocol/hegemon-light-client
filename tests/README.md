@@ -82,6 +82,8 @@ Run `npm run check` for verifier, RPC, scanner service, package and Chromium tes
 
 Run `npm run bench:wallet` to exercise the native reference wallet and Chromium payments on synthetic mainnet and testnet histories.
 
+Run `npm run test:index` to test Compact and Thin service restarts without a node or wallet. Fresh processes use two captured mainnet rewards and disposable scan vectors. Clean and SIGKILL restarts must reproduce the same public pages and Thin replies without requesting historical action bodies. The fixture also checks partial-page extension, corruption and rollback. Timings on two blocks are diagnostics only. The Rust page test in `npm run test:reference` exercises maturity and witness paths across multiple pages.
+
 ### Proof benchmark
 
 One input, one recipient and one change output on a disposable synthetic history. Timings cover `PreparedPrivateSpend::prove_authorized`, including its local proof check and encoding. They exclude sync, RPC time and a second verification by the independent receiver. The Rust baseline used the same wallet and test case. The browser used headless Linux Chromium 161.0.8219.4 on an Intel Xeon Platinum 8573C cloud machine with four CPUs of quota, five reported logical cores and 16 GiB of memory. The machine also ran builds and a read-only sync. These are observed samples, not throughput or hardware requirements.

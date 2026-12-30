@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../.."
 [[ $EUID == 0 && ( $1 == mainnet || $1 == testnet ) ]]
 root=/opt/hegemon-compact
 for file in package.json extension/rpc.js ops/lib/{rpc,chain,wallet-ranges,verifier}.js \
-  ops/public-rpc/{index,compact}.mjs ops/testnet/source.mjs dist/scanner/verifier.wasm; do
+  ops/public-rpc/{index,index-cache,compact}.mjs ops/testnet/source.mjs dist/scanner/verifier.wasm; do
   install -D -m644 "$file" "$root/$file"
 done
 install -D -m755 wallet-reference/target/release/thin-index "$root/wallet-reference/target/release/thin-index"

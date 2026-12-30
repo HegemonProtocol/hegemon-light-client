@@ -1,3 +1,4 @@
+import { cacheOptions } from "./index-cache.mjs";
 import { scanPool } from "./scan-pool.mjs";
 import { scannerIdentity } from "./scan-keys.mjs";
 import { readFile } from "node:fs/promises";
@@ -24,6 +25,8 @@ const sync = await follower(
       }
   },
   await openVerifier(await readFile("dist/scanner/verifier.wasm")),
+  undefined,
+  cacheOptions(),
 );
 const server = createServer(
   { requestTimeout: 10000, headersTimeout: 5000 },
